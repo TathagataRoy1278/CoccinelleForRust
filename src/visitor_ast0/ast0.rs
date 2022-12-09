@@ -5,14 +5,14 @@ use std::rc::Rc;
 #[derive(PartialEq)]
 pub struct Rnode<'a> {
     pub wrapper: wrap<'a>,
-    pub astnode: Syntax,
+    pub astnode: Syntax<'a>,
     pub children: Vec<Option<Rnode<'a>>>,
 }
 
 impl<'a> Rnode<'a> {
     pub fn new_root(
         wrapper: wrap<'a>,
-        syntax: Syntax,
+        syntax: Syntax<'a>,
         children: Vec<Option<Rnode<'a>>>,
     ) -> Rnode<'a> {
         Rnode {
@@ -113,14 +113,14 @@ impl<'a> info<'a> {
 }
 
 #[derive(PartialEq, Eq, Clone, Hash)]
-pub enum Syntax {
+pub enum Syntax<'a>{
     //TODO: Make this support attributes, visibbility, Generic Params
-    Node(SyntaxNode),
-    Token(SyntaxToken),
+    Node(&'a SyntaxNode),
+    Token(&'a SyntaxToken),
 }
 
-impl Syntax {
-    pub fn to_string(&self) -> String{
+impl<'a> Syntax<'a>{
+    pub fn to_string(self) -> String{
         match self{
             Syntax::Node(node) => {
                 node.to_string()
@@ -130,11 +130,38 @@ impl Syntax {
             }
         }
     }
+
+    pub fn to_node(self) -> Option<Syntax<'a>>{
+        match self{
+            Syntax::Node(node) => {
+                Some(Syntax::Node(node))
+            }
+            Syntax::Token(token) => {
+                None
+            }
+        }
+    }
+
+    pub fn to_token(self) -> Option<Syntax<'a>>{
+        match self{
+            Syntax::Node(node) => {
+                None
+            }
+            Syntax::Token(token) => {
+                Some(Syntax::Token(token))
+            }
+        }
+    }
+
+    pub fn new(node: &SyntaxNode) {
+
+    }
+
 }
 
 #[derive(Clone, PartialEq)]
 pub struct wrap<'a> {
-    pub syntax: Syntax,
+    pub syntax: Syntax<'a>,
     info: info<'a>,
     index: u32,
     mcodekind: mcodekind<'a>,
@@ -149,7 +176,7 @@ pub struct wrap<'a> {
 impl<'a> wrap<'a> {
     //Since we are hashing this with Syntax eventually, do we really need the node f
     pub fn new(
-        syntax: Syntax,
+        syntax: Syntax<'a>,
         info: info<'a>,
         index: u32,
         mcodekind: mcodekind<'a>,

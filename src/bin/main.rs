@@ -1,4 +1,4 @@
-use coccinelleforrust::visitor_ast0::{wraproot, Node, Token, Rnode};
+use coccinelleforrust::visitor_ast0::{wraproot, Node, Token, Rnode, Syntax};
 use std::{fs, path};
 use syntax::{ast::{*, make::name}, ted::Element};
 use parser::SyntaxKind::*;
@@ -31,8 +31,9 @@ fn printmethodname(item : &Rnode)//MethodCallExpr
 }
 
 fn printiffunc<'a>(item: &Rnode<'a>){
-    match &item.astnode{
-        Node(node) => {
+    let node:Option<Syntax> = &item.astnode.to_node();
+    match node {
+        Some(Node(node)) => {
             match (node.kind(), &item.children.get(0)){//0 is the path expression
                 (CALL_EXPR, Some(Some(expr))) => {//ask madam about Some(Some())
                     printiffunc(expr);

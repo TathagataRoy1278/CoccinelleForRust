@@ -64,7 +64,7 @@ pub fn wrap_keyword_aux<'a>(lindex: &LineIndex, aexpr: Option<SyntaxToken>) -> O
                 false,
             );
             let wrap: wrap = wrap::new(
-                Token(aexpr.clone()),
+                Token(&aexpr),
                 info,
                 0,
                 ast0::mcodekind::MIXED(),
@@ -78,7 +78,7 @@ pub fn wrap_keyword_aux<'a>(lindex: &LineIndex, aexpr: Option<SyntaxToken>) -> O
 
             Some(Rnode {
                 wrapper: wrap,
-                astnode: Token(aexpr),
+                astnode: Token(&aexpr),
                 children: vec![],
             })
         }
@@ -114,7 +114,7 @@ pub fn wrap_token_aux<'a, K: AstToken>(lindex: &LineIndex, aexpr: Option<K>) -> 
                 false,
             );
             let wrap: wrap = wrap::new(
-                Token(aexpr.syntax().clone()),
+                Token(aexpr.syntax()),
                 info,
                 0,
                 ast0::mcodekind::MIXED(),
@@ -129,7 +129,7 @@ pub fn wrap_token_aux<'a, K: AstToken>(lindex: &LineIndex, aexpr: Option<K>) -> 
             Some(
                 Rnode {
                     wrapper: wrap,
-                    astnode: Token(aexpr.syntax().clone()),
+                    astnode: Token(aexpr.syntax()),
                     children: vec![],
                 }, //cloning is cheap as astnode is
                    //cheap as mentioned in rowan documentation
@@ -179,7 +179,7 @@ pub fn wrap_node_aux<'a, K: AstNode>(
                 isSymbolIdent,
             );
             let wrap: wrap = wrap::new(
-                Node(aexpr.syntax().clone()),
+                Node(aexpr.syntax()),
                 info,
                 0,
                 ast0::mcodekind::MIXED(),
@@ -192,7 +192,7 @@ pub fn wrap_node_aux<'a, K: AstNode>(
             );
             Some(Rnode {
                 wrapper: wrap,
-                astnode: Node(aexpr.syntax().clone()),
+                astnode: Node(aexpr.syntax()),
                 children: vec![],
             })
         }
@@ -230,7 +230,7 @@ pub fn wrap_node_ref_aux<'a, K: AstNode>(
                 isSymbolIdent,
             );
             let wrap: wrap = wrap::new(
-                Node(aexpr.syntax().clone()),
+                Node(aexpr.syntax()),
                 info,
                 0,
                 ast0::mcodekind::MIXED(),
@@ -243,7 +243,7 @@ pub fn wrap_node_ref_aux<'a, K: AstNode>(
             );
             Some(Rnode {
                 wrapper: wrap,
-                astnode: Node(aexpr.syntax().clone()),
+                astnode: Node(aexpr.syntax()),
                 children: vec![],
             })
         }
@@ -375,7 +375,6 @@ fn wrap_expr<'a>(lindex: &LineIndex, node: Option<syntax::ast::Expr>) -> Option<
                 }
                 ForExpr(aexpr) => {}
                 IfExpr(aexpr) => {
-                    aexpr.else_branch()
                 }
                 IndexExpr(aexpr) => {}
                 Literal(aexpr) => {}
@@ -559,7 +558,7 @@ pub fn wraproot(contents: &str) -> Option<Rnode> {
         false,
     );
     let wrap: wrap = wrap::new(
-        Node(root.syntax().clone()),
+        Node(root.syntax()),
         info,
         0,
         ast0::mcodekind::MIXED(),
@@ -570,5 +569,5 @@ pub fn wraproot(contents: &str) -> Option<Rnode> {
         false,
         vec![],
     );
-    Some(Rnode::new_root(wrap, Node(root.syntax().clone()), children))
+    Some(Rnode::new_root(wrap, Node(root.syntax()), children))
 }
