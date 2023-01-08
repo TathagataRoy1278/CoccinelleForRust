@@ -189,19 +189,24 @@ fn cnf (strict: bool, dep: &Combine) -> Result<BTreeSet<BTreeSet<String>>,()> {
     }
 }
 
+fn optimize (l : BTreeSet<BTreeSet<String>>) -> BTreeSet<BTreeSet<String>> {
+    let l = l.iter().map(|x| (x.len(), x)).collect::<Vec<_>>();
+    l.sort();
+    l.reverse();
+    let l = l.iter().map(|(_,x)| x).collect::<Vec<_>>();
+    let mut res = BTreeSet::<BTreeSet<String>>::new();
+    for cur in l {
+        let mut seen = false;
+        res.iter().for_each(|x| { if cur.is_subset(x) { seen = true } });
+        if !seen {
+            res.insert(cur);
+        }
+    }
+    res
+}
+
 /*
 fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Regex>, Vec<String>)> {
-    fn optimize (l : BTreeSet<BTreeSet<String>>) -> BTreeSet<BTreeSet<String>> {
-        let l = l.iter().map(|x| (x.len(), x)).collect();
-        let l = l.sort().reverse().map(|(_,x)| x).collect;
-        let mut res = BTreeSet::<BTreeSet<String>>::new();
-        for cur in l {
-            if !res.any(|x| cur.is_subset(x)) {
-                res.insert(cur)
-            }
-        }
-        res
-    }
     fn atoms (dep: &Combine) -> BTreeSet<String> {
         fn rec (dep: &Combine, acc: BTreeSet<String>) {
             match dep {
