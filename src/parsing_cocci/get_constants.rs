@@ -190,10 +190,10 @@ fn cnf (strict: bool, dep: &Combine) -> Result<BTreeSet<BTreeSet<String>>,()> {
 }
 
 fn optimize (l : BTreeSet<BTreeSet<String>>) -> BTreeSet<BTreeSet<String>> {
-    let l = l.iter().map(|x| (x.len(), x)).collect::<Vec<_>>();
+    let mut l = l.into_iter().map(|x| (x.len(), x)).collect::<Vec<(usize,BTreeSet<String>)>>();
     l.sort();
     l.reverse();
-    let l = l.iter().map(|(_,x)| x).collect::<Vec<_>>();
+    let l = l.into_iter().map(|(_,x)| x).collect::<Vec<BTreeSet<String>>>();
     let mut res = BTreeSet::<BTreeSet<String>>::new();
     for cur in l {
         let mut seen = false;
