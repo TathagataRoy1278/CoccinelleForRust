@@ -54,7 +54,7 @@ static false_on_top_err: &str =
 
 fn str_concat_fn<T>(lst: &BTreeSet<T>, op: &dyn Fn(&T) -> String, bet: &str) -> String {
     let strs : Vec<String> = lst.into_iter().map(|x| op(x)).collect();
-    strs.join(format!(" {bet} ").as_str())
+    strs.join(format!(" {} ", bet).as_str())
 }
 
 fn dep2c (dep: &Combine) -> String {
@@ -223,24 +223,37 @@ fn atoms (dep: &Combine) -> BTreeSet<String> {
     acc
 }
 
-/*
-fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Regex>, Vec<String>)> {
-    fn wordify(x: &String) -> String {
+fn wordify(x: &String) -> String {
         format!("\\b{}\\b", x.to_string())
-    }
+}
+
+fn tovecvec (l : &BTreeSet<BTreeSet<String>>) -> Vec<Vec<&String>> {
+    l.into_iter().fold(Vec::new(),
+                  |acc: Vec<Vec<&String>>, x: &BTreeSet<String>| {
+                      let x = x.into_iter().fold(Vec::new(),
+                                            |acc: Vec<&String>, x: &String| {
+                                                acc.push(x);
+                                                acc
+                                            });
+                      acc.push(x);
+                      acc
+                  })
+}
+
+fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Regex>, Vec<String>)> {
     match x {
         True => None,
         False if strict => syntaxerror!(0, false_on_top_err),
         _ => {
             let resfn = || { // allow use of ?
-                fn orify(l: BTreeSet<String>) -> Regex {
-                    let str = str_concat_fn(l, wordify, &"\\|");
+                fn orify(l: &BTreeSet<String>) -> Regex {
+                    let str = str_concat_fn(l, &wordify, &"\\|");
                     Regex::new(str.as_str()).unwrap()
                 }
-                let res1: Regex = orify(atoms(&x)); // all atoms
+                let res1: Regex = orify(&atoms(&x)); // all atoms
                 let res = cnf(strict, x)?;
                 let res = optimize(res);
-                let res = /*Cocci_grep.split*/ res; // Must fix!!!
+                let res = /*Cocci_grep.split*/ tovecvec(&res); // Must fix!!!
                 let res2: Vec<Regex> = res.iter().map(orify).collect(); // atoms in conjunction
                 let res3: Vec<String> =
                     res.iter().map(|x| format!("\\( -e {} \\)", x.join(" -e "))).collect();
@@ -253,4 +266,3 @@ fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Re
         }
     }
 }
-*/
