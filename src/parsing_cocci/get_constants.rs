@@ -205,24 +205,26 @@ fn optimize (l : BTreeSet<BTreeSet<String>>) -> BTreeSet<BTreeSet<String>> {
     res
 }
 
+fn atoms (dep: &Combine) -> BTreeSet<String> {
+    fn rec (dep: &Combine, acc: &mut BTreeSet<String>) {
+        match dep {
+            Elem(x) => { acc.insert(x.clone()); }
+            Not(_) => syntaxerror!(0, "not unexpected in atoms"),
+            And(l) | Or(l) => {
+                for x in l.deref() {
+                    rec(x, acc)
+                }
+            }
+            True | False => {}
+        }
+    }
+    let mut acc = BTreeSet::new();
+    rec(dep, &mut acc);
+    acc
+}
+
 /*
 fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Regex>, Vec<String>)> {
-    fn atoms (dep: &Combine) -> BTreeSet<String> {
-        fn rec (dep: &Combine, acc: BTreeSet<String>) {
-            match dep {
-                Elem(x) => { acc.insert(x); }
-                Not(x) => syntaxerror!(0, "not unexpected in atoms"),
-                And(l) | Or(l) => {
-                    for x in l.deref() {
-                        rec(x, acc)
-                    }
-                }
-                True | False => {}
-            }
-        }
-        let acc = BTreeSet::new();
-        rec(dep, acc)
-    }
     fn wordify(x: &String) -> String {
         format!("\\b{}\\b", x.to_string())
     }
