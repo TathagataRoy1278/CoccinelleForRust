@@ -37,7 +37,7 @@ use crate::{syntaxerror, commons::util};
 // False should never drift to the top, it is the neutral element of or
 // and an or is never empty
 
-#[derive(Debug, Hash, PartialEq, Eq)]
+#[derive(Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Clone)]
 pub enum Combine {
     True,
     False,
@@ -47,7 +47,6 @@ pub enum Combine {
     Not(Box<Combine>),
 }
 use Combine::*;
-
 
 static false_on_top_err: &str =
     &"No rules apply.  Perhaps your semantic patch doesn't contain any +/-/* code, or you have a failed dependency.";
@@ -266,3 +265,107 @@ fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Re
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------
+
+fn interpret_idutils(dep: Combine) -> Option<Combine> {
+    match dep {
+        True => None,
+        x => Some(x)
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+
+fn foldors(start: Combine, ors: BTreeSet<Combine>) -> Combine {
+    let mut res = start;
+    for x in ors {
+        res = build_or(res, x);
+    }
+    res
+}
+
+fn build_and(x: Combine, y: Combine) -> Combine {
+    if x == y {
+        x
+    }
+    else {
+        match (x,y) {
+            (True,x) | (x,True) => x,
+            (False,_x) | (_x,False) => False,
+            (And(l1),And(l2)) => And(Box::new(l1.union(l2.deref()).cloned().collect())),
+            (x,Or(l)) if l.deref().contains(&x) => x,
+            (Or(l),x) if l.deref().contains(&x) => x,
+            (Or(l1),Or(l2)) if !(l1.deref().intersection(l2.deref()).count() == 0) => {
+                let l1 = l1.deref();
+                let l2 = l2.deref();
+                let inner =
+                    build_and
+                        (foldors(False, l1.difference(l2).cloned().collect()),
+                         foldors(False, l2.difference(l1).cloned().collect()));
+                foldors(inner, l1.intersection(l2).cloned().collect())
+            }
+            (x,And(l)) | (And(l),x) => {
+                if l.deref().contains(&x) {
+                    And(l)
+                }
+                else {
+                    let l = l.deref();
+                    let mut others: BTreeSet<Combine> =
+                        l.iter().filter(|x| {if let Or(l) = x { !l.contains(x) } else { true }}).cloned().collect();
+                    others.insert(x);
+                    And(Box::new(others))
+                }
+            }
+            (x,y) => And(Box::new(BTreeSet::<Combine>::from([x,y])))
+        }
+    }
+}
+
+fn foldands(start: Combine, ands: BTreeSet<Combine>) -> Combine {
+    let mut res = start;
+    for x in ands {
+        res = build_and(res, x);
+    }
+    res
+}
+
+fn build_or(x: Combine, y: Combine) -> Combine {
+    if x == y {
+        x
+    }
+    else {
+        match (x,y) {
+            (True,_x) | (_x,True) => True,
+            (False,x) | (x,False) => x,
+            (Or(l1),Or(l2)) => Or(Box::new(l1.union(l2.deref()).cloned().collect())),
+            (x,And(l)) if l.deref().contains(&x) => x,
+            (And(l),x) if l.deref().contains(&x) => x,
+            (And(l1),And(l2)) if !(l1.deref().intersection(l2.deref()).count() == 0) => {
+                let l1 = l1.deref();
+                let l2 = l2.deref();
+                let inner =
+                    build_and
+                        (foldands(True, l1.difference(l2).cloned().collect()),
+                         foldands(True, l2.difference(l1).cloned().collect()));
+                foldands(inner, l1.intersection(l2).cloned().collect())
+            }
+            (x,Or(l)) | (Or(l),x) => {
+                if l.deref().contains(&x) {
+                    And(l)
+                }
+                else {
+                    let l = l.deref();
+                    let mut others: BTreeSet<Combine> =
+                        l.iter().filter(|x| {if let And(l) = x { !l.contains(x) } else { true }}).cloned().collect();
+                    others.insert(x);
+                    Or(Box::new(others))
+                }
+            }
+            (x,y) => Or(Box::new(BTreeSet::<Combine>::from([x,y])))
+        }
+    }
+}
+
+fn keep(x: String) -> Combine { Elem(x) }
+fn drop(_: String) -> Combine { True }
