@@ -27,7 +27,12 @@
 use regex::Regex;
 use std::collections::BTreeSet;
 use std::ops::Deref;
-use crate::{syntaxerror, commons::util};
+use super::parse_cocci::Rule;
+use super::wrap::Rnode;
+use crate::{syntaxerror,commons::util::worktree};
+use parser::SyntaxKind;
+
+type Tag = SyntaxKind;
 
 // -----------------------------------------------------------------------
 // This phase collects everything.  One can then filter out what it not
@@ -369,3 +374,16 @@ fn build_or(x: Combine, y: Combine) -> Combine {
 
 fn keep(x: String) -> Combine { Elem(x) }
 fn drop(_: String) -> Combine { True }
+
+fn find_constants(rule: &mut Rule, node: &mut Rnode) -> BTreeSet<String> {
+    let res = BTreeSet::new();
+    let mut work = |node: &mut Rnode| {
+        if node.astnode.kind() == Tag::PATH_EXPR
+           && node.wrapper.metatype != metatype::NoMeta {
+            let varname = node.astnode.to_string();
+            res.insert(&varname);
+        }
+    };
+    worktree(&mut root, &mut work);
+    res
+}
