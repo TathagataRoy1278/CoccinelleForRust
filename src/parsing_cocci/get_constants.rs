@@ -28,7 +28,7 @@ use regex::Regex;
 use std::collections::BTreeSet;
 use std::ops::Deref;
 use super::parse_cocci::Rule;
-use super::wrap::Rnode;
+use super::wrap::{wrap_root, MetaVar, Rnode};
 use crate::{syntaxerror,commons::util::worktree};
 use parser::SyntaxKind;
 
@@ -231,17 +231,9 @@ fn wordify(x: &String) -> String {
         format!("\\b{}\\b", x.to_string())
 }
 
-fn tovecvec (l : &BTreeSet<BTreeSet<String>>) -> Vec<Vec<&String>> {
-    l.into_iter().fold(Vec::new(),
-                  |acc: Vec<Vec<&String>>, x: &BTreeSet<String>| {
-                      let x = x.into_iter().fold(Vec::new(),
-                                            |acc: Vec<&String>, x: &String| {
-                                                acc.push(x);
-                                                acc
-                                            });
-                      acc.push(x);
-                      acc
-                  })
+fn orify(l: &BTreeSet<String>) -> Regex {
+    let str = str_concat_fn(l, &wordify, &"\\|");
+    Regex::new(str.as_str()).unwrap()
 }
 
 fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Regex>, Vec<String>)> {
@@ -250,17 +242,15 @@ fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Re
         False if strict => syntaxerror!(0, false_on_top_err),
         _ => {
             let resfn = || { // allow use of ?
-                fn orify(l: &BTreeSet<String>) -> Regex {
-                    let str = str_concat_fn(l, &wordify, &"\\|");
-                    Regex::new(str.as_str()).unwrap()
-                }
                 let res1: Regex = orify(&atoms(&x)); // all atoms
                 let res = cnf(strict, x)?;
                 let res = optimize(res);
-                let res = /*Cocci_grep.split*/ tovecvec(&res); // Must fix!!!
+ // Must fix!!! let res = Cocci_grep.split res;
                 let res2: Vec<Regex> = res.iter().map(orify).collect(); // atoms in conjunction
                 let res3: Vec<String> =
-                    res.iter().map(|x| format!("\\( -e {} \\)", x.join(" -e "))).collect();
+                    res.iter().map(|x| {
+                                   let x : Vec<String> = x.into_iter().map(|x| x.to_string()).collect();
+                                   format!("\\( -e {} \\)", x.join(" -e ")) }).collect();
                 Ok((res1,res2,res3))
             };
             match resfn() {
@@ -379,11 +369,11 @@ fn find_constants(rule: &mut Rule, node: &mut Rnode) -> BTreeSet<String> {
     let res = BTreeSet::new();
     let mut work = |node: &mut Rnode| {
         if node.astnode.kind() == Tag::PATH_EXPR
-           && node.wrapper.metatype != metatype::NoMeta {
+           && node.wrapper.metatype != MetaVar::NoMeta {
             let varname = node.astnode.to_string();
             res.insert(&varname);
         }
     };
-    worktree(&mut root, &mut work);
+    worktree(&mut rule, &mut work);
     res
 }
