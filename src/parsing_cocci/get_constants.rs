@@ -28,7 +28,7 @@ use regex::Regex;
 use std::collections::BTreeSet;
 use std::ops::Deref;
 use super::parse_cocci::Rule;
-use super::wrap::{wrap_root, MetaVar, Rnode};
+use super::wrap::{MetaVar, Rnode};
 use crate::{syntaxerror,commons::util::worktree};
 use parser::SyntaxKind;
 
@@ -241,7 +241,7 @@ fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Re
         True => None,
         False if strict => syntaxerror!(0, false_on_top_err),
         _ => {
-            let resfn = || { // allow use of ?
+            let res: Result<(Regex, Vec<Regex>, Vec<String>), ()> = (|| { // allow use of ?
                 let res1: Regex = orify(&atoms(&x)); // all atoms
                 let res = cnf(strict, x)?;
                 let res = optimize(res);
@@ -252,8 +252,8 @@ fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Re
                                    let x : Vec<String> = x.into_iter().map(|x| x.to_string()).collect();
                                    format!("\\( -e {} \\)", x.join(" -e ")) }).collect();
                 Ok((res1,res2,res3))
-            };
-            match resfn() {
+            })();
+            match res {
                 Ok(x) => Some(x),
                 Err(_) => None
             }
@@ -365,15 +365,15 @@ fn build_or(x: Combine, y: Combine) -> Combine {
 fn keep(x: String) -> Combine { Elem(x) }
 fn drop(_: String) -> Combine { True }
 
-fn find_constants(rule: &mut Rule, node: &mut Rnode) -> BTreeSet<String> {
+fn find_constants(rule: &mut Rule) -> BTreeSet<String> {
     let res = BTreeSet::new();
-    let mut work = |node: &mut Rnode| {
+    let mut work = |node: &Rnode| {
         if node.astnode.kind() == Tag::PATH_EXPR
-           && node.wrapper.metatype != MetaVar::NoMeta {
+           && node.wrapper.metavar != MetaVar::NoMeta {
             let varname = node.astnode.to_string();
             res.insert(&varname);
         }
     };
-    worktree(&mut rule, &mut work);
+    worktree(&mut rule.patch.minus, &mut work);
     res
 }
