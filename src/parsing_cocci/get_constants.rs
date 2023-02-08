@@ -43,13 +43,13 @@ type Tag = SyntaxKind;
 // and an or is never empty
 
 #[derive(Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Clone)]
-pub enum Combine {
+pub enum Combine<'a> {
     True,
     False,
-    Elem(String),
-    And(Box<BTreeSet<Combine>>),
-    Or(Box<BTreeSet<Combine>>),
-    Not(Box<Combine>),
+    Elem(&'a String),
+    And(Box<BTreeSet<Combine<'a>>>),
+    Or(Box<BTreeSet<Combine<'a>>>),
+    Not(Box<Combine<'a>>),
 }
 use Combine::*;
 
@@ -61,7 +61,7 @@ fn str_concat_fn<T>(lst: &BTreeSet<T>, op: &dyn Fn(&T) -> String, bet: &str) -> 
     strs.join(format!(" {} ", bet).as_str())
 }
 
-fn dep2c (dep: &Combine) -> String {
+fn dep2c<'a> (dep: &Combine<'a>) -> String {
     match dep {
         And(l) => format!("({})", str_concat_fn(&l, &dep2c, &"&")),
         Or(l) => format!("({})", str_concat_fn(&l, &dep2c, &"|")),
@@ -76,10 +76,10 @@ fn dep2c (dep: &Combine) -> String {
 // interpretation for use with grep
 // grep only does or
 
-fn interpret_grep(strict: bool, x: &Combine) -> Option<BTreeSet<String>> {
-    fn rec (collected: &mut BTreeSet<String>, strict: bool, cmb: &Combine) {
+fn interpret_grep<'a>(strict: bool, x: &Combine<'a>) -> Option<BTreeSet<&'a String>> {
+    fn rec<'a> (collected: &mut BTreeSet<&'a String>, strict: bool, cmb: &Combine<'a>) {
         match cmb {
-            Elem(x) => { collected.insert(x.to_string()); }
+            Elem(x) => { collected.insert(x); }
             Not(_) => syntaxerror!(0, "not unexpected in grep arg"),
             And(l) | Or(l) =>
                 for x in l.iter() {
@@ -90,14 +90,14 @@ fn interpret_grep(strict: bool, x: &Combine) -> Option<BTreeSet<String>> {
                     syntaxerror!(0, "True should not be in the final result")
                 }
                 else {
-                    collected.insert(String::from("True"));
+                    collected.insert(&String::from("True"));
                 },
             False =>
                 if strict {
                     syntaxerror!(0, false_on_top_err)
                 }
                 else {
-                    collected.insert(String::from("False"));
+                    collected.insert(&String::from("False"));
                 }
         }
     }
@@ -119,7 +119,7 @@ fn interpret_grep(strict: bool, x: &Combine) -> Option<BTreeSet<String>> {
 // convert to cnf, give up if the result is too complex
 static max_cnf: usize = 5;
 
-fn opt_union_set(longer: &mut BTreeSet<BTreeSet<String>>, shorter: BTreeSet<BTreeSet<String>>) {
+fn opt_union_set<'a>(longer: &mut BTreeSet<BTreeSet<&'a String>>, shorter: BTreeSet<BTreeSet<&'a String>>) {
     for x in shorter {
         if !(longer.iter().any(|y| x.is_subset(y))) {
             longer.insert(x);
@@ -127,13 +127,19 @@ fn opt_union_set(longer: &mut BTreeSet<BTreeSet<String>>, shorter: BTreeSet<BTre
     }
 }
 
-fn mk_false() -> BTreeSet<BTreeSet<String>> {
+fn mk_false<'a>() -> BTreeSet<BTreeSet<&'a String>> {
     BTreeSet::from([BTreeSet::new()])
 }
 
-fn cnf (strict: bool, dep: &Combine) -> Result<BTreeSet<BTreeSet<String>>,()> {
+fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<BTreeSet<BTreeSet<&'a String>>,()> {
     match dep {
-        Elem(x) => Ok(BTreeSet::from([BTreeSet::from([x.to_string()])])),
+        Elem(x) => {
+            let mut set: BTreeSet<&'a String> = BTreeSet::new();
+            set.insert(x);
+            let mut set2: BTreeSet<BTreeSet<&'a String>> = BTreeSet::new();
+            set2.insert(set);
+            Ok(set2)
+        }
         Not(_) => syntaxerror!(0, "not unexpected in coccigrep arg"),
         And(l) => {
             let l = l.deref();
@@ -164,7 +170,7 @@ fn cnf (strict: bool, dep: &Combine) -> Result<BTreeSet<BTreeSet<String>>,()> {
                     let fst = ors.swap_remove(0);
                     let mut prev = fst.clone();
                     for cur in ors {
-                        let curval: Vec<BTreeSet<BTreeSet<String>>> =
+                        let curval: Vec<BTreeSet<BTreeSet<&'a String>>> =
                             cur.iter().map(|x| {
                                 prev.iter().map(|y| {
                                     x.union(&y).cloned().collect()
@@ -193,12 +199,12 @@ fn cnf (strict: bool, dep: &Combine) -> Result<BTreeSet<BTreeSet<String>>,()> {
     }
 }
 
-fn optimize (l : BTreeSet<BTreeSet<String>>) -> BTreeSet<BTreeSet<String>> {
-    let mut l = l.into_iter().map(|x| (x.len(), x)).collect::<Vec<(usize,BTreeSet<String>)>>();
+fn optimize<'a> (l : BTreeSet<BTreeSet<&'a String>>) -> BTreeSet<BTreeSet<&'a String>> {
+    let mut l = l.into_iter().map(|x| (x.len(), x)).collect::<Vec<(usize,BTreeSet<&'a String>)>>();
     l.sort();
     l.reverse();
-    let l = l.into_iter().map(|(_,x)| x).collect::<Vec<BTreeSet<String>>>();
-    let mut res = BTreeSet::<BTreeSet<String>>::new();
+    let l = l.into_iter().map(|(_,x)| x).collect::<Vec<BTreeSet<&'a String>>>();
+    let mut res = BTreeSet::<BTreeSet<&'a String>>::new();
     for cur in l {
         let mut seen = false;
         res.iter().for_each(|x| { if cur.is_subset(x) { seen = true } });
@@ -209,8 +215,8 @@ fn optimize (l : BTreeSet<BTreeSet<String>>) -> BTreeSet<BTreeSet<String>> {
     res
 }
 
-fn atoms (dep: &Combine) -> BTreeSet<String> {
-    fn rec (dep: &Combine, acc: &mut BTreeSet<String>) {
+fn atoms<'a> (dep: &Combine<'a>) -> BTreeSet<&'a String> {
+    fn rec<'a> (dep: &Combine<'a>, acc: &mut BTreeSet<&'a String>) {
         match dep {
             Elem(x) => { acc.insert(x.clone()); }
             Not(_) => syntaxerror!(0, "not unexpected in atoms"),
@@ -227,16 +233,16 @@ fn atoms (dep: &Combine) -> BTreeSet<String> {
     acc
 }
 
-fn wordify(x: &String) -> String {
+fn wordify<'a>(x: &'a &String) -> String {
         format!("\\b{}\\b", x.to_string())
 }
 
-fn orify(l: &BTreeSet<String>) -> Regex {
+fn orify<'a>(l: &BTreeSet<&'a String>) -> Regex {
     let str = str_concat_fn(l, &wordify, &"\\|");
     Regex::new(str.as_str()).unwrap()
 }
 
-fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Regex>, Vec<String>)> {
+fn interpret_cocci_git_grep<'a> (strict: bool, x: &Combine<'a>) -> Option<(Regex, Vec<Regex>, Vec<String>)> {
     match x {
         True => None,
         False if strict => syntaxerror!(0, false_on_top_err),
@@ -263,7 +269,7 @@ fn interpret_cocci_git_grep (strict: bool, x: &Combine) -> Option<(Regex, Vec<Re
 
 // ---------------------------------------------------------------------------------------
 
-fn interpret_idutils(dep: Combine) -> Option<Combine> {
+fn interpret_idutils<'a>(dep: Combine<'a>) -> Option<Combine<'a>> {
     match dep {
         True => None,
         x => Some(x)
@@ -272,7 +278,7 @@ fn interpret_idutils(dep: Combine) -> Option<Combine> {
 
 // ---------------------------------------------------------------------------------------
 
-fn foldors(start: Combine, ors: BTreeSet<Combine>) -> Combine {
+fn foldors<'a>(start: Combine<'a>, ors: BTreeSet<Combine<'a>>) -> Combine<'a> {
     let mut res = start;
     for x in ors {
         res = build_or(res, x);
@@ -280,7 +286,7 @@ fn foldors(start: Combine, ors: BTreeSet<Combine>) -> Combine {
     res
 }
 
-fn build_and(x: Combine, y: Combine) -> Combine {
+fn build_and<'a>(x: Combine<'a>, y: Combine<'a>) -> Combine<'a> {
     if x == y {
         x
     }
@@ -306,18 +312,18 @@ fn build_and(x: Combine, y: Combine) -> Combine {
                 }
                 else {
                     let l = l.deref();
-                    let mut others: BTreeSet<Combine> =
+                    let mut others: BTreeSet<Combine<'a>> =
                         l.iter().filter(|x| {if let Or(l) = x { !l.contains(x) } else { true }}).cloned().collect();
                     others.insert(x);
                     And(Box::new(others))
                 }
             }
-            (x,y) => And(Box::new(BTreeSet::<Combine>::from([x,y])))
+            (x,y) => And(Box::new(BTreeSet::<Combine<'a>>::from([x,y])))
         }
     }
 }
 
-fn foldands(start: Combine, ands: BTreeSet<Combine>) -> Combine {
+fn foldands<'a>(start: Combine<'a>, ands: BTreeSet<Combine<'a>>) -> Combine<'a> {
     let mut res = start;
     for x in ands {
         res = build_and(res, x);
@@ -325,7 +331,7 @@ fn foldands(start: Combine, ands: BTreeSet<Combine>) -> Combine {
     res
 }
 
-fn build_or(x: Combine, y: Combine) -> Combine {
+fn build_or<'a>(x: Combine<'a>, y: Combine<'a>) -> Combine<'a> {
     if x == y {
         x
     }
@@ -351,21 +357,21 @@ fn build_or(x: Combine, y: Combine) -> Combine {
                 }
                 else {
                     let l = l.deref();
-                    let mut others: BTreeSet<Combine> =
+                    let mut others: BTreeSet<Combine<'a>> =
                         l.iter().filter(|x| {if let And(l) = x { !l.contains(x) } else { true }}).cloned().collect();
                     others.insert(x);
                     Or(Box::new(others))
                 }
             }
-            (x,y) => Or(Box::new(BTreeSet::<Combine>::from([x,y])))
+            (x,y) => Or(Box::new(BTreeSet::<Combine<'a>>::from([x,y])))
         }
     }
 }
 
-fn keep(x: String) -> Combine { Elem(x) }
-fn drop(_: String) -> Combine { True }
+fn keep<'a>(x: &String) -> Combine<'a> { Elem(x) }
+fn drop<'a>(_: &String) -> Combine<'a> { True }
 
-fn find_constants(rule: &mut Rule) -> BTreeSet<String> {
+fn find_constants<'a>(rule: &mut Rule) -> BTreeSet<&'a String> {
     let res = BTreeSet::new();
     let mut work = |node: &Rnode| {
         if node.astnode.kind() == Tag::PATH_EXPR
