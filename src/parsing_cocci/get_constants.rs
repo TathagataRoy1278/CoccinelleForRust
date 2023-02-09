@@ -372,8 +372,8 @@ fn keep<'a>(x: &String) -> Combine<'a> { Elem(x) }
 fn drop<'a>(_: &String) -> Combine<'a> { True }
 
 fn find_constants<'a>(rule: &mut Rule) -> BTreeSet<&'a String> {
-    let res = BTreeSet::new();
-    let mut work = |node: &Rnode| {
+    let mut res = BTreeSet::new();
+    let mut work = |node: &mut Rnode| {
         if node.astnode.kind() == Tag::PATH_EXPR
            && node.wrapper.metavar != MetaVar::NoMeta {
             let varname = node.astnode.to_string();
