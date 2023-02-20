@@ -374,7 +374,7 @@ fn find_constants<'a>(rule: &mut Rule) -> BTreeSet<&'a str> {
     let mut work = |node: &mut Rnode| {
         if node.astnode.kind() == Tag::PATH_EXPR
            && node.wrapper.metavar != MetaVar::NoMeta {
-            let varname = node.astnode.to_string();
+            let varname = node.astnode.to_string().as_str();
             res.insert(&varname);
         }
     };
