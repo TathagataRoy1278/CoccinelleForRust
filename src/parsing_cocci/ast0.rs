@@ -319,6 +319,7 @@ pub struct Wrap<'a> {
     pub true_if_test: bool,
     pub true_if_test_exp: bool,
     iso_info: Vec<(String, Dummy)>,
+    pub isdisj: bool
 }
 
 impl<'a> Wrap<'a> {
@@ -333,6 +334,7 @@ impl<'a> Wrap<'a> {
         true_if_test: bool,
         true_if_test_exp: bool,
         iso_info: Vec<(String, Dummy)>,
+        isdisj: bool
     ) -> Wrap<'a> {
         Wrap {
             info: info,
@@ -345,6 +347,7 @@ impl<'a> Wrap<'a> {
             true_if_test: true_if_test,
             true_if_test_exp: true_if_test_exp,
             iso_info: iso_info,
+            isdisj: isdisj
         }
     }
 
@@ -410,6 +413,7 @@ pub fn fill_wrap<'a>(lindex: &LineIndex, node: &SyntaxElement) -> Wrap<'a> {
         false,
         false,
         vec![],
+        false
     );
     wrap
 }

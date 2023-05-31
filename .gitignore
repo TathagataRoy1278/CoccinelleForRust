@@ -3,6 +3,7 @@
 
 /src/bin/test.rs
 /Cargo.lock
+/src/parsing_cocci/tmp.rs
 
 
 # Added by cargo

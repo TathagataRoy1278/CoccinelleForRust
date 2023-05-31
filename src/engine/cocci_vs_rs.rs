@@ -1,7 +1,8 @@
-use std::vec;
+use std::{vec, option::Iter};
 
 use itertools::izip;
 use parser::SyntaxKind;
+use syntax::ast::{StmtList, Stmt};
 
 use crate::{
     commons::info::ParseInfo,
@@ -36,20 +37,66 @@ impl<'a> Looper<'a> {
         Looper { tokenf: tokenf }
     }
 
+    pub fn loopdisjs(&self, node1: &'a mut Snode, node2: Iter<Rnode>) {
+        let disjunctions: Vec<&Snode> = vec![];//node1.getdisjunctions
+        for disj in disjunctions {
+            for (stmt, b) in izip!(&disj.children, node2) {
+                
+                
+            }
+        }
+    }
+
     pub fn loopnodes(&self, node1: &'a mut Snode<'a>, node2: &'a Rnode<'a>) -> Tout<'a> {
         // It has to be checked before if these two node tags match
         //println!("{:?}", node1.kind());
-        if node1.kind() != node2.kind() || node1.children.len() != node2.children.len() {
+        /*
+        if isdisjunction{ 
+
+        }
+        */
+        if node1.kind() != node2.kind() || node1.children.len() != node2.children.len() {// AND IS NOT DISJUNCTION TODO
             fail!();
         }
 
-        let zipped = izip!(&mut node1.children, &node2.children);
+        //let zipped = izip!(&mut node1.children, &node2.children);
+        let mut schildren = node1.children.iter_mut();
+        let rchildren = node2.children.iter();
         let mut tin = Tout {
             failed: false,
             binding: vec![],
             binding0: vec![],
         };
-        for (a, b) in zipped {
+        //let disjs = vec![];
+        let lendisj: usize;
+        let ctrdisj: usize;
+        loop {
+            //if ctrdisj == lendisj {//this means if the current disjunction has been matched completely
+            //    disjs.clear();
+            //}
+            let a: &mut Snode;
+            let b: &Rnode;
+            if let Some(a) = schildren.next() { }
+            else { break }
+            if a.wrapper.isdisj {
+                //if let Some(tout, rchildren) = self.loopdisjunctions(a, rchildren) { 
+                    {
+                 }
+                //else fail
+            }
+            /*
+                -if dctr==disjlen { disjunctions.empty() } This means one disjunction has been matched and we
+                                                          dont have to check the others
+                let a = node1children.next()
+                if a_is_disjunction {
+                    node2saved = []
+                    outerdisjunctioncollection = a.disjunctions
+                    node2childrencached = node2chi
+                    node1children.append_back(outerdisjunctioncollection.pop())
+                    disjlen = len of curr disjunction
+                }
+                if disjactive { disjctr++; }
+            */
             let akind = a.kind();
             let bkind = b.kind();
             let aisk = akind.is_keyword();

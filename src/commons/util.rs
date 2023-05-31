@@ -5,6 +5,18 @@ use crate::{parsing_cocci::ast0::Snode, parsing_rs::ast_rs::Rnode};
 #[macro_export]
 macro_rules! fail {
     () => {
+
+        /*
+        if disjunction.len()==0 { 
+            return ...
+        else {
+            node2children = node2childrencached
+            node1children.append_back(disjunctions.pop())
+            disjctr=0
+        }
+         }
+        */
+
         return Tout {
             failed: true,
             binding: vec![],
