@@ -1,0 +1,181 @@
+\documentclass[aspectratio=169]{beamer}
+\usepackage[all]{xy}
+\usetheme{metropolis}
+
+\usepackage{graphicx}
+\usepackage{bm}
+\usepackage{amsmath}
+\usepackage{beamerfoils}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{textpos}
+\usepackage{alltt}
+\usepackage{color}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=newest,
+   /pgfplots/ybar legend/.style={
+    /pgfplots/legend image code/.code={%
+       \draw[##1,/tikz/.cd,yshift=-0.25em]
+        (0cm,0cm) rectangle (2pt,0.8em);},
+   },
+}
+
+\definecolor{color1}{rgb}{0.549,0.815,0.960}
+\definecolor{color2}{rgb}{0.607,0.937,0.498}
+\definecolor{color3}{rgb}{0.839,0.929,0.427}
+\definecolor{color4}{rgb}{0.878,0.619,0.141}
+\definecolor{color5}{rgb}{0.396,0.165,0.055}
+\definecolor{color6}{rgb}{0.643,0.368,0.898}
+\definecolor{colortop}{rgb}{0.878,0.141,0.141}
+
+\usepackage{wasysym}
+
+\newcommand{\snest}{Nest}
+
+\newcommand{\extrabold}{}%{\bfseries}
+
+  \lstdefinelanguage{diff}{
+	basicstyle=\ttfamily\extrabold\scriptsize,
+	morecomment=[f][\color{subtitlex}]{@},
+	morecomment=[f][\color{gr}]{+},
+	morecomment=[f][\color{red}]{-},
+	morecomment=[f][\color{purple}]{*},
+	morecomment=[f][\color{purple}]{?},
+        keepspaces=true,
+	escapechar=£,
+	identifierstyle=\color{black},
+  }
+
+  \lstdefinelanguage{tdiff}{
+	basicstyle=\ttfamily\extrabold\tiny,
+	morecomment=[f][\color{subtitlex}]{@},
+	morecomment=[f][\color{gr}]{+},
+	morecomment=[f][\color{red}]{-},
+        keepspaces=true,
+	escapechar=£,
+	identifierstyle=\color{black},
+  }
+
+\lstloadlanguages{C}
+\lstset{language=C,
+	basicstyle=\ttfamily\extrabold\scriptsize,
+	backgroundcolor=\color{white},
+        showspaces=false,
+        rulesepcolor=\color{gray},
+	showstringspaces=false,
+	keywordstyle=\bfseries\color{blue!40!black},
+	commentstyle=\itshape\color{purple!40!black},
+	identifierstyle=\color{black},
+	stringstyle=\color{red},
+        numbers=none,
+        numbersep=2pt,
+        morekeywords={elif},
+       }
+
+\newcommand{\ttlb}{\mbox{\tt \char'173}}
+\newcommand{\ttrb}{\mbox{\tt \char'175}}
+\newcommand{\ttbs}{\mbox{\tt \char'134}}
+\newcommand{\ttmid}{\mbox{\tt \char'174}}
+\newcommand{\tttld}{\mbox{\tt \char'176}}
+\newcommand{\ttcar}{\mbox{\tt \char'136}}
+\newcommand{\msf}[1]{\mbox{\sf{{#1}}}}
+\newcommand{\mita}[1]{\mbox{\it{{#1}}}}
+\newcommand{\mbo}[1]{\mbox{\bf{{#1}}}}
+\newcommand{\mth}[1]{\({#1}\)}
+\newcommand{\ssf}[1]{\mbox{\scriptsize\sf{{#1}}}}
+\newcommand{\sita}[1]{\mbox{\scriptsize\it{{#1}}}}
+\newcommand{\mrm}[1]{\mbox{\rm{{#1}}}}
+\newcommand{\mtt}[1]{\mbox{\tt{{#1}}}}
+
+\definecolor{gr}{rgb}{0.22,0.63,0.08}
+\definecolor{subtitlex}{rgb}{0.2,0.2,0.7}
+
+\setlength{\fboxrule}{1.75pt}
+\newcommand{\mybox}[2]{\fcolorbox{#1}{black!2}{\makebox[1.2\height]{\begin{tabular}{c}\textcolor{#1}{#2}\end{tabular}}}}
+\newcommand{\emptybox}[1]{\mybox{#1}{\textcolor{black!2}{t1}}}
+\newcommand{\blackbox}{\emptybox{black}}
+\newcommand{\grbox}[1]{\mybox{gr}{T{#1}}}
+\newcommand{\redbox}[1]{\mybox{subtitlex}{\textcolor{red}{T{#1}}}}
+\newcommand{\gredbox}[1]{\mybox{gr}{\textcolor{red}{T{#1}}}}
+\newcommand{\bluebox}[1]{\mybox{subtitlex}{T{#1}}}
+
+%\\[-2mm]
+%5\\[-2mm]{}
+
+\title{Part of cocci\_grep, as used in get\_constants}
+\author{Julia Lawall, Inria}
+\date{June 5, 2023\\ \mbox{}
+}
+
+\begin{document}
+
+\frame{\titlepage}
+
+\frame[containsverbatim]{\frametitle{Get\_constants}
+
+\textcolor{subtitlex}{Goal:} Collect the tokens in a semantic patch that must be
+  present for the semantic patch to match.
+
+\begin{lstlisting}[language=diff]
+@@
+type t;
+expression x,e;
+@@
+(
+  x = kzalloc(sizeof(t), ...);
+|
+  x = kcalloc(sizeof(t), ...);
+)
+... when != x = e
+- memset(x, 0, sizeof(t));
+\end{lstlisting}
+
+{\tt Get\_constants} produces $({\tt kzalloc} \vee {\tt kcalloc}) \wedge {\tt memset}$.
+\begin{itemize}
+\item The result is in conjunctive normal form (CNF)
+\end{itemize}}
+
+\frame[containsverbatim]{\frametitle{Basic data types}
+
+\textcolor{subtitlex}{Observations:}
+\begin{itemize}
+\setlength{\itemsep}{3mm}
+\item We only collect strings matched by the semantic patch (no negation).
+\item A list of lists is sufficient:
+\begin{lstlisting}[language=C]
+[[kzalloc kcalloc] [memset]]
+\end{lstlisting}
+\item In Rust: {\tt type CNF<'a> = BTreeSet<BTreeSet<\&'a str>>;}
+\end{itemize}}
+
+\frame[containsverbatim]{\frametitle{Problem 1: Count occurrences of each string
+    in a formula}
+
+\textcolor{subtitlex}{Signature:}
+\begin{lstlisting}[language=diff]
+fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
+\end{lstlisting}
+
+\textcolor{subtitlex}{Steps:}
+\begin{enumerate}
+\setlength{\itemsep}{3mm}
+\item Compute counts in a hash table.
+\item Convert the hash table to a vector with the final results.
+\item Sort the vector by increasing counts.
+\end{enumerate}
+}
+
+\frame[containsverbatim]{\frametitle{Compute counts in a hash table}
+
+\begin{lstlisting}[language=diff]
+let mut tbl = HashMap::new();
+for x in l.iter().flatten() {
+    match tbl.get_mut(&x) {
+        None => { tbl.insert(x,1); }
+        Some(old) => { *old = *old + 1; }
+    }
+};
+\end{lstlisting}
+}
+\end{document}
