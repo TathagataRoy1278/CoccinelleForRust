@@ -3,35 +3,34 @@ use std::collections::HashMap;
 
 type CNF<'a> = BTreeSet<BTreeSet<&'a str>>;
 
-fn count_atoms<'a>(l: CNF<'a>) -> Vec<(&'a str,u32)> {
+fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> {
     let mut tbl = HashMap::new();
     // collect counts
     for x in l.iter().flatten() {
         match tbl.get_mut(&x) {
-            None => { tbl.insert(&x,1); }
+            None => { tbl.insert(x,1); }
             Some(old) => { *old = *old + 1; }
         }
     };
     // convert to a vector (element, count)
-    let mut res : Vec<(&'a str,u32)> = Vec::new();
-    tbl.iter().for_each(|(&s,&ct)| res.insert(0,(s,ct)));
+    let mut res : Vec<(&'a str,u32)> = tbl.into_iter().map(|(&s,ct)| (s,ct)).collect();
     // sort by counts
     res.sort_by(|(_,ct1), (_,ct2)| ct1.cmp(&ct2));
     res
 }
 
-fn extend<'a>(element : &'a str, res : BTreeSet<&'a str>, mut available : &CNF<'a>)
+fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<'a>)
     -> BTreeSet<&'a str>
  {
-    let added : BTreeSet<&'a str> = BTreeSet::new();
+    let mut added : BTreeSet<&'a str> = BTreeSet::new();
     available
-        .retain(|&l| l.contains(&element) || { l.iter().for_each(|&x| { added.insert(x); }); false });
-    available.retain(|&l| !(l.is_subset(&added)));
+        .retain(|l| l.contains(&element) || { l.iter().for_each(|&x| { added.insert(x); }); false });
+    available.retain(|l| !(l.is_subset(&added)));
     added.union(&res).cloned().collect()
 }
 
 fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
-                        mut available : &CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
+                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
     let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
     let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
     front.iter().enumerate().
@@ -42,8 +41,8 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str
                  }
                  else {
                      if nf < nb {
-                         leftres = extend(f, leftres, &available);
-                         rightres = extend(b, rightres, &available);
+                         leftres = extend(f, &leftres, available);
+                         rightres = extend(b, &rightres, available);
                      }
                      else if nf == nb {
                          available.iter().flatten().for_each(|&x| { leftres.insert(x); });
@@ -52,15 +51,15 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str
     (leftres,rightres)
 }
 
-fn split<'a>(l : CNF<'a>) {
-    let tbl = count_atoms(l);
-    let pretbl : Vec<&'a str> = Vec::new();
+fn split<'a>(l : &CNF<'a>) {
+    let mut tbl = count_atoms(l);
+    let mut pretbl : Vec<&'a str> = Vec::new();
     tbl.retain(|&(s,ct)| ct > 1 || { pretbl.insert(0,&s); false} );
     let mut available = l.clone();
     // run extend
-    let preres : CNF<'a> = CNF::new();
+    let mut preres : CNF<'a> = CNF::new();
     for f in pretbl.iter() {
-        let res : BTreeSet<&'a str> = extend(&f, BTreeSet::new(), &available);
+        let res : BTreeSet<&'a str> = extend(&f, &BTreeSet::new(), &mut available);
         if !(res.is_empty()) {
             preres.insert(res);
         }
@@ -69,5 +68,5 @@ fn split<'a>(l : CNF<'a>) {
     let ltbl : Vec<_> = tbl.iter().enumerate().map(|(pos,&e)| (e,pos)).collect();
     let mut rtbl = ltbl.clone();
     rtbl.reverse();
-    let _ = leftres_rightres(ltbl,rtbl,&available);
+    let _ = leftres_rightres(ltbl,rtbl,&mut available);
 }
