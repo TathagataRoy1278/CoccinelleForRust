@@ -7,7 +7,7 @@ fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> {
     let mut tbl = HashMap::new();
     // collect counts
     for x in l.iter().flatten() {
-        match tbl.get_mut(&x) {
+        match tbl.get_mut(x) {
             None => { tbl.insert(x,1); }
             Some(old) => { *old = *old + 1; }
         }
@@ -15,16 +15,15 @@ fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> {
     // convert to a vector (element, count)
     let mut res : Vec<(&'a str,u32)> = tbl.into_iter().map(|(&s,ct)| (s,ct)).collect();
     // sort by counts
-    res.sort_by(|(_,ct1), (_,ct2)| ct1.cmp(&ct2));
+    res.sort_by(|(_,ct1), (_,ct2)| ct1.cmp(ct2));
     res
 }
 
 fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<'a>)
-    -> BTreeSet<&'a str>
- {
+    -> BTreeSet<&'a str> {
     let mut added : BTreeSet<&'a str> = BTreeSet::new();
     available
-        .retain(|l| l.contains(element) || { l.iter().for_each(|x| { added.insert(x); }); false });
+        .retain(|l| !(l.contains(element)) || { l.iter().for_each(|x| { added.insert(x); }); false });
     available.retain(|l| !(l.is_subset(&added)));
     added.union(&res).cloned().collect()
 }

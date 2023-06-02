@@ -73,6 +73,8 @@
         morekeywords={elif},
        }
 
+%\lstset{escapeinside={(*@}{@*)},style=customP}
+
 \newcommand{\ttlb}{\mbox{\tt \char'173}}
 \newcommand{\ttrb}{\mbox{\tt \char'175}}
 \newcommand{\ttbs}{\mbox{\tt \char'134}}
@@ -147,7 +149,13 @@ expression x,e;
 [[kzalloc kcalloc] [memset]]
 \end{lstlisting}
 \item In Rust: {\tt type CNF<'a> = BTreeSet<BTreeSet<\&'a str>>;}
-\end{itemize}}
+\end{itemize}
+
+\vfill
+
+\textcolor{subtitlex}{Goal:} Simplify the formulas when possible, for
+better performance with indexing tools.
+}
 
 \frame[containsverbatim]{\frametitle{Problem 1: Count occurrences of each string
     in a formula}
@@ -169,13 +177,321 @@ fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
 \frame[containsverbatim]{\frametitle{Compute counts in a hash table}
 
 \begin{lstlisting}[language=diff]
-let mut tbl = HashMap::new();
-for x in l.iter().flatten() {
-    match tbl.get_mut(&x) {
-        None => { tbl.insert(x,1); }
-        Some(old) => { *old = *old + 1; }
-    }
-};
+fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
+    let mut tbl = HashMap::new();
+    for x in l.iter().flatten() {
+        match tbl.get_mut(x) {
+            None => { tbl.insert(x,1); }
+            Some(old) => { *old = *old + 1; }
+        }
+    };
+    ...
+}
+\end{lstlisting}
+
+\vfill
+\begin{itemize}
+\item Should there be \verb+&+ be on any uses of {\tt x}?
+\item Is {\tt iter} and then {\tt flatten} the right choice?
+\end{itemize}
+}
+
+\frame[containsverbatim]{\frametitle{Convert the hash table to a vector
+    with the final results}
+
+\begin{lstlisting}[language=diff]
+fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
+    let mut tbl = HashMap::new();
+    ...
+    let mut res : Vec<(&'a str,u32)> = tbl.into_iter().map(|(&s,ct)| (s,ct)).collect();
+    ...
+}
+\end{lstlisting}
+
+\vfill
+\begin{itemize}
+\item Is {\tt inter\_iter} the right choice?
+\item Is the {\tt map} necessary?
+\item Could this be done by folding over the hash table and adding each key
+  and value to the {\tt res} vector?
+\begin{itemize}
+\item[--] HashMaps have methods for accessing the keys and the values, but
+  not for iterating over both.
+\end{itemize}
+\end{itemize}
+}
+
+\frame[containsverbatim]{\frametitle{Adding sorting the results by the count
+    (complete implementation)}
+
+\begin{lstlisting}[language=diff]
+fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> {
+    let mut tbl = HashMap::new();
+    for x in l.iter().flatten() {
+        match tbl.get_mut(x) {
+            None => { tbl.insert(x,1); }
+            Some(old) => { *old = *old + 1; }
+        }
+    };
+    £\textcolor{red}{\tt{let mut res : Vec<(\&'a str,u32)> = tbl.into\_iter().map(|(\&s,ct)| (s,ct)).collect();}}£
+    £\textcolor{red}{\tt{res.sort\_by(|(\_,ct1), (\_,ct2)| ct1.cmp(ct2));}}£
+    £\textcolor{red}{\tt{res}}£
+}
+\end{lstlisting}
+
+\vfill
+\begin{itemize}
+\item Could the last three lines be more concise?
+\end{itemize}
+}
+
+\frame[containsverbatim]{\frametitle{Problem 2: Extend a set of clauses (CNF) in
+    some way with an element}
+
+\textcolor{subtitlex}{Signature:}
+\begin{lstlisting}[language=diff]
+fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<'a>)
+    -> BTreeSet<&'a str> { }
+\end{lstlisting}
+
+\textcolor{subtitlex}{Steps:}
+\begin{enumerate}
+\setlength{\itemsep}{3mm}
+\item Partition {\tt available} into the clauses that contain the element
+  and those that do not.
+\item Flatten the set of clauses that contain the element into a single
+  clause, {\tt added}.
+\item Remove the clauses of {\tt available} that are a subset of {\tt
+  added}.
+\item Union the {\tt added} clause with {\tt res}, as the result.
+\end{enumerate}}
+
+\frame[containsverbatim]{\frametitle{Partitioning and flattening, to produce {\tt added}}
+
+\textcolor{subtitlex}{OCaml:}
+\begin{lstlisting}[language=diff]
+let (added,available) = List.partition (List.mem element) available in
+let added = List.fold_left (fun res elem -> Common.union_set elem res) [] added in
+\end{lstlisting}
+
+\vfill
+
+\textcolor{subtitlex}{Rust:}
+\begin{lstlisting}[language=diff]
+fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<'a>) -> BTreeSet<&'a str> {
+    let mut added : BTreeSet<&'a str> = BTreeSet::new();
+    available
+        .retain(|l| !(l.contains(element)) || { l.iter().for_each(|x| { added.insert(x); }); false });
+    ...
+}
+\end{lstlisting}
+
+\vfill
+\begin{itemize}
+\item Surely there is a better approach?
+\end{itemize}}
+
+\frame[containsverbatim]{\frametitle{Remove clauses made redundant by {\tt
+      added}}
+
+\begin{lstlisting}[language=diff]
+available.retain(|l| !(l.is_subset(&added)));
 \end{lstlisting}
 }
+
+\frame[containsverbatim]{\frametitle{Combine {\tt added} and {\tt res}
+    (complete implementation)}
+
+\begin{lstlisting}[language=diff]
+fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<'a>) -> BTreeSet<&'a str> {
+    let mut added : BTreeSet<&'a str> = BTreeSet::new();
+    available
+        .retain(|l| !(l.contains(element)) || { l.iter().for_each(|x| { added.insert(x); }); false });
+    available.retain(|l| !(l.is_subset(&added)));
+    £\textcolor{red}{\tt{added.union(\&res).cloned().collect()}}£
+}
+\end{lstlisting}
+
+\vfill
+
+\begin{itemize}
+\item Why {\tt cloned()}?
+\end{itemize}}
+
+\frame[containsverbatim]{\frametitle{Problem 3: Split the clauses according
+  the presence of the least occurring and most occurring strings}
+
+\textcolor{subtitlex}{Signature:}
+\begin{lstlisting}[language=diff]
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) { }
+\end{lstlisting}
+
+\textcolor{subtitlex}{Steps:}
+\begin{enumerate}
+\setlength{\itemsep}{3mm}
+\item Create two accumulators, {\tt leftres} and {\tt rightres}.
+\item Iterate over the list of strings and its reverse until reaching the
+  middle.
+\item Use {\tt extend} to build up {\tt leftres} and {\tt rightres} for
+  each string.
+\end{enumerate}}
+
+\frame[containsverbatim]{\frametitle{Create the accumulators}
+
+\begin{lstlisting}[language=diff]
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
+    let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
+    let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
+    ...
+    (leftres,rightres)
+}
+\end{lstlisting}}
+
+\frame[containsverbatim]{\frametitle{Set up the iteration}
+
+\begin{lstlisting}[language=diff]
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
+    let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
+    let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
+    £\textcolor{red}{\tt{front.iter().enumerate().}}£
+        £\textcolor{red}{\tt{for\_each(|(pos,\&((f,\_),nf))| \ttlb}}£
+                 £\textcolor{red}{\tt{let ((b,\_),nb) = back[pos];}}£
+                 ... £\textcolor{red}{\tt{\ttrb );}}£
+    (leftres,rightres)
+}
+\end{lstlisting}}
+
+\frame[containsverbatim]{\frametitle{If no more clauses are available, then
+  abort}
+
+\begin{lstlisting}[language=diff]
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
+    let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
+    let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
+    front.iter().enumerate().
+        for_each(|(pos,&((f,_),nf))| {
+                 let ((b,_),nb) = back[pos];
+                 £\textcolor{red}{\tt{if available.is\_empty() \ttlb}}£
+                     £\textcolor{red}{\tt{return ();}}£
+                 £\textcolor{red}{\tt{\ttrb}}£
+                 £\textcolor{red}{\tt{else}}£ ... } );
+    (leftres,rightres)
+}
+\end{lstlisting}}
+
+\frame[containsverbatim]{\frametitle{Using {\tt extend} (complete implementation)}
+
+\begin{lstlisting}[language=diff]
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
+    let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
+    let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
+    front.iter().enumerate().
+        for_each(|(pos,&((f,_),nf))| {
+                 let ((b,_),nb) = back[pos];
+                 if available.is_empty() {
+                     return (); // abort the for_each
+                 }
+                 else {
+                     £\textcolor{red}{\tt{if nf < nb \ttlb}}£
+                         £\textcolor{red}{\tt{leftres = extend(f, \&leftres, available);}}£
+                         £\textcolor{red}{\tt{rightres = extend(b, \&rightres, available);}}£
+                     £\textcolor{red}{\tt{\ttrb}}£
+                     £\textcolor{red}{\tt{else if nf == nb \ttlb}}£
+                         £\textcolor{red}{\tt{available.iter().flatten().for\_each(|\&x| { leftres.insert(x); });}}£
+                     £\textcolor{red}{\tt{\ttrb}}£
+                 } } );
+    (leftres,rightres)
+}
+\end{lstlisting}
+
+\vfill
+\begin{itemize}
+\item Mutability: overwriting a variable vs.~overwriting the contents of
+  the variable.
+\end{itemize}
+}
+
+\frame[containsverbatim]{\frametitle{Problem 4: Putting it all together}
+
+\begin{lstlisting}[language=diff]
+fn split<'a>(l : &CNF<'a>) {
+    let mut tbl = count_atoms(l);
+    let mut pretbl : Vec<&'a str> = Vec::new();
+    tbl.retain(|&(s,ct)| ct > 1 || { pretbl.insert(0,&s); false} );
+    let mut available = l.clone();
+    // run extend
+    let mut preres : CNF<'a> = CNF::new();
+    for f in pretbl.iter() {
+        let res : BTreeSet<&'a str> = extend(&f, &BTreeSet::new(), &mut available);
+        if !(res.is_empty()) {
+            preres.insert(res);
+        }
+    };
+    // make indices explicit in tbl
+    let ltbl : Vec<_> = tbl.iter().enumerate().map(|(pos,&e)| (e,pos)).collect();
+    let mut rtbl = ltbl.clone();
+    rtbl.reverse();
+    let _ = leftres_rightres(ltbl,rtbl,&mut available);
+}
+\end{lstlisting}
+}
+
+\frame[containsverbatim]{\frametitle{Count strings, and extract
+    those that occur only once}
+
+\begin{lstlisting}[language=diff]
+fn split<'a>(l : &CNF<'a>) {
+    £\textcolor{red}{\tt{let mut tbl = count\_atoms(l);}}£
+    £\textcolor{red}{\tt{let mut pretbl : Vec<\&'a str> = Vec::new();}}£
+    £\textcolor{red}{\tt{tbl.retain(|\&(s,ct)| ct > 1 || \ttlb pretbl.insert(0,\&s); false\ttrb );}}£
+    let mut available = l.clone();
+    // run extend
+    let mut preres : CNF<'a> = CNF::new();
+    for f in pretbl.iter() {
+        let res : BTreeSet<&'a str> = extend(&f, &BTreeSet::new(), &mut available);
+        if !(res.is_empty()) {
+            preres.insert(res);
+        }
+    };
+    // make indices explicit in tbl
+    let ltbl : Vec<_> = tbl.iter().enumerate().map(|(pos,&e)| (e,pos)).collect();
+    let mut rtbl = ltbl.clone();
+    rtbl.reverse();
+    let _ = leftres_rightres(ltbl,rtbl,&mut available);
+}
+\end{lstlisting}
+}
+
+\frame[containsverbatim]{\frametitle{Process strings that occur only once
+    (consumes {\tt available})}
+
+\begin{lstlisting}[language=diff]
+fn split<'a>(l : &CNF<'a>) {
+    let mut tbl = count_atoms(l);
+    let mut pretbl : Vec<&'a str> = Vec::new();
+    tbl.retain(|&(s,ct)| ct > 1 || { pretbl.insert(0,&s); false} );
+    £\textcolor{red}{\tt{let mut available = l.clone();}}£
+    // run extend
+    £\textcolor{red}{\tt{let mut preres : CNF<'a> = CNF::new();}}£
+    £\textcolor{red}{\tt{for f in pretbl.iter() \ttlb}}£
+        £\textcolor{red}{\tt{let res : BTreeSet<\&'a str> = extend(\&f, \&BTreeSet::new(), \&mut available);}}£
+        £\textcolor{red}{\tt{if !(res.is\_empty()) \ttlb}}£
+            £\textcolor{red}{\tt{preres.insert(res);}}£
+        £\textcolor{red}{\tt{\ttrb}}£
+    £\textcolor{red}{\tt{\ttrb;}}£
+    // make indices explicit in tbl
+    let ltbl : Vec<_> = tbl.iter().enumerate().map(|(pos,&e)| (e,pos)).collect();
+    let mut rtbl = ltbl.clone();
+    rtbl.reverse();
+    let _ = leftres_rightres(ltbl,rtbl,&mut available);
+}
+\end{lstlisting}
+}
+
+
 \end{document}
