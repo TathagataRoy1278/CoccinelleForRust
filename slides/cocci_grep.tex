@@ -323,8 +323,10 @@ fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<
 
 \textcolor{subtitlex}{Signature:}
 \begin{lstlisting}[language=diff]
-fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
-                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) { }
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
+                        back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>)
+    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) { }
 \end{lstlisting}
 
 \textcolor{subtitlex}{Steps:}
@@ -340,8 +342,10 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str
 \frame[containsverbatim]{\frametitle{Create the accumulators}
 
 \begin{lstlisting}[language=diff]
-fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
-                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
+                        back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>)
+    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
     let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
     let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
     ...
@@ -352,8 +356,10 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str
 \frame[containsverbatim]{\frametitle{Set up the iteration}
 
 \begin{lstlisting}[language=diff]
-fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
-                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
+                        back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>)
+    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
     let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
     let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
     £\textcolor{red}{\tt{front.iter().enumerate().}}£
@@ -368,8 +374,10 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str
   abort}
 
 \begin{lstlisting}[language=diff]
-fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
-                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
+                        back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>)
+    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
     let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
     let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
     front.iter().enumerate().
@@ -386,8 +394,10 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str
 \frame[containsverbatim]{\frametitle{Using {\tt extend} (complete implementation)}
 
 \begin{lstlisting}[language=diff]
-fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>, back : Vec<((&'a str,u32),usize)>,
-                        available : &mut CNF<'a>) -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
+fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
+                        back : Vec<((&'a str,u32),usize)>,
+                        available : &mut CNF<'a>)
+    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
     let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
     let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
     front.iter().enumerate().
