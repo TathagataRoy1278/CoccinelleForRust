@@ -24,7 +24,7 @@ fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<
  {
     let mut added : BTreeSet<&'a str> = BTreeSet::new();
     available
-        .retain(|l| l.contains(&element) || { l.iter().for_each(|&x| { added.insert(x); }); false });
+        .retain(|l| l.contains(element) || { l.iter().for_each(|x| { added.insert(x); }); false });
     available.retain(|l| !(l.is_subset(&added)));
     added.union(&res).cloned().collect()
 }
