@@ -78,7 +78,11 @@ pub fn tuple_of_maybe_3<T>(v: &mut Vec<T>) -> [&mut T; 3] {
 }
 
 
+<<<<<<< Updated upstream
 pub fn worktree<'a>(node: &mut Snode<'a>, f: &mut dyn FnMut(&mut Snode<'a>)){
+=======
+pub fn worktree(node: &mut Snode, f: &mut dyn FnMut(&mut Snode)){
+>>>>>>> Stashed changes
     //use async function to wrap the for loop
     //for other cases TODO
     f(node);

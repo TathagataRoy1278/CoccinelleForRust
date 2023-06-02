@@ -38,7 +38,7 @@ impl<'a> Looper<'a> {
     }
 
     pub fn loopdisjs(&self, node1: &'a mut Snode, node2: Iter<Rnode>) {
-        let disjunctions: Vec<&Snode> = vec![];//node1.getdisjunctions
+        let disjunctions: &Vec<Snode> = &node1.children;
         for disj in disjunctions {
             for (stmt, b) in izip!(&disj.children, node2) {
                 
@@ -60,14 +60,14 @@ impl<'a> Looper<'a> {
         }
 
         //let zipped = izip!(&mut node1.children, &node2.children);
-        let mut schildren = node1.children.iter_mut();
+        let schildren = node1.children.iter_mut();
         let rchildren = node2.children.iter();
         let mut tin = Tout {
             failed: false,
             binding: vec![],
             binding0: vec![],
         };
-        //let disjs = vec![];
+        let disjs = vec![];
         let lendisj: usize;
         let ctrdisj: usize;
         loop {
@@ -75,7 +75,6 @@ impl<'a> Looper<'a> {
             //    disjs.clear();
             //}
             let a: &mut Snode;
-            let b: &Rnode;
             if let Some(a) = schildren.next() { }
             else { break }
             if a.wrapper.isdisj {
