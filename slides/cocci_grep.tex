@@ -119,7 +119,7 @@
 \textcolor{subtitlex}{Goal:} Collect the tokens in a semantic patch that must be
   present for the semantic patch to match.
 
-\begin{lstlisting}[language=diff]
+\begin{lstlisting}[language=tdiff]
 @@
 type t;
 expression x,e;
@@ -135,7 +135,7 @@ expression x,e;
 
 {\tt Get\_constants} produces $({\tt kzalloc} \vee {\tt kcalloc}) \wedge {\tt memset}$.
 \begin{itemize}
-\item The result is in conjunctive normal form (CNF)
+\item The result is in conjunctive normal form (CNF).
 \end{itemize}}
 
 \frame[containsverbatim]{\frametitle{Basic data types}
@@ -144,16 +144,20 @@ expression x,e;
 \begin{itemize}
 \setlength{\itemsep}{3mm}
 \item We only collect strings matched by the semantic patch (no negation).
-\item A list of lists is sufficient:
+\item A list of lists of strings is sufficient:
 \begin{lstlisting}[language=C]
-[[kzalloc kcalloc] [memset]]
+[[kzalloc; kcalloc]; [memset]]
 \end{lstlisting}
-\item In Rust: {\tt type CNF<'a> = BTreeSet<BTreeSet<\&'a str>>;}
+\item In Rust:
+\begin{lstlisting}[language=C]
+type Clause<'a> = BTreeSet<&'a str>;
+type CNF<'a> = BTreeSet<Clause<'a>>;
+\end{lstlisting}
 \end{itemize}
 
 \vfill
 
-\textcolor{subtitlex}{Goal:} Simplify the formulas when possible, for
+\textcolor{subtitlex}{Goal:} Simplify the formulas, for
 better performance with indexing tools.
 }
 
@@ -164,6 +168,8 @@ better performance with indexing tools.
 \begin{lstlisting}[language=diff]
 fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
 \end{lstlisting}
+
+\vspace{\baselineskip}
 
 \textcolor{subtitlex}{Steps:}
 \begin{enumerate}
@@ -192,7 +198,7 @@ fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
 \vfill
 \begin{itemize}
 \item Should there be \verb+&+ be on any uses of {\tt x}?
-\item Is {\tt iter} and then {\tt flatten} the right choice?
+\item Is {\tt iter()} and then {\tt flatten()} the right choice?
 \end{itemize}
 }
 
@@ -202,7 +208,7 @@ fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
 \begin{lstlisting}[language=diff]
 fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
     let mut tbl = HashMap::new();
-    ...
+    ... // see previous slide
     let mut res : Vec<(&'a str,u32)> = tbl.into_iter().map(|(&s,ct)| (s,ct)).collect();
     ...
 }
@@ -210,7 +216,7 @@ fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
 
 \vfill
 \begin{itemize}
-\item Is {\tt inter\_iter} the right choice?
+\item Why is {\tt into\_iter} needed ({\tt iter} gives a type error)?
 \item Is the {\tt map} necessary?
 \item Could this be done by folding over the hash table and adding each key
   and value to the {\tt res} vector?
@@ -221,7 +227,7 @@ fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> { }
 \end{itemize}
 }
 
-\frame[containsverbatim]{\frametitle{Adding sorting the results by the count
+\frame[containsverbatim]{\frametitle{Sorting the results by the count
     (complete implementation)}
 
 \begin{lstlisting}[language=diff]
@@ -250,8 +256,8 @@ fn count_atoms<'a>(l: &CNF<'a>) -> Vec<(&'a str,u32)> {
 
 \textcolor{subtitlex}{Signature:}
 \begin{lstlisting}[language=diff]
-fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<'a>)
-    -> BTreeSet<&'a str> { }
+fn extend<'a>(element : &'a str, res : &Clause<'a>, available : &mut CNF<'a>)
+    -> Clause<'a> { }
 \end{lstlisting}
 
 \textcolor{subtitlex}{Steps:}
@@ -278,24 +284,33 @@ let added = List.fold_left (fun res elem -> Common.union_set elem res) [] added 
 
 \textcolor{subtitlex}{Rust:}
 \begin{lstlisting}[language=diff]
-fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<'a>) -> BTreeSet<&'a str> {
-    let mut added : BTreeSet<&'a str> = BTreeSet::new();
+fn extend<'a>(element : &'a str, res : &Clause<'a>, available : &mut CNF<'a>)
+    -> Clause<'a> {
+    let mut added : Clause<'a> = BTreeSet::new();
     available
-        .retain(|l| !(l.contains(element)) || { l.iter().for_each(|x| { added.insert(x); }); false });
+        .retain(|l|
+                !(l.contains(element)) || { l.iter().for_each(|x| { added.insert(x); }); false });
     ...
 }
 \end{lstlisting}
 
 \vfill
 \begin{itemize}
-\item Surely there is a better approach?
+\item Surely there is a better approach to partition {\tt l}?
 \end{itemize}}
 
 \frame[containsverbatim]{\frametitle{Remove clauses made redundant by {\tt
       added}}
 
 \begin{lstlisting}[language=diff]
-available.retain(|l| !(l.is_subset(&added)));
+fn extend<'a>(element : &'a str, res : &Clause<'a>, available : &mut CNF<'a>)
+    -> Clause<'a> {
+    let mut added : Clause<'a> = BTreeSet::new();
+    available
+        .retain(|l| !(l.contains(element)) || { l.iter().for_each(|x| { added.insert(x); }); false });
+    £\textcolor{red}{\tt{available.retain(|l| !(l.is\_subset(\&added)));}}£
+    ...
+}
 \end{lstlisting}
 }
 
@@ -303,8 +318,8 @@ available.retain(|l| !(l.is_subset(&added)));
     (complete implementation)}
 
 \begin{lstlisting}[language=diff]
-fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<'a>) -> BTreeSet<&'a str> {
-    let mut added : BTreeSet<&'a str> = BTreeSet::new();
+fn extend<'a>(element : &'a str, res : &Clause<'a>, available : &mut CNF<'a>) -> Clause<'a> {
+    let mut added : Clause<'a> = BTreeSet::new();
     available
         .retain(|l| !(l.contains(element)) || { l.iter().for_each(|x| { added.insert(x); }); false });
     available.retain(|l| !(l.is_subset(&added)));
@@ -326,7 +341,7 @@ fn extend<'a>(element : &'a str, res : &BTreeSet<&'a str>, available : &mut CNF<
 fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
                         back : Vec<((&'a str,u32),usize)>,
                         available : &mut CNF<'a>)
-    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) { }
+    -> (Clause<'a>,Clause<'a>) { }
 \end{lstlisting}
 
 \textcolor{subtitlex}{Steps:}
@@ -345,9 +360,9 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
 fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
                         back : Vec<((&'a str,u32),usize)>,
                         available : &mut CNF<'a>)
-    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
-    let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
-    let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
+    -> (Clause<'a>,Clause<'a>) {
+    £\textcolor{red}{\tt{let mut leftres~~: Clause<'a> = BTreeSet::new();}}£
+    £\textcolor{red}{\tt{let mut rightres : Clause<'a> = BTreeSet::new();}}£
     ...
     (leftres,rightres)
 }
@@ -359,9 +374,9 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
 fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
                         back : Vec<((&'a str,u32),usize)>,
                         available : &mut CNF<'a>)
-    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
-    let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
-    let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
+    -> (Clause<'a>,Clause<'a>) {
+    let mut leftres  : Clause<'a> = BTreeSet::new();
+    let mut rightres : Clause<'a> = BTreeSet::new();
     £\textcolor{red}{\tt{front.iter().enumerate().}}£
         £\textcolor{red}{\tt{for\_each(|(pos,\&((f,\_),nf))| \ttlb}}£
                  £\textcolor{red}{\tt{let ((b,\_),nb) = back[pos];}}£
@@ -377,9 +392,9 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
 fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
                         back : Vec<((&'a str,u32),usize)>,
                         available : &mut CNF<'a>)
-    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
-    let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
-    let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
+    -> (Clause<'a>,Clause<'a>) {
+    let mut leftres  : Clause<'a> = BTreeSet::new();
+    let mut rightres : Clause<'a> = BTreeSet::new();
     front.iter().enumerate().
         for_each(|(pos,&((f,_),nf))| {
                  let ((b,_),nb) = back[pos];
@@ -393,13 +408,13 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
 
 \frame[containsverbatim]{\frametitle{Using {\tt extend} (complete implementation)}
 
-\begin{lstlisting}[language=diff]
+\begin{lstlisting}[language=tdiff]
 fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
                         back : Vec<((&'a str,u32),usize)>,
                         available : &mut CNF<'a>)
-    -> (BTreeSet<&'a str>,BTreeSet<&'a str>) {
-    let mut leftres : BTreeSet<&'a str> = BTreeSet::new();
-    let mut rightres : BTreeSet<&'a str> = BTreeSet::new();
+    -> (Clause<'a>,Clause<'a>) {
+    let mut leftres  : Clause<'a> = BTreeSet::new();
+    let mut rightres : Clause<'a> = BTreeSet::new();
     front.iter().enumerate().
         for_each(|(pos,&((f,_),nf))| {
                  let ((b,_),nb) = back[pos];
@@ -429,24 +444,25 @@ fn leftres_rightres<'a>(front : Vec<((&'a str,u32),usize)>,
 \frame[containsverbatim]{\frametitle{Problem 4: Putting it all together}
 
 \begin{lstlisting}[language=diff]
-fn split<'a>(l : &CNF<'a>) {
+fn split<'a>(l : &CNF<'a>) -> CNF<'a> {
     let mut tbl = count_atoms(l);
     let mut pretbl : Vec<&'a str> = Vec::new();
-    tbl.retain(|&(s,ct)| ct > 1 || { pretbl.insert(0,&s); false} );
+    tbl.retain(|&(s,ct)| ct > 1 || { pretbl.insert(0,&s); false });
     let mut available = l.clone();
-    // run extend
     let mut preres : CNF<'a> = CNF::new();
     for f in pretbl.iter() {
-        let res : BTreeSet<&'a str> = extend(&f, &BTreeSet::new(), &mut available);
+        let res : Clause<'a> = extend(&f, &BTreeSet::new(), &mut available);
         if !(res.is_empty()) {
             preres.insert(res);
         }
     };
-    // make indices explicit in tbl
     let ltbl : Vec<_> = tbl.iter().enumerate().map(|(pos,&e)| (e,pos)).collect();
     let mut rtbl = ltbl.clone();
     rtbl.reverse();
     let _ = leftres_rightres(ltbl,rtbl,&mut available);
+    if !leftres.is_empty() { preres.insert(leftres); }
+    if !rightres.is_empty() { preres.insert(rightres); }
+    preres
 }
 \end{lstlisting}
 }
@@ -454,39 +470,44 @@ fn split<'a>(l : &CNF<'a>) {
 \frame[containsverbatim]{\frametitle{Count strings, and extract
     those that occur only once}
 
-\begin{lstlisting}[language=diff]
-fn split<'a>(l : &CNF<'a>) {
+\begin{lstlisting}[language=tdiff]
+fn split<'a>(l : &CNF<'a>) -> CNF<'a> {
     £\textcolor{red}{\tt{let mut tbl = count\_atoms(l);}}£
     £\textcolor{red}{\tt{let mut pretbl : Vec<\&'a str> = Vec::new();}}£
-    £\textcolor{red}{\tt{tbl.retain(|\&(s,ct)| ct > 1 || \ttlb pretbl.insert(0,\&s); false\ttrb );}}£
+    £\textcolor{red}{\tt{tbl.retain(|\&(s,ct)| ct > 1 || \ttlb~pretbl.insert(0,\&s); false~\ttrb);}}£
     let mut available = l.clone();
-    // run extend
     let mut preres : CNF<'a> = CNF::new();
     for f in pretbl.iter() {
-        let res : BTreeSet<&'a str> = extend(&f, &BTreeSet::new(), &mut available);
+        let res : Clause<'a> = extend(&f, &BTreeSet::new(), &mut available);
         if !(res.is_empty()) {
             preres.insert(res);
         }
     };
-    // make indices explicit in tbl
     let ltbl : Vec<_> = tbl.iter().enumerate().map(|(pos,&e)| (e,pos)).collect();
     let mut rtbl = ltbl.clone();
     rtbl.reverse();
     let _ = leftres_rightres(ltbl,rtbl,&mut available);
+    if !leftres.is_empty() { preres.insert(leftres); }
+    if !rightres.is_empty() { preres.insert(rightres); }
+    preres
 }
 \end{lstlisting}
+
+\begin{itemize}
+\item[] \textcolor{black!2}{Why is the {\tt \&} needed in the call to {\tt map} (without it, the
+  tuple is a reference)?}
+\end{itemize}
 }
 
 \frame[containsverbatim]{\frametitle{Process strings that occur only once
     (consumes {\tt available})}
 
-\begin{lstlisting}[language=diff]
-fn split<'a>(l : &CNF<'a>) {
+\begin{lstlisting}[language=tdiff]
+fn split<'a>(l : &CNF<'a>) -> CNF<'a> {
     let mut tbl = count_atoms(l);
     let mut pretbl : Vec<&'a str> = Vec::new();
-    tbl.retain(|&(s,ct)| ct > 1 || { pretbl.insert(0,&s); false} );
+    tbl.retain(|&(s,ct)| ct > 1 || { pretbl.insert(0,&s); false });
     £\textcolor{red}{\tt{let mut available = l.clone();}}£
-    // run extend
     £\textcolor{red}{\tt{let mut preres : CNF<'a> = CNF::new();}}£
     £\textcolor{red}{\tt{for f in pretbl.iter() \ttlb}}£
         £\textcolor{red}{\tt{let res : BTreeSet<\&'a str> = extend(\&f, \&BTreeSet::new(), \&mut available);}}£
@@ -494,14 +515,83 @@ fn split<'a>(l : &CNF<'a>) {
             £\textcolor{red}{\tt{preres.insert(res);}}£
         £\textcolor{red}{\tt{\ttrb}}£
     £\textcolor{red}{\tt{\ttrb;}}£
-    // make indices explicit in tbl
     let ltbl : Vec<_> = tbl.iter().enumerate().map(|(pos,&e)| (e,pos)).collect();
     let mut rtbl = ltbl.clone();
     rtbl.reverse();
     let _ = leftres_rightres(ltbl,rtbl,&mut available);
+    if !leftres.is_empty() { preres.insert(leftres); }
+    if !rightres.is_empty() { preres.insert(rightres); }
+    preres
 }
 \end{lstlisting}
+
+\begin{itemize}
+\item[] \textcolor{black!2}{Why is the {\tt \&} needed in the call to {\tt map} (without it, the
+  tuple is a reference)?}
+\end{itemize}
 }
 
+\frame[containsverbatim]{\frametitle{Make indices explicit in {\tt tbl},
+    call {\tt leftres\_rightres}}
 
+\begin{lstlisting}[language=tdiff]
+fn split<'a>(l : &CNF<'a>) -> CNF<'a> {
+    let mut tbl = count_atoms(l);
+    let mut pretbl : Vec<&'a str> = Vec::new();
+    tbl.retain(|&(s,ct)| ct > 1 || { pretbl.insert(0,&s); false });
+    let mut available = l.clone();
+    let mut preres : CNF<'a> = CNF::new();
+    for f in pretbl.iter() {
+        let res : BTreeSet<&'a str> = extend(&f, &BTreeSet::new(), &mut available);
+        if !(res.is_empty()) {
+            preres.insert(res);
+        }
+    };
+    £\textcolor{red}{\tt{let ltbl : Vec<\_> = tbl.iter().enumerate().map(|(pos,\&e)| (e,pos)).collect();}}£
+    £\textcolor{red}{\tt{let mut rtbl = ltbl.clone();}}£
+    £\textcolor{red}{\tt{rtbl.reverse();}}£
+    £\textcolor{red}{\tt{let \_ = leftres\_rightres(ltbl,rtbl,\&mut available);}}£
+    if !leftres.is_empty() { preres.insert(leftres); }
+    if !rightres.is_empty() { preres.insert(rightres); }
+    preres
+}
+\end{lstlisting}
+
+\begin{itemize}
+\item Why is the {\tt \&} needed in the call to {\tt map} (without it, the
+  tuple is a reference)?
+\end{itemize}
+}
+
+\frame[containsverbatim]{\frametitle{Combining the results}
+
+\begin{lstlisting}[language=tdiff]
+fn split<'a>(l : &CNF<'a>) -> CNF<'a> {
+    let mut tbl = count_atoms(l);
+    let mut pretbl : Vec<&'a str> = Vec::new();
+    tbl.retain(|&(s,ct)| ct > 1 || { pretbl.insert(0,&s); false });
+    let mut available = l.clone();
+    let mut preres : CNF<'a> = CNF::new();
+    for f in pretbl.iter() {
+        let res : BTreeSet<\&'a str> = extend(&f, &BTreeSet::new(), &mut available);
+        if !(res.is_empty()) {
+            preres.insert(res);
+        }
+    };
+    let ltbl : Vec<_> = tbl.iter().enumerate().map(|(pos,&e)| (e,pos)).collect();
+    let mut rtbl = ltbl.clone();
+    rtbl.reverse();
+    let _ = leftres_rightres(ltbl,rtbl,&mut available);
+    £\textcolor{red}{\tt{if !leftres.is\_empty() \ttlb preres.insert(leftres); \ttrb}}£
+    £\textcolor{red}{\tt{if !rightres.is\_empty() \ttlb preres.insert(rightres); \ttrb}}£
+    £\textcolor{red}{\tt{preres}}£
+}
+\end{lstlisting}
+
+\hfill
+
+\begin{itemize}
+\item Is {\tt preres} getting copied in returning the result?
+\end{itemize}
+}
 \end{document}
