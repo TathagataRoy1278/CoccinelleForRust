@@ -16,6 +16,7 @@ pub fn work_node<'a, D>(
             SyntaxElement::Node(node) => {
                 for child in node.children_with_tokens() {
                     if child.kind() != Tag::WHITESPACE {
+                        //put whitespace and comments in the wrapper TODO
                         children.push(work_node(do_stuff, child));
                     }
                     //children.push(node);
