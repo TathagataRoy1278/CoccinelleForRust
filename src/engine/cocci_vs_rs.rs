@@ -7,7 +7,7 @@ use syntax::ast::PathExpr;
 use crate::{
     commons::info::ParseInfo,
     fail,
-    parsing_cocci::ast0::{Snode, Wrap, fill_wrap},
+    parsing_cocci::ast0::{Snode, Wrap, fill_wrap, MODKIND},
     parsing_cocci::ast0::{Fixpos, Mcodekind},
     parsing_rs::ast_rs::Rnode,
 };
@@ -18,6 +18,8 @@ pub struct Tout<'a> {
     failed: bool,
     pub binding: Vec<MetavarBinding<'a>>,
     pub binding0: Vec<MetavarBinding<'a>>,
+    pub minuses: Vec<&'a Rnode>,
+    pub pluses: Vec<&'a Rnode>//not the actual def of pluses TODO
 }
 
 enum MetavarMatch<'a> {
@@ -78,6 +80,8 @@ impl<'a> Looper<'a> {
             failed: false,
             binding: vec![],
             binding0: vec![],
+            minuses: vec![],
+            pluses: vec![]
         };
 
         let mut achildren = node1vec.into_iter();
@@ -170,6 +174,16 @@ impl<'a> Looper<'a> {
                             combinebindings(&bindings, &tin.binding),
                         );
                         if !tin_tmp.failed {
+                            if a.wrapper.modkind.is_some() {
+                                match a.wrapper.modkind.clone().unwrap() {
+                                    MODKIND::MINUS => {
+                                        tin.minuses.extend(tin_tmp.minuses)
+                                    }
+                                    MODKIND::PLUS => {
+                                        tin.pluses.extend(tin_tmp.pluses)
+                                    }
+                                }
+                            }
                             tin.binding.extend(tin_tmp.binding);
                             //println!("matched big node");
                         } else {
@@ -179,6 +193,16 @@ impl<'a> Looper<'a> {
                     MetavarMatch::Match => {
                         let minfo = a.wrapper.metavar.getminfo();
                         let binding = ((minfo.0.clone(), minfo.1.clone()), b);
+                        if a.wrapper.modkind.is_some() {
+                            match a.wrapper.modkind.clone().unwrap() {
+                                MODKIND::MINUS => {
+                                    tin.minuses.push(&b)
+                                }
+                                MODKIND::PLUS => {
+                                    tin.pluses.push(&b)
+                                }
+                            }
+                        }
                         tin.binding.push(binding);
                     }
                     MetavarMatch::Exists => {}
