@@ -9,6 +9,8 @@ macro_rules! fail {
             failed: true,
             binding: vec![],
             binding0: vec![],
+            minuses: vec![],
+            pluses: vec![]
         })
     };
 }
