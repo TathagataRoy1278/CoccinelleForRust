@@ -75,7 +75,7 @@ impl<'a> Looper<'a> {
         node1vec: Vec<&'a Snode>,
         node2vec: Vec<&'a Rnode>,
         bindings: Vec<&((String, String), &Rnode)>,
-    ) -> (Tout<'a>) {
+    ) -> Tout<'a> {
         let mut tin: Tout = Tout {
             failed: false,
             binding: vec![],
@@ -318,7 +318,7 @@ impl<'a> Looper<'a> {
                 } else {
                     if node2.kind() == SyntaxKind::IDENT || node2.ispat() {
                         //println!("Matched-----> {}, {}", node1.wrapper.metavar.getname(), node2.astnode.to_string());
-                        return MetavarMatch::Match;SWSW
+                        return MetavarMatch::Match;
                     }
                     MetavarMatch::Fail
                 }
