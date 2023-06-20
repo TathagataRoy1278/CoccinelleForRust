@@ -1,6 +1,6 @@
 use std::vec;
 
-use itertools::{enumerate, Itertools};
+use itertools::{enumerate, Itertools, izip};
 use parser::SyntaxKind;
 use syntax::ast::PathExpr;
 
@@ -8,7 +8,7 @@ use crate::{
     commons::info::ParseInfo,
     fail,
     parsing_cocci::ast0::{fill_wrap, Snode, Wrap},
-    parsing_cocci::ast0::{Fixpos, Mcodekind},
+    parsing_cocci::ast0::{Fixpos, Mcodekind, MODKIND},
     parsing_rs::ast_rs::Rnode,
 };
 
@@ -18,12 +18,44 @@ pub struct MetavarBindings<'a> {
     failed: bool,
     pub binding: Vec<Vec<MetavarBinding<'a>>>,
     pub binding0: Vec<MetavarBinding<'a>>,
-    pub minuses: Vec<&'a Rnode>,
+    pub minuses: Vec<Vec<&'a Rnode>>,
     pub pluses: Vec<&'a Rnode>//not the actual def of pluses TODO
 }
 
 impl<'a> MetavarBindings<'a> {
 
+    pub fn split(&mut self, tbinding: &Vec<MetavarBinding<'a>>, tminuses: &Vec<&'a Rnode>, tin: Self) {
+        if tin.binding.len() == 0 {
+            return;
+        }
+        for binding in tin.binding.into_iter() {
+            let mut tmp = tbinding.clone();
+            tmp.extend(binding);
+            self.binding.push(tmp);
+        }
+
+        for minus in tin.minuses.into_iter() {
+            let mut tmp = tminuses.clone();
+            tmp.extend(minus);
+            self.minuses.push(tmp);
+        }
+
+    }
+
+    pub fn drain(self) -> (Vec<Vec<MetavarBinding<'a>>>, Vec<Vec<&'a Rnode>>) {
+        let bindings = if self.binding.len()!=0{
+                self.binding.into_iter().collect_vec()//if no metarvariables have been bound yet
+            } else {//then just append empty vector
+                vec![vec![]]
+            };
+        let minuses = if self.minuses.len()!=0{
+            self.minuses.into_iter().collect_vec()//if no metarvariables have been bound yet
+        } else {//then just append empty vector
+            vec![vec![]]
+        };
+        return (bindings, minuses)
+    }
+    
     pub fn splitbindings(&mut self, tbinding: &Vec<MetavarBinding<'a>>, tin: Self) {
         if tin.binding.len() == 0 {
             return;
@@ -58,6 +90,15 @@ impl<'a> MetavarBindings<'a> {
     ) {
         gbindings.push(binding);
         self.binding.push(gbindings);
+    }
+
+    pub fn addminuses(
+        &mut self,
+        mut gminuses: Vec<&'a Rnode>,
+        minus: &'a Rnode,
+    ) {
+        gminuses.push(minus);
+        self.minuses.push(gminuses);
     }
 
     pub fn new() -> MetavarBindings<'a> {
@@ -170,20 +211,16 @@ impl<'a> Looper<'a> {
 
             if a.wrapper.isdisj {
                 //if it enters disjunctions its not getting out except by returning
-                let tintmpbindings = if tin.binding.len() != 0 {
-                    tin.binding.into_iter().collect_vec()//if no metarvariables have been bound yet
-                } else {//then just append empty vector
-                    vec![vec![]]
-                };
+                let (tintmpbindings, tintmpminuses) = tin.drain();
                 let mut disjbindingstmp: Vec<Vec<Vec<MetavarBinding<'a>>>> = vec![];
+                let mut minusestmp: Vec<Vec<Vec<&'a Rnode>>> = vec![];
                 //will contain vector of environments for each disjunction encountered
                 //and only that not the ones aquired prior(which are stored in timtmpbindings)
-                let tbindings = tintmpbindings;
                 tin = MetavarBindings::new();// I already drained tin into tintmpbindings then to tbindings
                 let mut failed: bool = true;// this is the flag to see if all the disjunction branches have failed
                 //that is there is no match
                 let disjs = a.getdisjs();
-                for tbinding in tbindings {
+                for (bi, tbinding) in enumerate(tintmpbindings) {
                     //for each environment, tbinding refers to the current
                     //environment
                     for (i, disj) in enumerate(disjs.clone()) {
@@ -215,15 +252,15 @@ impl<'a> Looper<'a> {
                                 
                             }
                             disjbindingstmp.push(tin_tmp.binding.clone());
-                            let currdisjbindings =
-                                MetavarBindings::getsplitbindings(&tbinding, tin_tmp);
+                            minusestmp.push(tin_tmp.minuses.clone());
                             if prevdsfalse {
-                                tin.binding.extend(currdisjbindings);
+                                tin.split(&tbinding, &tintmpminuses[bi], tin_tmp);
                             }
                             failed = false;
                         } else {
                             //println!("{} disj failed", i);
                             disjbindingstmp.push(vec![vec![]]);
+                            minusestmp.push(vec![vec![]]);
                         }
                     }
                 }
@@ -266,14 +303,10 @@ impl<'a> Looper<'a> {
                     fail!()
                 }
             } else {
-                let tintmpbindings = if tin.binding.len() != 0 {
-                    tin.binding.into_iter().collect_vec()
-                } else {
-                    vec![vec![]]
-                };
+                let (tintmpbindings, tinminusestmp) = tin.drain();
                 tin = MetavarBindings::new();
                 //tin.bindings is cleared above
-                for tbinding in tintmpbindings {
+                for (tbinding, tminus) in izip!(tintmpbindings, tinminusestmp) {
                     match self.workon(a, b, combinebindings(&bindings, &tbinding)) {
                         //chaining because I need both the previous bindings and the currently matches ones
                         MetavarMatch::Fail => fail!(),
@@ -288,6 +321,14 @@ impl<'a> Looper<'a> {
                             //println!("================= {:?} {:?}", bindings, tbinding);
                             //println!("{:?}",combinebindings(&bindings, &tbinding)  );
                             if !tin_tmp.failed {
+                                match a.wrapper.modkind {
+                                    Some(MODKIND::MINUS) => {
+                                       // tin.split(&tbinding, &tminus, tin_tmp);
+                                       tin.addminuses(tminus, b);
+                                    },
+                                    Some(MODKIND::PLUS) => {}
+                                    None => {},
+                                }
                                 tin.splitbindings(&tbinding, tin_tmp);
                                 //println!("matched big node");
                             } else {
@@ -300,6 +341,14 @@ impl<'a> Looper<'a> {
                             let minfo = a.wrapper.metavar.getminfo();
                             let binding = ((minfo.0.clone(), minfo.1.clone()), b);
                             tin.addbinding(tbinding, binding);
+                            match a.wrapper.modkind {
+                                Some(MODKIND::MINUS) => {
+                                    tin.addminuses(tminus, b);
+                                },
+                                Some(MODKIND::PLUS) => {}
+                                None => {},
+                            }
+                            //tin.addminuses(&tinminusestmp[bi], minus);
                         }
                         MetavarMatch::Exists => {
                             //println!("{} ==== {}", a.astnode.to_string(), b.astnode.to_string());

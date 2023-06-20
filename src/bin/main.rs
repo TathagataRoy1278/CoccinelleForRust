@@ -1,6 +1,6 @@
 use coccinelleforrust::{
     commons::util::{getstmtlist, worktree},
-    engine::cocci_vs_rs::{Looper, MetavarBinding},
+    engine::{cocci_vs_rs::{Looper, MetavarBinding}, transformation::transform},
     parsing_cocci::parse_cocci::{self, processcocci},
     parsing_cocci::{
         ast0::{wrap_root, MetaVar, Snode},
@@ -40,14 +40,14 @@ fn main() {
     //let contents = fs::read_to_string("./src/rust-analyzer/crates/ide-db/src/items_locator.rs")
     //    .expect("This shouldnt be empty");
     let patchstring =
-        fs::read_to_string("./src/tests/test13.cocci").expect("This shouldnt be empty");
-    let rustcode = fs::read_to_string("./src/tests/test13.rs").expect("This shouldnt be empty");
+        fs::read_to_string("./src/tests/test.cocci").expect("This shouldnt be empty");
+    let rustcode = fs::read_to_string("./src/tests/test.rs").expect("This shouldnt be empty");
 
     let mut rules = processcocci(&patchstring);
     let mut rnode = processrs(&rustcode);
     let looper = Looper::new(tokenf);
-    let (g, matched) = looper.getbindings(getstmtlist(&mut rules[0].patch.plus), &rnode);
-
+    let (g, matched) = looper.getbindings(getstmtlist(&mut rules[0].patch.minus), &rnode);
+    transform(rnode, );
     if matched {
         for (i, binding) in enumerate(g) {
             for var in binding {
