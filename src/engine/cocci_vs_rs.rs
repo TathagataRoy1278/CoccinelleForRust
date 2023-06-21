@@ -15,7 +15,7 @@ use crate::{
 pub type MetavarBinding<'a> = ((String, String), &'a Rnode); //(rulename, metavarname), bound Rnode
 
 pub struct MetavarBindings<'a> {
-    failed: bool,
+    pub failed: bool,
     pub binding: Vec<Vec<MetavarBinding<'a>>>,
     pub binding0: Vec<MetavarBinding<'a>>,
     pub minuses: Vec<Vec<&'a Rnode>>,
@@ -23,6 +23,12 @@ pub struct MetavarBindings<'a> {
 }
 
 impl<'a> MetavarBindings<'a> {
+
+    pub fn add(&mut self, tin: Self) {
+        self.failed = self.failed || tin.failed;
+        self.binding.extend(tin.binding);
+        self.minuses.extend(tin.minuses);
+    }
 
     pub fn split(&mut self, tbinding: &Vec<MetavarBinding<'a>>, tminuses: &Vec<&'a Rnode>, tin: Self) {
         if tin.binding.len() == 0 {
@@ -176,7 +182,7 @@ fn envmatched<'a>(evec1: &Vec<Vec<MetavarBinding<'a>>>, evec2: &Vec<Vec<MetavarB
 
 impl<'a> Looper<'a> {
     pub fn new(tokenf: fn(&'a Snode, &'a Rnode) -> Vec<MetavarBinding<'a>>) -> Looper<'a> {
-        Looper { tokenf: tokenf }
+        Looper { tokenf }
     }
 
     //actual matching function. Takes two nodes and recursively matches them
@@ -245,7 +251,7 @@ impl<'a> Looper<'a> {
                                     &bchildren.clone().collect_vec(),
                                     bindings.clone(),
                                 );
-                                if dmatched.1 && !envmatched(&dmatched.0, &disjbindingstmp[j]) {
+                                if !dmatched.failed && !envmatched(&dmatched.binding, &disjbindingstmp[j]) {
                                     prevdsfalse = false;
                                     break 'outer;
                                 }
@@ -343,7 +349,7 @@ impl<'a> Looper<'a> {
                             tin.addbinding(tbinding, binding);
                             match a.wrapper.modkind {
                                 Some(MODKIND::MINUS) => {
-                                    tin.addminuses(tminus, b);
+                                    tin.addminuses(tminus, b.clone());
                                 },
                                 Some(MODKIND::PLUS) => {}
                                 None => {},
@@ -365,11 +371,12 @@ impl<'a> Looper<'a> {
         node1: &Vec<&'a Snode>,
         node2: &Vec<&'a Rnode>,
         gbindings: Vec<MetavarBinding<'a>>,
-    ) -> (Vec<Vec<MetavarBinding<'a>>>, bool) {
+    ) -> MetavarBindings<'a> {
         //this part of the code is for trying to match within a block
         //sometimes the pattern exists a couple children into the tree
         //The only assumption here is that if two statements are in the same block
         //they are siblings
+        let mut fbinding = MetavarBindings::new();
         let mut matched: bool = false;
 
         let mut bindings: Vec<Vec<MetavarBinding>> = vec![];
@@ -390,25 +397,22 @@ impl<'a> Looper<'a> {
             if !tin.failed {
                 matched = true; //if it matches even once we say that the rule
                                 //has been succesfully matched
-                bindings.extend(tin.binding);
+                fbinding.add(tin);
             }
 
             //if the above doesnt match then extract the node from which it didnt match, and send its
             //children for matching(by calling loopnodes on it). Note that node1 remanins the same, as
             //we want to match the semantic patch
             if let Some(b) = bchildren.next() {
-                let (tin_tmp, matched_tmp) =
+                let tin_tmp =
                     self.loopnodes(node1, &b.children.iter().collect_vec(), gbindings.clone());
-                if matched_tmp {
-                    matched = matched_tmp;
-                }
-                bindings.extend(tin_tmp);
+                fbinding.add(tin_tmp)
             } else {
                 break;
             }
         }
 
-        (bindings, matched)
+        fbinding
     }
 
     //this function decides if two nodes match, fail or have a chance of matching, without
@@ -486,16 +490,12 @@ impl<'a> Looper<'a> {
         &'a self,
         node1: &'a Snode,
         node2: &'a Rnode,
-    ) -> (Vec<Vec<MetavarBinding>>, bool) {
-        let topbindings = self.matchnodes(node1.children.iter().collect_vec(), vec![node2], vec![]);
-        let (mut bindings, matched) =
+    ) -> MetavarBindings<'a> {
+        let mut topbindings = self.matchnodes(node1.children.iter().collect_vec(), vec![node2], vec![]);
+        let mut bindings =
             self.loopnodes(&node1.children.iter().collect_vec(), &node2.children.iter().collect_vec(), vec![]);
-        if !topbindings.failed {
-            {
-                bindings.extend(topbindings.binding);
-            }
-        }
-        (bindings, topbindings.failed || matched)
+        topbindings.add(bindings);
+        topbindings
     }
 }
 

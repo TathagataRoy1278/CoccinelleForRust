@@ -46,10 +46,9 @@ fn main() {
     let mut rules = processcocci(&patchstring);
     let mut rnode = processrs(&rustcode);
     let looper = Looper::new(tokenf);
-    let (g, matched) = looper.getbindings(getstmtlist(&mut rules[0].patch.minus), &rnode);
-    transform(rnode, );
-    if matched {
-        for (i, binding) in enumerate(g) {
+    let g = looper.getbindings(getstmtlist(&mut rules[0].patch.minus), &rnode);
+    if g.failed {
+        for (i, binding) in enumerate(&g.binding) {
             for var in binding {
                 println!("{:?} => {:?}", var.0 .1, var.1.astnode.to_string());
             }
@@ -61,5 +60,5 @@ fn main() {
     else {
         println!("No match Found");
     }
-    
+    transform(rnode, g);
 }

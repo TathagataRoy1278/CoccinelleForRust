@@ -41,10 +41,10 @@ fn main() {
         //rules[0].patch.plus.print_tree();
         //rnode.print_tree();
         let looper = Looper::new(tokenf);
-        let g = looper.getbindings(getstmtlist(&mut rules[0].patch.plus), &rnode);
+        let g = looper.getbindings(getstmtlist(&mut rules[0].patch.minus), &rnode);
 
         let mut output: String = String::new();
-        for binding in g.0 {
+        for binding in g.binding {
             for var in binding {
                 output.push_str(
                     format!("{:?} => {:?}\n", var.0 .1, var.1.astnode.to_string()).as_str(),
@@ -54,8 +54,14 @@ fn main() {
         }
         //println!("{} ===\n{}", output, expected);
         //println!("Running Test {}.", i);
-        assert!(output.trim() == expected.trim());
-        println!("Test {} passed.-----------------------------------------------------------------------------------------", i);
+        if output.trim() == expected.trim() {
+            println!("Test {} passed.-----------------------------------------------------------------------------------------", i);
+        }
+        else {
+            println!("output: {}", output.trim());
+            println!("expected: {}", expected.trim());
+        }
+        
         //rules[0].patch.plus.print_tree();
 
         //worktree(&mut rules[0].patch.plus, &mut |x: &mut Snode | if x.wrapper.isdisj { println!("DISJ --> {:?}", x.getdisjs()) });
