@@ -67,6 +67,16 @@ pub fn worktree(mut node: &mut Snode, f: &mut dyn FnMut(&mut Snode)) {
     }
 }
 
+pub fn worksnode<T>(mut node: &mut Snode, t: T, f: &mut dyn FnMut(&mut Snode, T) -> T) -> T {
+    //use async function to wrap the for loop
+    //for other cases TODO
+    let mut t = f(&mut node, t);
+    for child in &mut node.children {
+        t = worksnode(child, t, f);
+    }
+    t
+}
+
 pub fn workrnode(mut node: &mut Rnode, f: &mut dyn FnMut(&mut Rnode)) {
     //use async function to wrap the for loop
     //for other cases TODO
