@@ -25,28 +25,21 @@ fn extend<'a>(element : &'a str, res : &mut Clause<'a>, available : &mut CNF<'a>
     res.extend(added);
 }
 
-fn leftres_rightres<'a>(ltbl : &mut dyn Iterator<Item = ((&'a str,u32),usize)>,
-			rtbl : &mut dyn Iterator<Item = ((&'a str,u32),usize)>,
+fn leftres_rightres<'a>(tbl : &mut dyn DoubleEndedIterator<Item = &'a str>,
                         available : &mut CNF<'a>) -> (Clause<'a>,Clause<'a>) {
     let mut leftres : Clause<'a> = BTreeSet::new();
     let mut rightres : Clause<'a> = BTreeSet::new();
-    let mut l = ltbl.zip(rtbl);
-    l.try_for_each (|(((f,_),nf),((b,_),nb))| {
-        if available.is_empty() {
-            Err(())
-        }
-        else {
-            if nf < nb {
+    while let (false,Some(f)) = (available.is_empty(),tbl.next()) {
+        match tbl.next_back() {
+            Some(b) => {
                 extend(f, &mut leftres, available);
                 extend(b, &mut rightres, available);
-                Ok(())
             }
-            else if nf == nb {
+            None => { // in the middle
                 leftres.extend(available.iter().flatten());
-                Err(())
             }
-            else { Err(()) }
-        } } );
+        }
+    }
     (leftres,rightres)
 }
 
@@ -64,10 +57,8 @@ fn split<'a>(l : &CNF<'a>) -> CNF<'a> {
         false
     } );
     // make indices explicit in tbl
-    let i = tbl.into_iter(); // can't be into_iter because we use it twice?
-    let mut ltbl = i.enumerate().map(|(pos,e)| (e,pos));
-    let mut rtbl = ltbl.clone().rev();
-    let (leftres,rightres) = leftres_rightres(&mut ltbl,&mut rtbl,&mut available);
+    let mut ltbl = tbl.into_iter().map(|(x,_)| x); // map to make it double ended
+    let (leftres,rightres) = leftres_rightres(&mut ltbl,&mut available);
     if !leftres.is_empty() { preres.insert(leftres); }
     if !rightres.is_empty() { preres.insert(rightres); }
     preres
