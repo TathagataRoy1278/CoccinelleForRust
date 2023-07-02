@@ -151,11 +151,8 @@ fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>,()> {
             Ok(res)
         }
         Or(l) => {
-            let mut ors = Vec::new();
-            let l = l.deref();
-            for x in l {
-                ors.push(cnf(strict, x)?)
-            }
+            let ors : Result<Vec<CNF<'a>>,_> = l.iter().map(|x| cnf(strict, x)).collect();
+            let ors = ors?;
             let icount = ors.iter().filter(|x| x.len() > 1).count();
             if icount > max_cnf {
                 Err(())
