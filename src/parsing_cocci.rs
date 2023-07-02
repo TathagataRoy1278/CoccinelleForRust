@@ -6,4 +6,4 @@ pub mod test_exps;
 pub mod visitor_ast0;
 pub mod wrap;
 mod cocci_grep;
-//mod get_constants;
+mod get_constants;

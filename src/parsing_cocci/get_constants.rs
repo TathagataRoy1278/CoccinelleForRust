@@ -53,6 +53,9 @@ pub enum Combine<'a> {
 }
 use Combine::*;
 
+type Clause<'a> = BTreeSet<&'a str>;
+type CNF<'a> = BTreeSet<Clause<'a>>;
+
 static false_on_top_err: &str =
     &"No rules apply.  Perhaps your semantic patch doesn't contain any +/-/* code, or you have a failed dependency.";
 
@@ -78,8 +81,8 @@ fn dep2c<'a> (dep: &Combine<'a>) -> String {
 // interpretation for use with grep
 // grep only does or
 
-fn interpret_grep<'a>(strict: bool, x: &Combine<'a>) -> Option<BTreeSet<&'a str>> {
-    fn rec<'a> (collected: &mut BTreeSet<&'a str>, strict: bool, cmb: &Combine<'a>) {
+fn interpret_grep<'a>(strict: bool, x: &Combine<'a>) -> Option<Clause<'a>> {
+    fn rec<'a> (collected: &mut Clause<'a>, strict: bool, cmb: &Combine<'a>) {
         match cmb {
             Elem(x) => { collected.insert(x); }
             Not(_) => syntaxerror!(0, "not unexpected in grep arg"),
@@ -121,7 +124,7 @@ fn interpret_grep<'a>(strict: bool, x: &Combine<'a>) -> Option<BTreeSet<&'a str>
 // convert to cnf, give up if the result is too complex
 static max_cnf: usize = 5;
 
-fn opt_union_set<'a>(longer: &mut BTreeSet<BTreeSet<&'a str>>, shorter: BTreeSet<BTreeSet<&'a str>>) {
+fn opt_union_set<'a>(longer: &mut CNF<'a>, shorter: CNF<'a>) {
     for x in shorter {
         if !(longer.iter().any(|y| x.is_subset(y))) {
             longer.insert(x);
@@ -129,19 +132,14 @@ fn opt_union_set<'a>(longer: &mut BTreeSet<BTreeSet<&'a str>>, shorter: BTreeSet
     }
 }
 
-fn mk_false<'a>() -> BTreeSet<BTreeSet<&'a str>> {
+fn mk_false<'a>() -> CNF<'a> {
     BTreeSet::from([BTreeSet::new()])
 }
 
-fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<BTreeSet<BTreeSet<&'a str>>,()> {
+fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>,()> {
     match dep {
-        Elem(x) => {
-            let mut set: BTreeSet<&'a str> = BTreeSet::new();
-            set.insert(x);
-            let mut set2: BTreeSet<BTreeSet<&'a str>> = BTreeSet::new();
-            set2.insert(set);
-            Ok(set2)
-        }
+        Elem(x) =>
+            Ok([[*x].into_iter().collect()].into_iter().collect()),
         Not(_) => syntaxerror!(0, "not unexpected in coccigrep arg"),
         And(l) => {
             if l.is_empty() {
@@ -171,7 +169,7 @@ fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<BTreeSet<BTreeSet<&'a str
                     let fst = ors.swap_remove(0);
                     let mut prev = fst.clone();
                     for cur in ors {
-                        let curval: Vec<BTreeSet<BTreeSet<&'a str>>> =
+                        let curval: Vec<CNF<'a>> =
                             cur.iter().map(|x| {
                                 prev.iter().map(|y| {
                                     x.union(&y).cloned().collect()
@@ -200,12 +198,12 @@ fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<BTreeSet<BTreeSet<&'a str
     }
 }
 
-fn optimize<'a> (l : BTreeSet<BTreeSet<&'a str>>) -> BTreeSet<BTreeSet<&'a str>> {
-    let mut l = l.into_iter().map(|x| (x.len(), x)).collect::<Vec<(usize,BTreeSet<&'a str>)>>();
+fn optimize<'a> (l : CNF<'a>) -> CNF<'a> {
+    let mut l = l.into_iter().map(|x| (x.len(), x)).collect::<Vec<(usize,Clause<'a>)>>();
     l.sort();
     l.reverse();
-    let l = l.into_iter().map(|(_,x)| x).collect::<Vec<BTreeSet<&'a str>>>();
-    let mut res = BTreeSet::<BTreeSet<&'a str>>::new();
+    let l = l.into_iter().map(|(_,x)| x).collect::<Vec<Clause<'a>>>();
+    let mut res = BTreeSet::<Clause<'a>>::new();
     for cur in l {
         let mut seen = false;
         res.iter().for_each(|x| { if cur.is_subset(x) { seen = true } });
@@ -216,8 +214,8 @@ fn optimize<'a> (l : BTreeSet<BTreeSet<&'a str>>) -> BTreeSet<BTreeSet<&'a str>>
     res
 }
 
-fn atoms<'a> (dep: &Combine<'a>) -> BTreeSet<&'a str> {
-    fn rec<'a> (dep: &Combine<'a>, acc: &mut BTreeSet<&'a str>) {
+fn atoms<'a> (dep: &Combine<'a>) -> Clause<'a> {
+    fn rec<'a> (dep: &Combine<'a>, acc: &mut Clause<'a>) {
         match dep {
             Elem(x) => { acc.insert(x.clone()); }
             Not(_) => syntaxerror!(0, "not unexpected in atoms"),
@@ -239,7 +237,7 @@ fn wordify<'a>(x: &'a &str) -> String {
         format!("\\b{}\\b", x.to_string())
 }
 
-fn orify<'a>(l: &BTreeSet<&'a str>) -> Regex {
+fn orify<'a>(l: &Clause<'a>) -> Regex {
     let str = str_concat_fn(l, &wordify, &"\\|");
     Regex::new(str.as_str()).unwrap()
 }
@@ -369,7 +367,7 @@ fn build_or<'a>(x: Combine<'a>, y: Combine<'a>) -> Combine<'a> {
 fn keep<'a>(x: &String) -> Combine<'a> { Elem(x) }
 fn drop<'a>(_: &String) -> Combine<'a> { True }
 
-fn find_constants<'a>(rule: &mut Rule) -> BTreeSet<&'a str> {
+fn find_constants<'a>(rule: &mut Rule) -> Clause<'a> {
     let mut res = BTreeSet::new();
     let mut work = |node: &mut Rnode| {
         if node.astnode.kind() == Tag::PATH_EXPR
