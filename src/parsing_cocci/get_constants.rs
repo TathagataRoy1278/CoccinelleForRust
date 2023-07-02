@@ -1,3 +1,5 @@
+#![allow(unused)]
+
 /*
 (*
  * This file is part of Coccinelle, licensed under the terms of the GPL v2.
@@ -56,7 +58,7 @@ use Combine::*;
 type Clause<'a> = BTreeSet<&'a str>;
 type CNF<'a> = BTreeSet<Clause<'a>>;
 
-static false_on_top_err: &str =
+static FALSE_ON_TOP_ERR: &str =
     &"No rules apply.  Perhaps your semantic patch doesn't contain any +/-/* code, or you have a failed dependency.";
 
 // str_concat_fn<T,F>(..., op: &F ...) where F: Fn(&T) -> String
@@ -81,6 +83,7 @@ fn dep2c<'a> (dep: &Combine<'a>) -> String {
 // interpretation for use with grep
 // grep only does or
 
+/*
 fn interpret_grep<'a>(strict: bool, x: &Combine<'a>) -> Option<Clause<'a>> {
     fn rec<'a> (collected: &mut Clause<'a>, strict: bool, cmb: &Combine<'a>) {
         match cmb {
@@ -99,7 +102,7 @@ fn interpret_grep<'a>(strict: bool, x: &Combine<'a>) -> Option<Clause<'a>> {
                 },
             False =>
                 if strict {
-                    syntaxerror!(0, false_on_top_err)
+                    syntaxerror!(0, FALSE_ON_TOP_ERR)
                 }
                 else {
                     collected.insert(&String::from("False"));
@@ -109,7 +112,7 @@ fn interpret_grep<'a>(strict: bool, x: &Combine<'a>) -> Option<Clause<'a>> {
     match x {
         True => None,
         False if strict =>
-            syntaxerror!(0, false_on_top_err),
+            syntaxerror!(0, FALSE_ON_TOP_ERR),
         _ => {
             let mut collected = BTreeSet::new();
             rec(&mut collected, strict, x);
@@ -117,12 +120,13 @@ fn interpret_grep<'a>(strict: bool, x: &Combine<'a>) -> Option<Clause<'a>> {
         }
     }
 }
+*/
 
 // -------------------------------------------------------------------------
 // interpretation for use with git grep
 
 // convert to cnf, give up if the result is too complex
-static max_cnf: usize = 5;
+static MAX_CNF: usize = 5;
 
 fn opt_union_set<'a>(longer: &mut CNF<'a>, shorter: CNF<'a>) {
     for x in shorter {
@@ -134,6 +138,17 @@ fn opt_union_set<'a>(longer: &mut CNF<'a>, shorter: CNF<'a>) {
 
 fn mk_false<'a>() -> CNF<'a> {
     BTreeSet::from([BTreeSet::new()])
+}
+
+fn inner_or<'a> (x : &Clause<'a>, cnf : &CNF<'a>, res : &mut CNF<'a>) {
+    let clauses : CNF<'a> = cnf.iter().map(|y| x | y).collect();
+    opt_union_set(res, clauses);
+}
+
+fn do_or<'a> (cnf1 : &CNF<'a>, cnf2 : &CNF<'a>) -> CNF<'a> {
+    let mut res = BTreeSet::new();
+    cnf1.iter().for_each(|x| inner_or(x, cnf2, &mut res));
+    res
 }
 
 fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>,()> {
@@ -152,8 +167,8 @@ fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>,()> {
         }
         Or(l) => {
             let ors : Result<Vec<CNF<'a>>,_> = l.iter().map(|x| cnf(strict, x)).collect();
-            let ors = ors?;
-            if ors.iter().filter(|x| x.len() > 1).count() > max_cnf {
+            let mut ors = ors?;
+            if ors.iter().filter(|x| x.len() > 1).count() > MAX_CNF {
                 Err(())
             }
             else {
@@ -161,30 +176,15 @@ fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>,()> {
                     Ok(mk_false())
                 }
                 else {
-                    let fst = ors.swap_remove(0);
-                    let mut prev = fst.clone();
-                    for cur in ors {
-                        let curval: Vec<CNF<'a>> =
-                            cur.iter().map(|x| {
-                                prev.iter().map(|y| {
-                                    x.union(&y).cloned().collect()
-                                }).collect()
-                            }).collect();
-                        // drain prev
-                        prev.clear();
-                        // prev is now empty; reuse it
-                        for x in curval {
-                            opt_union_set(&mut prev, x);
-                        }
-                    }
-                    Ok(prev)
+                    let fst = ors.swap_remove(0).clone();
+                    Ok(ors.iter().fold(fst, |acc, x| do_or(x, &acc)))
                 }
             }
         }
         True => Ok(BTreeSet::new()),
         False => {
             if strict {
-                syntaxerror!(0, false_on_top_err)
+                syntaxerror!(0, FALSE_ON_TOP_ERR)
             }
             else {
                 Ok(mk_false())
@@ -193,6 +193,7 @@ fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>,()> {
     }
 }
 
+/*
 fn optimize<'a> (l : CNF<'a>) -> CNF<'a> {
     let mut l = l.into_iter().map(|x| (x.len(), x)).collect::<Vec<(usize,Clause<'a>)>>();
     l.sort();
@@ -374,3 +375,4 @@ fn find_constants<'a>(rule: &mut Rule) -> Clause<'a> {
     worktree(&mut rule.patch.minus, &mut work);
     res
 }
+*/
