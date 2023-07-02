@@ -138,8 +138,7 @@ fn mk_false<'a>() -> CNF<'a> {
 
 fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>,()> {
     match dep {
-        Elem(x) =>
-            Ok([[*x].into_iter().collect()].into_iter().collect()),
+        Elem(x) => Ok(BTreeSet::from([BTreeSet::from([*x])])),
         Not(_) => syntaxerror!(0, "not unexpected in coccigrep arg"),
         And(l) => {
             if l.is_empty() {
