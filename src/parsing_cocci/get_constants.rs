@@ -193,23 +193,17 @@ fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>,()> {
     }
 }
 
-/*
 fn optimize<'a> (l : CNF<'a>) -> CNF<'a> {
-    let mut l = l.into_iter().map(|x| (x.len(), x)).collect::<Vec<(usize,Clause<'a>)>>();
+    let mut l : Vec<_> = l.into_iter().map(|x| (x.len(), x)).collect();
     l.sort();
     l.reverse();
-    let l = l.into_iter().map(|(_,x)| x).collect::<Vec<Clause<'a>>>();
-    let mut res = BTreeSet::<Clause<'a>>::new();
-    for cur in l {
-        let mut seen = false;
-        res.iter().for_each(|x| { if cur.is_subset(x) { seen = true } });
-        if !seen {
-            res.insert(cur);
-        }
-    }
+    let l : CNF<'a> = l.into_iter().map(|(_,x)| x).collect();
+    let mut res : CNF<'a> = BTreeSet::new();
+    opt_union_set(&mut res, l);
     res
 }
 
+/*
 fn atoms<'a> (dep: &Combine<'a>) -> Clause<'a> {
     fn rec<'a> (dep: &Combine<'a>, acc: &mut Clause<'a>) {
         match dep {
