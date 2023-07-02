@@ -153,12 +153,11 @@ fn cnf<'a> (strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>,()> {
         Or(l) => {
             let ors : Result<Vec<CNF<'a>>,_> = l.iter().map(|x| cnf(strict, x)).collect();
             let ors = ors?;
-            let icount = ors.iter().filter(|x| x.len() > 1).count();
-            if icount > max_cnf {
+            if ors.iter().filter(|x| x.len() > 1).count() > max_cnf {
                 Err(())
             }
             else {
-                if ors.len() == 0 {
+                if ors.is_empty() {
                     Ok(mk_false())
                 }
                 else {
