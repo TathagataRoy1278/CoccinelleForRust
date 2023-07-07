@@ -203,7 +203,6 @@ fn optimize<'a> (l : CNF<'a>) -> CNF<'a> {
     res
 }
 
-/*
 fn atoms<'a> (dep: &Combine<'a>) -> Clause<'a> {
     fn rec<'a> (dep: &Combine<'a>, acc: &mut Clause<'a>) {
         match dep {
@@ -236,9 +235,9 @@ fn interpret_cocci_git_grep<'a> (strict: bool, x: &Combine<'a>) ->
     Option<(Regex, Vec<Regex>, Vec<String>)> {
     match x {
         True => None,
-        False if strict => syntaxerror!(0, false_on_top_err),
+        False if strict => syntaxerror!(0, FALSE_ON_TOP_ERR),
         _ => { // allow use of ?
-            let res: Result<(Regex, Vec<Regex>, Vec<String>), ()> = (|| {
+              (|| {
                 let res1: Regex = orify(&atoms(&x)); // all atoms
                 let res = cnf(strict, x)?;
                 let res = optimize(res);
@@ -249,18 +248,15 @@ fn interpret_cocci_git_grep<'a> (strict: bool, x: &Combine<'a>) ->
                                    let x : Vec<String> =
                                        x.iter().map(|x| x.to_string()).collect();
                                    format!("\\( -e {} \\)", x.join(" -e ")) }).collect();
-                Ok((res1,res2,res3))
-            })();
-            match res {
-                Ok(x) => Some(x),
-                Err(_) => None
-            }
+                Ok::<(regex::Regex, Vec<regex::Regex>, Vec<std::string::String>), ()>((res1,res2,res3))
+             })().ok()
         }
     }
 }
 
 // -------------------------------------------------------------------------
 
+/*
 fn interpret_idutils<'a>(dep: Combine<'a>) -> Option<Combine<'a>> {
     match dep {
         True => None,
