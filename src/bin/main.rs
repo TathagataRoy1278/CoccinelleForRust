@@ -2,6 +2,7 @@
 
 use clap::Parser;
 use coccinelleforrust::commons::info::ParseError::{self, *};
+use coccinelleforrust::commons::util::MARKER;
 use coccinelleforrust::parsing_rs::parse_rs::processrs;
 use coccinelleforrust::{
     engine::cocci_vs_rs::MetavarBinding, engine::transformation,
@@ -48,7 +49,7 @@ fn init_logger(args: &CoccinelleForRust) {
 
 pub fn adjustformat(node1: &mut Rnode, node2: &Rnode, mut line: Option<usize>) -> Option<usize> {
     
-    if node1.wrapper.wspaces.0.contains("/*COCCIVAR*/") {
+    if node1.wrapper.wspaces.0.contains(&format!("/*{}*/", MARKER)) {
         node1.wrapper.wspaces = node2.wrapper.wspaces.clone();
 
         line = Some(node1.wrapper.info.sline);

@@ -3,6 +3,8 @@
 use std::fmt::Debug;
 use std::process::exit;
 
+use crate::commons::util::MARKER;
+
 use super::visitor_ast0::work_node;
 use ide_db::line_index::{LineCol, LineIndex};
 use parser::SyntaxKind;
@@ -513,7 +515,7 @@ pub fn parsedisjs<'a>(node: &mut Snode) {
         //println!("does it come here");
         //let ifexpr: IfExpr = IfExpr::cast(node.astnode.into_node().unwrap()).unwrap();//Just checked above
         let cond = &node.children[1]; //this gets the node for condition
-        if cond.kind() == SyntaxKind::PATH_EXPR && cond.astnode.to_string() == "COCCIVAR" {
+        if cond.kind() == SyntaxKind::PATH_EXPR && cond.astnode.to_string() == MARKER {
             let block = &mut node.children[2].children[0].children;
             //println!("{:?}", block[0].kind());
             block.remove(0);

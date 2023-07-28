@@ -9,6 +9,7 @@ use syntax::{NodeOrToken, SourceFile, SyntaxElement};
 use SyntaxKind::*;
 
 use crate::commons::info;
+use crate::commons::util::MCOMMENT;
 use crate::parsing_cocci::ast0::Mcodekind;
 
 type VirtualPosition = (info::ParseInfo, usize);
@@ -122,7 +123,7 @@ impl Rnode {
     pub fn gettokenstream(&self) -> String {
         let mut data = String::new();
 
-        if self.wrapper.wspaces.0.contains("/*COCCIVAR*/") {
+        if self.wrapper.wspaces.0.contains(&MCOMMENT) {
             data.push_str(" ");
         }
         else {
@@ -157,7 +158,7 @@ impl Rnode {
         data.push_str(&format!("{}", self.wrapper.wspaces.0));
         //pluses before current node
         if self.wrapper.plussed.0.len() != 0 {
-            data.push_str("/*COCCIVAR*/");
+            data.push_str(&MCOMMENT);
 
             for plusbef in &self.wrapper.plussed.0 {
                 data.push_str(&plusbef.getunformatted());
@@ -174,7 +175,7 @@ impl Rnode {
         //println!("modprogress2 - {}", data);
         //plusses after current node
         if self.wrapper.plussed.1.len() != 0 {
-            data.push_str("/*COCCIVAR*/");
+            data.push_str(&MCOMMENT);
             for plusaft in &self.wrapper.plussed.1 {
                 //    println!("plusaft - {:?}", self.astnode.to_string());
                 data.push_str(&plusaft.getunformatted());

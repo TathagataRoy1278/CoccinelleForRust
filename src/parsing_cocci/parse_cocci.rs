@@ -16,7 +16,7 @@ use std::{collections::HashSet, vec};
 
 use super::ast0::{wrap_root, MetaVar, MetavarName, Snode, MODKIND};
 use crate::{
-    commons::util::{self, attachback, attachfront, collecttree, removestmtbraces, worksnode},
+    commons::util::{self, attachback, attachfront, collecttree, removestmtbraces, worksnode, MARKER, MCOMMENT},
     debugcocci, syntaxerror,
 };
 use parser::SyntaxKind;
@@ -393,10 +393,9 @@ fn handlerules(rules: &Vec<Rule>, decl: Vec<&str>, lino: usize) -> (Name, Dep, b
             if currrulename == "type" {
                 hastype = true;
                 Name::from("")
-            }
-            else {
+            } else {
                 Name::from(currrulename) //converted &str to Name,
-                //because rule should own its name
+                                         //because rule should own its name
             }
         } else {
             format!("rule{lino}")
@@ -464,13 +463,13 @@ fn buildrule(
 
     if hastype {
         let pbufmod = if pbufmod.trim() != "" {
-            format!("let COCCIVAR: \n{}\n;", pbufmod)
+            format!("let {}: \n{}\n;", MARKER, pbufmod)
         } else {
             String::new()
         };
 
         let mbufmod = if mbufmod.trim() != "" {
-            format!("let COCCIVAR: \n{}\n;", mbufmod)
+            format!("let {}: \n{}\n;", MARKER, mbufmod)
         } else {
             String::new()
         };
@@ -519,12 +518,16 @@ fn buildrule(
 
 /// Does nothing much as of now. Just appends lines inside the rules
 /// while preserving line numbers with new lines
-pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, String)> {
+pub fn handlemods(
+    block: &Vec<&str>,
+    hastype: bool,
+) -> Result<(String, String, bool), (usize, String)> {
     let mut plusbuf = String::new();
     let mut minusbuf = String::new();
     let mut lino: usize = 0;
     let mut hasstar: bool = false;
     let mut hastforms: bool = false;
+    let comment: &str = if hastype { MCOMMENT } else { "" };
 
     for line in block {
         match line.chars().next() {
@@ -536,7 +539,7 @@ pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, S
                     ));
                 }
                 hastforms = true;
-                plusbuf.push_str(&format!("{}{}{}", "/*+*/", &line[1..], '\n'));
+                plusbuf.push_str(&format!("{}{}{}{}", "/*+*/", comment, &line[1..], '\n'));
                 minusbuf.push('\n');
             }
             Some('-') => {
@@ -547,16 +550,16 @@ pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, S
                     ));
                 }
                 hastforms = true;
-                minusbuf.push_str(&format!("{}{}{}", "/*-*/", &line[1..], '\n'));
+                minusbuf.push_str(&format!("{}{}{}{}", "/*-*/", comment, &line[1..], '\n'));
                 plusbuf.push('\n');
             }
             Some('(') => {
-                let holder = "if COCCIVAR {\n";
+                let holder = &format!("if {} {{\n", MARKER);
                 plusbuf.push_str(holder);
                 minusbuf.push_str(holder);
             }
             Some('|') => {
-                let holder = "} else if COCCIVAR {\n";
+                let holder = &format!("}} else if {} {{\n", MARKER);
                 plusbuf.push_str(holder);
                 minusbuf.push_str(holder);
             }
@@ -572,13 +575,15 @@ pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, S
                     ));
                 }
                 hasstar = true;
-                plusbuf.push_str(&format!("{}{}{}", "/***/", &line[1..], '\n'));
-                minusbuf.push_str(&format!("{}{}{}", "/***/", &line[1..], '\n'));
+                plusbuf.push_str(&format!("{}{}{}{}", "/***/", comment, &line[1..], '\n'));
+                minusbuf.push_str(&format!("{}{}{}{}", "/***/", comment, &line[1..], '\n'));
             }
             _ => {
+                plusbuf.push_str(&comment);
                 plusbuf.push_str(&line[..]);
                 plusbuf.push('\n');
 
+                minusbuf.push_str(&comment);
                 minusbuf.push_str(&line[..]);
                 minusbuf.push('\n');
             }
@@ -682,9 +687,10 @@ pub fn processcocci(contents: &str) -> (Vec<Rule>, bool) {
 
         //modifiers
         lino += block4.len() - 1;
-        let (pbufmod, mbufmod, hasstar) = handlemods(&block4).unwrap_or_else(|(lino, msg)| {
-            syntaxerror!(lino, 0, msg);
-        });
+        let (pbufmod, mbufmod, hasstar) =
+            handlemods(&block4, hastype).unwrap_or_else(|(lino, msg)| {
+                syntaxerror!(lino, 0, msg);
+            });
         if hasstar {
             hasstars = true;
             //This part needs to be completed

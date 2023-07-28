@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0
 
- use itertools::Itertools;
+use itertools::Itertools;
 use parser::SyntaxKind;
 
 use crate::{
     engine::cocci_vs_rs::Environment, parsing_cocci::ast0::Snode, parsing_rs::ast_rs::Rnode,
 };
+
+pub static MARKER: &str = "COCCIVAR";
+pub static MCOMMENT: &str = "//COCCIVAR";
 
 #[macro_export]
 macro_rules! fail {
@@ -233,14 +236,14 @@ pub fn removestmtbraces<'a>(node: &'a mut Snode) {
         .children[0]; //stmtlist
     stmtlist.children.remove(0);
     let _tmp = stmtlist.children.remove(stmtlist.children.len() - 1); //right brace
-    
+
     //I am not sure about the next part of the code
     //will keep it just in case
     //let len = stmtlist.children.len();
     //if len != 0
     //for skipping empty patches
     //{
-        //attachback(&mut stmtlist.children[len - 1], tmp.wrapper.plusesbef);
+    //attachback(&mut stmtlist.children[len - 1], tmp.wrapper.plusesbef);
     //}
 }
 
