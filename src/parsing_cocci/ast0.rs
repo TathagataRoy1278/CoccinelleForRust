@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 use std::fmt::Debug;
 use std::hash::{Hash, Hasher};
-use std::process::exit;
 
 use crate::commons::util::collecttree;
 
@@ -169,8 +168,8 @@ impl<'a> Snode {
         match self.kind() {
             CONST | ENUM | EXTERN_BLOCK | EXTERN_CRATE | FN | IMPL | MACRO_CALL | MACRO_RULES
             | MACRO_DEF | MODULE | STATIC | STRUCT | TRAIT | TRAIT_ALIAS | TYPE_ALIAS | UNION
-            | USE => { true }
-            _ => { false }
+            | USE => true,
+            _ => false,
         }
     }
 
@@ -773,32 +772,30 @@ pub fn parsedisjs<'a>(node: &mut Snode) {
     }
 }
 
-pub fn wrap_root(contents: &str) -> Snode {
+pub fn wrap_root(contents: &str) -> Result<Snode, &'static str> {
     let lindex = LineIndex::new(contents);
 
     let parse = SourceFile::parse(contents);
     let errors = parse.errors();
 
-    if errors.len() > 0 {
-        for error in errors {
-            let lindex = lindex.line_col(error.range().start());
+    for error in errors {
+        let lindex = lindex.line_col(error.range().start());
 
-            // To Note:
-            // Skipping the next error is a hack to be able to parse
-            // fn func(param) { ... } as the compiler needs param to have
-            // type specified but the [Rust CFG] https://github.com/rust-lang/rust-analyzer/blob/master/crates/syntax/rust.ungram
-            // for param without type. This is for accomodating the parameter
-            // metavariable in the semantic patch. This will cause problems
-            // when someone actually makes this mistake and param is not a metavar
-            // Have to find a more elegant solution to this
+        // To Note:
+        // Skipping the next error is a hack to be able to parse
+        // fn func(param) { ... } as the compiler needs param to have
+        // type specified but the [Rust CFG] https://github.com/rust-lang/rust-analyzer/blob/master/crates/syntax/rust.ungram
+        // for param without type. This is for accomodating the parameter
+        // metavariable in the semantic patch. This will cause problems
+        // when someone actually makes this mistake and param is not a metavar
+        // Have to find a more elegant solution to this
 
-            if error.to_string().contains("missing type for function parameter") {
-                break;
-            }
-            println!("Error : {} at line: {}, col {}", error.to_string(), lindex.line, lindex.col);
-            println!("{}", parse.syntax_node().to_string());
-            exit(1);
+        if error.to_string().contains("missing type for function parameter") {
+            break;
         }
+        println!("Error : {} at line: {}, col {}", error.to_string(), lindex.line, lindex.col);
+        println!("{}", parse.syntax_node().to_string());
+        return Err("Unparsable");
     }
 
     let root = SourceFile::parse(contents).syntax_node();
@@ -828,5 +825,5 @@ pub fn wrap_root(contents: &str) -> Snode {
         }
         snode
     };
-    work_node(&lindex, wrap_node, SyntaxElement::Node(root), None)
+    Ok(work_node(&lindex, wrap_node, SyntaxElement::Node(root), None))
 }

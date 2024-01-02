@@ -380,7 +380,7 @@ fn getdep(rules: &Vec<Rule>, lino: usize, dep: &mut Snode) -> Dep {
 }
 
 fn get_blxpr(contents: &str) -> Snode {
-    wrap_root(contents)
+    wrap_root(contents).unwrap()
         .children
         .swap_remove(0) //Fn
         .children
@@ -451,7 +451,7 @@ fn getpatch(
 ) -> Patch {
     let plusbuf = format!("{}{}", "\n".repeat(llino), plusbuf);
     let minusbuf = format!("{}{}", "\n".repeat(llino), minusbuf);
-    let mut p = Patch { plus: wrap_root(plusbuf.as_str()), minus: wrap_root(minusbuf.as_str()) };
+    let mut p = Patch { plus: wrap_root(plusbuf.as_str()).unwrap(), minus: wrap_root(minusbuf.as_str()).unwrap() };
     p.setmetavars(metavars);
     p.setmods();
     removestmtbraces(&mut p.minus);
