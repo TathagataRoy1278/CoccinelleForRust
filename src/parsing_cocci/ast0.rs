@@ -74,6 +74,20 @@ impl<'a> Snode {
         self.asttoken.as_ref().unwrap().to_string()
     }
 
+    pub fn totokenrec(&self) -> &str {
+        fn aux(node: &Snode) -> &str {
+            if node.children.len() == 0 {
+                return node.asttoken.as_ref().unwrap().as_token().unwrap().text();
+            }
+            else {
+                return aux(&node.children[0]);
+            }
+        }
+        
+        return aux(self);
+
+    }
+
     pub fn kind(&self) -> SyntaxKind {
         self.kind
     }
@@ -592,6 +606,12 @@ impl MetaVar {
 
 impl PartialEq for MetaVar {
     fn eq(&self, other: &Self) -> bool {
+        if self.isnotmeta() && other.isnotmeta() {
+            return true;
+        }
+        else if self.isnotmeta() ^ other.isnotmeta() {
+            return false;
+        }
         self.getname() == other.getname() && self.getrulename() == other.getrulename()
     }
 }
