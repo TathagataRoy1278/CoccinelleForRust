@@ -187,7 +187,7 @@ impl<'a, 'b> Looper<'a> {
             let bkind = b.kind();
             let mut pluses = (vec![], vec![]);
 
-            // eprintln!("{:?} ===== {:?} --> {}", akind, bkind, b.getunformatted());
+            // eprintln!("{:?} ===== {:?} --> ({} -> {})", akind, bkind, a.getstring(), b.getunformatted());
             //please dont remove this line
             //helps in debugging, and I always forget where to put it
 

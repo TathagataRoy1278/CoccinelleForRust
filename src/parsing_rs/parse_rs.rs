@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 
 use ra_ide_db::line_index::LineIndex;
+use ra_parser::SyntaxKind;
 use ra_syntax::{SourceFile, SyntaxElement, SyntaxError, SyntaxNode};
 
 use crate::{commons::info::ParseInfo, parsing_rs::visitor_ast::work_node};
@@ -99,11 +100,15 @@ pub fn processrs(contents: &str) -> Result<Rnode, String> {
         let children = df(&node);
         let kind = node.kind();
         let node = if children.len() == 0 { Some(node) } else { None };
-        let rnode = Rnode::new(
+        let mut rnode = Rnode::new(
             wrapped, node, //Change this to SyntaxElement
             kind, children,
         );
-        rnode
+        if (rnode.kind() == SyntaxKind::EXPR_STMT && rnode.children.len() == 1)  || (rnode.kind() == SyntaxKind::PATH_EXPR && rnode.children.len() == 1){
+            rnode.children.remove(0)
+        } else {
+            rnode
+        }
     };
 
     Ok(work_node(wrap_node, SyntaxElement::Node(root)))
