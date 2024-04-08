@@ -104,6 +104,7 @@ pub const WILDCARD_NAME: &str = "COCCI_DOT_DOT_DOTS";
 pub const WILDCARD: &str = "/*COCCI_DOT_DOT_DOTS*/";
 
 pub const COCCI_DISJ_NAME: &str = "__COCCI_DISJ__!";
+pub const COCCI_DISJ_DELIM: &str = "_COCCI___DELIM___COCCI_";
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Unknown;

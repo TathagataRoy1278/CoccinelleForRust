@@ -17,7 +17,7 @@ use std::{collections::HashSet, rc::Rc, vec};
 use super::ast0::{wrap_root, Mcodekind, MetaVar, MetavarName, Snode};
 use crate::{
     commons::{
-        info::{COCCI_DISJ_NAME, WILDCARD},
+        info::{COCCI_DISJ_DELIM, COCCI_DISJ_NAME, WILDCARD},
         util::{self, attach_pluses_back, attach_pluses_front, collecttree, worksnode},
     },
     ctl::{
@@ -824,7 +824,7 @@ pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, S
                 indisj += 1;
             }
             Some('|') => {
-                let holder = "***|***\n";
+                let holder = COCCI_DISJ_DELIM;
                 plusbuf.push_str(holder);
                 minusbuf.push_str(holder);
             }
