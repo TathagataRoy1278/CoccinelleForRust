@@ -14,10 +14,13 @@ use core::panic;
 /// (+/-) code
 use std::{collections::HashSet, rc::Rc, vec};
 
+use itertools::Itertools;
+use ra_parser::SyntaxKind;
+
 use super::ast0::{wrap_root, Mcodekind, MetaVar, MetavarName, Snode};
 use crate::{
     commons::{
-        info::{COCCI_DISJ_DELIM, COCCI_DISJ_NAME, WILDCARD},
+        info::{COCCI_DISJ_DELIM, COCCI_DISJ_ID, COCCI_DISJ_NAME, WILDCARD},
         util::{self, attach_pluses_back, attach_pluses_front, collecttree, worksnode},
     },
     ctl::{
@@ -32,6 +35,7 @@ use crate::{
 };
 
 type Name = String;
+type Tag = SyntaxKind;
 
 #[derive(Debug, Clone)]
 pub enum Dep {
@@ -201,7 +205,170 @@ impl Patch {
     }
 
     pub fn process_dots(&mut self) {
+        self.group_dots();
         process_dots_plus(&mut self.minus);
+    }
+    
+    pub fn process_disjs(mut self, _has_type: bool) -> Self {
+
+        fn expand_disj(node: &Snode) -> Vec<(String, Vec<usize>)> {
+
+            if node.children.len() == 0 {
+                return vec![(node.getstring(), vec![])];
+            }
+            else if node.is_disj {
+                let mut bs = vec![];
+                node.children.iter().for_each(|branch| bs.extend(expand_disj(branch)));
+                return bs;
+            }
+            else {
+                return node.children.iter().fold(vec![(String::new(), vec![])], |acc: Vec<(String, Vec<usize>)>, node| {
+                    let mut new = vec![];
+                    let new_bs = expand_disj(node);
+                    //for no disjunctions new_bs will be one element
+
+                    for (st, ins) in acc {
+                        for (new_b, new_ins) in new_bs.iter() {
+                            let (mut st, mut ins) = (st.clone(), ins.clone());
+                            st.push(' ');
+                            st.push_str(new_b);
+                            ins.extend(new_ins);
+                            
+                            new.push((st, ins));
+                        }
+                    }
+                    new
+                })
+            }
+        }
+
+        fn visitor(mut node: Snode) -> Snode {
+            // Takes a tree and checks if it has macros which are
+            // wrapped disjunctions. If yes, it converts them into
+            // appropriate Snodes. To note the TokenTrees inside
+            // Are not parsed into SyntaxNodes yet. Just the disjunctions
+            // are represented as Snodes
+
+            let kinds = node.kinds();
+            if kinds.ends_with(&[Tag::MACRO_CALL]) {
+                // Unwraps used below because children can never be 0
+                let mut children = node.children;
+                let mut attrs = vec![];
+                while children.first().unwrap().has_kind(&Tag::ATTR) {
+                    attrs.push(children.remove(0));
+                }//removes all attributes
+
+                if children.first().unwrap().getstring() != COCCI_DISJ_ID {
+                    //This is a regular macro call and not what we are looking for
+                    attrs.extend(children);
+                    node.children = attrs;
+                    return node;
+                }
+
+                // Removing the [] from the tokentree
+                let mut token_tree = children.remove(2);
+                token_tree.children.remove(token_tree.children.len() - 1);
+                token_tree.children.remove(0);
+                let token_tree = token_tree.children;
+
+                // Handling Disjucntions
+                let mut branches = vec![];
+                let mut branch = vec![];
+                for token in token_tree {
+                    if token.getstring() == COCCI_DISJ_DELIM {
+                        let mut node = Snode::make_fake();
+                        node.children = branch;
+                        branches.push(node);
+                        branch = vec![];
+                    }
+                    else {
+                        branch.push(visitor(token));
+                    }
+                }
+                if !branch.is_empty() {
+                    let mut node = Snode::make_fake();
+                    node.children = branch;
+                    branches.push(node);
+                }
+                
+                let disj = Snode::make_disj(branches);
+                return disj;
+            }
+            else {
+                node.children = node.children.into_iter().map(|node: Snode| visitor(node)).collect_vec();
+                return node;
+            }
+        }
+
+        fn resolve_inner_disjs(mut node: Snode) -> Snode {
+            // In this step all the macros inside the TokenTrees of
+            // other macros which are actually disjunctions are converted 
+            // into macros so that visitor can convert them into Disjunctions. 
+            // Can they be combined?
+            
+            // TokenTrees
+            if node.has_kind(&SyntaxKind::TOKEN_TREE) {
+                let mut new_tt = vec![];
+                let mut children = node.children.into_iter();
+                loop {
+                    if let Some(child) = children.next() {
+                        if child.getstring() == COCCI_DISJ_ID {
+                            //is a disj
+    
+                            let mut mstr = String::new();
+    
+                            mstr.push_str(&child.getstring());
+                            let _ = children.next().unwrap();//BANG
+    
+                            mstr.push('!');
+    
+                            let tt = children.next().unwrap();
+                            assert!(tt.has_kind(&SyntaxKind::TOKEN_TREE));
+    
+                            mstr.push_str(&tt.getstring());
+    
+                            let mut wrapped = wrap_root(&format!("fn _disj_wrap_ () {{ {} }}", mstr)).expect("Error while parsing inner disjunction");
+                            let mac = wrapped.children.remove(3)//BlockExpr
+                                                    .children.remove(1);//gets the macro inside
+                            let wr_mac = mac;
+    
+                            new_tt.push(resolve_inner_disjs(wr_mac));
+                        }
+                        else {
+                            new_tt.push(child);
+                        }
+                    }
+                    else {
+                        break
+                    }
+                }
+                node.children = new_tt;
+                return node;
+            }
+            else {
+                if node.children.len() == 0 {
+                    return node;
+                }
+                else {
+                    node.children = node.children.into_iter().map(|node| resolve_inner_disjs(node)).collect_vec();
+                    return node
+                }
+            }
+        }
+
+        // The next two functions can definitely be combined
+        // into one, but I am too tired right now.
+        self.minus = resolve_inner_disjs(self.minus);
+        // eprintln!("after resolution");
+        // eprintln!("AA - {}", self.minus.getstring());
+        // self.minus.print_tree();
+        self.minus = visitor(self.minus);
+        // eprintln!("After visiting");
+        // self.minus.print_tree(); 
+        let bs = expand_disj(&self.minus);
+        eprintln!("{:?}", bs);
+        self.plus = visitor(self.plus);
+        return self;
     }
 
     //remove let from around the type
@@ -681,9 +848,9 @@ fn getpatch(
     p.setminus();
     get_body(&mut p.minus);
     get_body(&mut p.plus);
+    p = p.process_disjs(hastype);
     p.striplet(hastype);
     p.tag_plus();
-    p.group_dots();
     p.process_dots();
     p
 }
@@ -818,15 +985,15 @@ pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, S
                 plusbuf.push('\n');
             }
             Some('(') => {
-                let holder = &format!("{}[", COCCI_DISJ_NAME);
+                let holder = &format!("{}[\n", COCCI_DISJ_NAME);
                 plusbuf.push_str(holder);
                 minusbuf.push_str(holder);
                 indisj += 1;
             }
             Some('|') => {
                 let holder = COCCI_DISJ_DELIM;
-                plusbuf.push_str(holder);
-                minusbuf.push_str(holder);
+                plusbuf.push_str(&format!(" {} ", holder));
+                minusbuf.push_str(&format!(" {} ", holder));
             }
             Some(')') => {
                 if indisj == 0 {

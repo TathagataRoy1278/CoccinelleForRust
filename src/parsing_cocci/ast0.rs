@@ -18,6 +18,7 @@ pub struct Snode {
     pub wrapper: Wrap,
     pub is_dots: bool,
     pub is_fake: bool,
+    pub is_disj: bool,
     pub asttoken: Option<SyntaxElement>,
     kind: Vec<SyntaxKind>,
     pub children: Vec<Snode>,
@@ -66,11 +67,15 @@ impl<'a> Snode {
         aux(self)
     }
 
+    /// Fake is used in two cases
+    /// 1. For denoting the of ... in case nothing follows after the ...
+    /// 2. To denote the parent of a branch in a disjunction
     pub fn make_fake() -> Snode {
         Snode {
             wrapper: Wrap::make_dummy(),
             is_dots: false,
             is_fake: true,
+            is_disj: false,
             asttoken: None,
             kind: vec![SyntaxKind::COMMENT], //No meaning
             children: vec![],
@@ -82,9 +87,22 @@ impl<'a> Snode {
             wrapper: self.wrapper.clone(),
             is_dots: self.is_dots,
             is_fake: self.is_fake,
+            is_disj: self.is_disj,
             asttoken: self.asttoken.clone(),
             kind: self.kind.clone(),
             children: vec![],
+        };
+    }
+
+    pub fn make_disj(branches: Vec<Snode>) -> Snode {
+        return Snode {
+            wrapper: Wrap::make_dummy(),
+            is_dots: false,
+            is_fake: false,
+            is_disj: true,
+            asttoken: None,
+            kind: vec![SyntaxKind::MACRO_CALL], //dummy
+            children: branches,
         };
     }
 
@@ -93,6 +111,7 @@ impl<'a> Snode {
             wrapper: Wrap::make_dummy(),
             is_dots: true,
             is_fake: false,
+            is_disj: false,
             asttoken: None,
             kind: vec![SyntaxKind::COMMENT], //No meaning
             children: vec![],
@@ -959,6 +978,7 @@ pub fn wrap_root(contents: &str) -> Result<Snode, &'static str> {
             wrapper: wrapped,
             is_dots: false,
             is_fake: false,
+            is_disj: false,
             asttoken: node, //Change this to SyntaxElement
             kind: kinds,
             children: children,

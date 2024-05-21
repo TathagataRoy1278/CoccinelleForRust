@@ -5,7 +5,10 @@ use ra_parser::SyntaxKind;
 use ra_syntax::SyntaxElement;
 use std::vec;
 
-use crate::commons::{info::WILDCARD, util::worksnode};
+use crate::commons::{
+    info::{COCCI_DISJ_ID, WILDCARD},
+    util::worksnode,
+};
 
 use super::ast0::{wrap_root, Snode};
 
@@ -20,7 +23,7 @@ fn ttree_to_expr_list(tt: String) -> Result<Vec<Snode>, &'static str> {
     );
 
     let mut rnode = wrap_root(&wrapped)?;
-    
+
     let mut args = rnode //souuce, fn
         .children[3] //blockexpr, stmtlist
         .children[1] //callexpr
@@ -69,6 +72,7 @@ pub fn work_node<'a>(
     wrap_node(lindex, node, modkind, &|node| -> Vec<Snode> {
         let mut children = vec![];
         //let mut children = vec![];
+
         match node {
             SyntaxElement::Node(node) => {
                 let mut modkind: Option<String> = None;
@@ -97,7 +101,11 @@ pub fn work_node<'a>(
                                 modkind = None;
                             }
                         }
-                        Tag::TOKEN_TREE => {
+                        Tag::TOKEN_TREE
+                            if children.len() >= 2
+                                && children[children.len() - 2].getstring() != COCCI_DISJ_ID =>
+                        //checks if the currently processed macro is a disj
+                        {
                             let mut exprlist =
                                 match ttree_to_expr_list(child.as_node().unwrap().to_string()) {
                                     Ok(exprlist) => exprlist,
@@ -144,7 +152,10 @@ pub fn work_node<'a>(
                     }
                 }
             }
-            SyntaxElement::Token(_token) => {}
+            SyntaxElement::Token(_token) => {
+                // To note
+                // Tokens dont have children
+            }
         }
         children
     })

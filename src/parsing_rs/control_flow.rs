@@ -178,7 +178,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
 
             let ind = graph.add_node(node);
 
-            // EDGES BEING CREATES
+            // EDGES BEING CREATED
             //creates defalut edge between the previous nodes and the current
             prev_inds.iter().for_each(|pind| {
                 graph.add_edge(*pind, ind, EdgeType::Default);
