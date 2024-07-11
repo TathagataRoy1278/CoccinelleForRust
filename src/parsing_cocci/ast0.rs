@@ -4,7 +4,9 @@ use std::collections::HashSet;
 use std::fmt::{Debug, Display};
 use std::hash::{Hash, Hasher};
 
+use crate::commons::info::Modkind;
 use crate::commons::util::collecttree;
+use crate::debugcocci;
 
 use super::visitor_ast0::work_node;
 use itertools::Itertools;
@@ -55,7 +57,19 @@ impl<'a> Snode {
     //pub fn new_rloot(wrapper: Wrap, syntax: SyntaxElement, children: Vec<Snode>) -> Snode {
     //    Snode { wrapper: wrapper, astnode: Some(syntax), kind: , children: children }
     //}
-    pub fn into_preorder<'b>(&'b mut self) -> Vec<&'b mut Snode> {
+    pub fn into_preorder<'b>(&'b self) -> Vec<&'b Snode> {
+        fn aux<'c>(snode: &'c Snode) -> Vec<&'c Snode> {
+            if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
+                return vec![snode];
+            } else {
+                snode.children.iter().flat_map(|x| aux(x)).collect_vec()
+            }
+        }
+
+        aux(self)
+    }
+
+    pub fn into_preorder_mut<'b>(&'b mut self) -> Vec<&'b mut Snode> {
         fn aux<'c>(snode: &'c mut Snode) -> Vec<&'c mut Snode> {
             if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
                 return vec![snode];
@@ -170,6 +184,15 @@ impl<'a> Snode {
                 return String::new();
             }
             return self.totoken();
+        } else if self.is_disj {
+            let mut st = format!("\x1b[93m( \x1b[0m");
+            for child in &self.children {
+                st.push_str(&child.getstring());
+                st.push_str(" | ");
+            }
+            st = st[0..st.len() - 3].to_string();
+            st.push_str("\x1b[93m )\x1b[0m");
+            return st;
         } else if self.children.len() == 1 {
             return String::from(self.children[0].getstring());
         } else {
@@ -182,7 +205,7 @@ impl<'a> Snode {
         }
     }
 
-    fn print_tree_aux(&self, pref: &String) {
+    fn print_tree_kind_aux(&self, pref: &String) {
         println!(
             "{}{:?}, {:?}: {:?}",
             pref,
@@ -193,21 +216,21 @@ impl<'a> Snode {
         let mut newbuf = String::from(pref);
         newbuf.push_str(&String::from("--"));
         for child in &self.children {
-            child.print_tree_aux(&newbuf)
+            child.print_tree_kind_aux(&newbuf)
         }
     }
 
-    pub fn print_tree(&self) {
+    pub fn print_tree_kinds(&self) {
         //stticly debug function
-        self.print_tree_aux(&String::from("--"));
+        self.print_tree_kind_aux(&String::from("--"));
     }
 
     pub fn istype(&self) -> bool {
         use SyntaxKind::*;
         let c = |a: &SyntaxKind| match a {
             ARRAY_TYPE | DYN_TRAIT_TYPE | FN_PTR_TYPE | FOR_TYPE | IMPL_TRAIT_TYPE | INFER_TYPE
-            | MACRO_TYPE | NEVER_TYPE | PAREN_TYPE | PATH_TYPE | PTR_TYPE | REF_TYPE
-            | SLICE_TYPE | TUPLE_TYPE => true,
+            | MACRO_TYPE | NEVER_TYPE | PAREN_TYPE | PATH_TYPE | PTR_TYPE | REF_TYPE | SLICE_TYPE
+            | TUPLE_TYPE => true,
             _ => false,
         };
 
@@ -225,7 +248,6 @@ impl<'a> Snode {
 
         self.kinds().iter().any(c)
     }
-
     pub fn isparam(&self) -> bool {
         let c = |c: &SyntaxKind| match c {
             SyntaxKind::PARAM | SyntaxKind::SELF_PARAM => true,
@@ -237,16 +259,18 @@ impl<'a> Snode {
 
     pub fn isid(&self) -> bool {
         use SyntaxKind::*;
-        self.kinds().iter().any(|c| return *c == PATH || *c == NAME || *c == NAME_REF)
+        self.kinds()
+            .iter()
+            .any(|c| return *c == PATH || *c == NAME || *c == NAME_REF)
             || self.ispat()
     }
 
     pub fn ispat(&self) -> bool {
         use SyntaxKind::*;
         let c = |c: &SyntaxKind| match c {
-            IDENT_PAT | BOX_PAT | REST_PAT | LITERAL_PAT | MACRO_PAT | OR_PAT | PAREN_PAT
-            | PATH_PAT | WILDCARD_PAT | RANGE_PAT | RECORD_PAT | REF_PAT | SLICE_PAT
-            | TUPLE_PAT | TUPLE_STRUCT_PAT | CONST_BLOCK_PAT => true,
+            IDENT_PAT | BOX_PAT | REST_PAT | LITERAL_PAT | MACRO_PAT | OR_PAT | PAREN_PAT | PATH_PAT
+            | WILDCARD_PAT | RANGE_PAT | RECORD_PAT | REF_PAT | SLICE_PAT | TUPLE_PAT | TUPLE_STRUCT_PAT
+            | CONST_BLOCK_PAT => true,
             _ => false,
         };
 
@@ -257,9 +281,8 @@ impl<'a> Snode {
         use SyntaxKind::*;
 
         let c = |c: &SyntaxKind| match c {
-            CONST | ENUM | EXTERN_BLOCK | EXTERN_CRATE | FN | IMPL | MACRO_CALL | MACRO_RULES
-            | MACRO_DEF | MODULE | STATIC | STRUCT | TRAIT | TRAIT_ALIAS | TYPE_ALIAS | UNION
-            | USE => true,
+            CONST | ENUM | EXTERN_BLOCK | EXTERN_CRATE | FN | IMPL | MACRO_CALL | MACRO_RULES | MACRO_DEF
+            | MODULE | STATIC | STRUCT | TRAIT | TRAIT_ALIAS | TYPE_ALIAS | UNION | USE => true,
             _ => false,
         };
 
@@ -369,7 +392,10 @@ pub struct MetavarName {
 
 impl MetavarName {
     pub fn create_v() -> MetavarName {
-        MetavarName { rulename: String::from(""), varname: String::from("_v") }
+        MetavarName {
+            rulename: String::from(""),
+            varname: String::from("_v"),
+        }
     }
 
     pub fn is_v(&self) -> bool {
@@ -377,7 +403,10 @@ impl MetavarName {
     }
 
     pub fn new(name: String) -> MetavarName {
-        MetavarName { rulename: String::new(), varname: name }
+        MetavarName {
+            rulename: String::new(),
+            varname: name,
+        }
     }
 }
 
@@ -483,6 +512,11 @@ impl Info {
             strings_after: strings_after,
             is_symbol_ident,
         }
+    }
+
+    pub fn get_pos_tuple(&self) -> (usize, usize) {
+        let pinfo = &self.pos_info;
+        (pinfo.cstart, pinfo.cend)
     }
 }
 
@@ -688,7 +722,10 @@ impl MetaVar {
 
     pub fn new(rulename: &str, name: &str, ty: &MetavarType, isinherited: bool) -> Option<MetaVar> {
         let minfo = (
-            MetavarName { rulename: rulename.to_string(), varname: name.to_string() },
+            MetavarName {
+                rulename: rulename.to_string(),
+                varname: name.to_string(),
+            },
             KeepBinding::UNITARY,
             isinherited,
         );
@@ -803,8 +840,9 @@ pub struct Wrap {
     true_if_arg: bool,
     pub true_if_test: bool,
     pub true_if_test_exp: bool,
+    pub disj_id: Option<usize>,
     iso_info: Vec<(String, Dummy)>,
-    pub isdisj: bool,
+    pub isdisj: bool,         //deprecated
     pub mcodekind: Mcodekind, //McodeKind contains the plusses if any
     pub is_modded: bool,
     pub freevars: Vec<MetaVar>,
@@ -828,6 +866,7 @@ impl Wrap {
             exp_ty: exp_ty,
             metavar: metavar,
             true_if_arg: true_if_arg,
+            disj_id: None,
             true_if_test: true_if_test,
             true_if_test_exp: true_if_test_exp,
             iso_info: iso_info,
@@ -880,12 +919,12 @@ impl Wrap {
         (self.info.pos_info.logical_start, self.info.pos_info.logical_end)
     }
 
-    pub fn setmodkind(&mut self, modkind: String) {
-        match modkind.as_str() {
-            "+" => self.mcodekind = Mcodekind::Plus,
-            "-" => self.mcodekind = Mcodekind::Minus(vec![]),
-            "*" => self.mcodekind = Mcodekind::Star,
-            _ => self.mcodekind = Mcodekind::Context(vec![], vec![]),
+    pub fn setmodkind(&mut self, modkind: Modkind) {
+        match modkind {
+            Modkind::Plus => self.mcodekind = Mcodekind::Plus,
+            Modkind::Minus => self.mcodekind = Mcodekind::Minus(vec![]),
+            Modkind::Star => self.mcodekind = Mcodekind::Star,
+            Modkind::Context => self.mcodekind = Mcodekind::Context(vec![], vec![]),
         }
     }
 }
@@ -948,7 +987,12 @@ pub fn wrap_root(contents: &str) -> Result<Snode, &'static str> {
         if error.to_string().contains("missing type for function parameter") {
             break;
         }
-        println!("Error : {} at line: {}, col {}", error.to_string(), lindex.line, lindex.col);
+        println!(
+            "Error : {} at line: {}, col {}",
+            error.to_string(),
+            lindex.line,
+            lindex.col
+        );
         println!("{}", parse.syntax_node().to_string());
         return Err("Unparsable");
     }
@@ -956,13 +1000,19 @@ pub fn wrap_root(contents: &str) -> Result<Snode, &'static str> {
     let root = SourceFile::parse(contents).syntax_node();
     let wrap_node = &|lindex: &LineIndex,
                       node: SyntaxElement,
-                      modkind: Option<String>,
-                      df: &dyn Fn(&SyntaxElement) -> Vec<Snode>|
+                      modkind: Modkind,
+                      df: &mut dyn FnMut(&SyntaxElement) -> (Vec<Snode>, Modkind)|
      -> Snode {
         let mut wrapped = fill_wrap(&lindex, &node);
-        wrapped.setmodkind(modkind.unwrap_or(String::new()));
         let mut kinds = vec![node.kind()];
-        let mut children = df(&node);
+        let (mut children, _) = df(&node);
+        if children.len() == 0 {
+            if !modkind.is_context() {
+                wrapped.is_modded = true;
+                debugcocci!("{}:{:?} set to {:?}", node.to_string(), node.kind(), modkind)
+            }
+            wrapped.setmodkind(modkind);
+        }
         let mut node = if children.len() == 0 { Some(node) } else { None };
 
         if children.len() == 1 {
@@ -981,7 +1031,7 @@ pub fn wrap_root(contents: &str) -> Result<Snode, &'static str> {
             is_disj: false,
             asttoken: node, //Change this to SyntaxElement
             kind: kinds,
-            children: children,
+            children,
         };
         // parsedisjs(&mut snode);
 
@@ -995,6 +1045,6 @@ pub fn wrap_root(contents: &str) -> Result<Snode, &'static str> {
 
         snode
     };
-    let snode = work_node(&lindex, wrap_node, SyntaxElement::Node(root), None);
+    let snode = work_node(&lindex, wrap_node, SyntaxElement::Node(root), Modkind::Context).0;
     Ok(snode)
 }

@@ -64,5 +64,5 @@ pub struct CoccinelleForRust {
     pub verbose_ctl_engine: bool,
 
     #[arg(long, short)]
-    pub verbose: bool
+    pub verbose: bool,
 }
