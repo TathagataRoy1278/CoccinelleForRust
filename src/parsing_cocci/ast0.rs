@@ -966,35 +966,38 @@ pub fn parsedisjs<'a>(_node: &mut Snode) {
     todo!()
 }
 
-pub fn wrap_root(contents: &str) -> Result<Snode, &'static str> {
+pub fn wrap_root(contents: &str) -> Result<Snode, String> {
     let lindex = LineIndex::new(contents);
 
     let parse = SourceFile::parse(contents);
     let errors = parse.errors();
+    let mut err_str = String::new();
 
-    for error in errors {
-        let lindex = lindex.line_col(error.range().start());
+    if !errors.is_empty() {
+        for error in errors {
+            let lindex = lindex.line_col(error.range().start());
 
-        // To Note:
-        // Skipping the next error is a hack to be able to parse
-        // fn func(param) { ... } as the compiler needs param to have
-        // type specified but the [Rust CFG] https://github.com/rust-lang/rust-analyzer/blob/master/crates/syntax/rust.ungram
-        // for param without type. This is for accomodating the parameter
-        // metavariable in the semantic patch. This will cause problems
-        // when someone actually makes this mistake and param is not a metavar
-        // Have to find a more elegant solution to this
+            // To Note:
+            // Skipping the next error is a hack to be able to parse
+            // fn func(param) { ... } as the compiler needs param to have
+            // type specified but the [Rust CFG] https://github.com/rust-lang/rust-analyzer/blob/master/crates/syntax/rust.ungram
+            // for param without type. This is for accomodating the parameter
+            // metavariable in the semantic patch. This will cause problems
+            // when someone actually makes this mistake and param is not a metavar
+            // Have to find a more elegant solution to this
 
-        if error.to_string().contains("missing type for function parameter") {
-            break;
+            if error.to_string().contains("missing type for function parameter") {
+                break;
+            }
+            err_str.push_str(&format!(
+                "Error : {} at line: {}, col {}\n",
+                error.to_string(),
+                lindex.line,
+                lindex.col
+            ));
+            err_str.push_str(&format!("{}\n", parse.syntax_node().to_string()));
         }
-        println!(
-            "Error : {} at line: {}, col {}",
-            error.to_string(),
-            lindex.line,
-            lindex.col
-        );
-        println!("{}", parse.syntax_node().to_string());
-        return Err("Unparsable");
+        return Err(err_str);
     }
 
     let root = SourceFile::parse(contents).syntax_node();

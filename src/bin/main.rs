@@ -11,8 +11,8 @@ use coccinelleforrust::parsing_cocci::parse_cocci::processcocci;
 use coccinelleforrust::parsing_rs::ast_rs::Rcode;
 use coccinelleforrust::parsing_rs::parse_rs::processrs;
 use coccinelleforrust::{
-    engine::cocci_vs_rs::MetavarBinding, engine::transformation,
-    interface::interface::CoccinelleForRust, parsing_cocci::ast0::Snode, parsing_rs::ast_rs::Rnode,
+    engine::cocci_vs_rs::MetavarBinding, engine::transformation, interface::interface::CoccinelleForRust,
+    parsing_cocci::ast0::Snode, parsing_rs::ast_rs::Rnode,
 };
 use env_logger::{Builder, Env};
 use itertools::{izip, Itertools};
@@ -116,20 +116,16 @@ fn getformattedfile(
 
     //-let randrustfile = format!("{}/tmp{}.rs", parent.display(), rng.gen::<u32>());
     let dirpath = parent.to_str().expect("Cannot get directory");
-    let randfile =
-        tempfile::Builder::new().tempfile_in(dirpath).expect("Cannot create temporary file.");
+    let randfile = tempfile::Builder::new()
+        .suffix(&std::process::id().to_string())
+        .tempfile_in(dirpath)
+        .expect("Cannot create temporary file.");
     let mut randrustfile = randfile.path().to_str().expect("Cannot get temporary file.");
 
     // In all cases, write the transformed code to a file so we can diff
     //VERY IMPORTANT :-
     //CHECK TO REMOVE THIS FILE FOR ALL ERROR CASES
     transformedcode.writetotmpnamedfile(&randrustfile);
-    debugcocci!(
-        (|| {
-            fs::write("/tmp/tmp_CFR_COCCI.rs", transformedcode.getunformatted())
-                .expect("Failed to write to tmp");
-        })
-    );
     // Now, optionally, we may want to not rust-format the code.
     if !cfr.suppress_formatting {
         //should never be disabled except for debug
@@ -145,21 +141,33 @@ fn getformattedfile(
         // are just references to it.
 
         let output: Output;
-        let mut core_command = Command::new("rustfmt");
+        let mut core_command = Command::new("rustup");
         if let Some(fmtconfig_path) = &cfr.rustfmt_config {
             let fmtconfp = format!("--config-path {}", fmtconfig_path.as_str());
             output = core_command
+                .arg("run")
+                .arg("nightly")
+                .arg("--")
+                .arg("rustfmt")
                 .arg(&randrustfile)
                 .arg("--edition")
                 .arg("2021")
+                .arg("--skip-children")
+                .arg("--unstable-features")
                 .arg(fmtconfp)
                 .output()
                 .expect("rustfmt failed");
         } else {
             output = core_command
+                .arg("run")
+                .arg("nightly")
+                .arg("--")
+                .arg("rustfmt")
                 .arg(&randrustfile)
                 .arg("--edition")
                 .arg("2021")
+                .arg("--skip-children")
+                .arg("--unstable-features")
                 .output()
                 .expect("rustfmt failed");
         }
@@ -170,11 +178,11 @@ fn getformattedfile(
                     "RUSTFMT ERR - {}",
                     String::from_utf8(output.stderr).unwrap_or(String::from("NONE"))
                 );
+            } else {
+                eprintln!("[Warning] Some files may not have been properly formatted.\
+                An error was encuontered while running rustfmt. \
+                Please use the --show-fmt-errors flag to view them");
             }
-        }
-        {
-            // let s = fs::read_to_string(&randrustfile);
-            // eprintln!("wjere = {}", s.unwrap());
         }
         //if let Some(fmtconfig_path) = &cfr.rustfmt_config {
         //  fcommand = fcommand.arg("--config-path").arg(fmtconfig_path.as_str());
@@ -183,13 +191,12 @@ fn getformattedfile(
         //if fcommand.spawn().expect("rustfmt failed").wait().is_err() {
         //  eprintln!("Formatting failed.");
         //}
-        let formattednode =
-            match processrs(&fs::read_to_string(&randrustfile).expect("Could not read")) {
-                Ok(rnode) => rnode,
-                Err(_) => {
-                    panic!("Cannot parse temporary file.");
-                }
-            };
+        let formattednode = match processrs(&fs::read_to_string(&randrustfile).expect("Could not read")) {
+            Ok(rnode) => rnode,
+            Err(_) => {
+                panic!("Cannot parse temporary file.");
+            }
+        };
         //let formattednode =
         //  processrs(&fs::read_to_string(&randrustfile).expect("Could not read")).unwrap();
 
@@ -220,12 +227,7 @@ fn getformattedfile(
     (formatted, diffed)
 }
 
-fn showdiff(
-    args: &CoccinelleForRust,
-    transformedcode: &mut Rcode,
-    targetpath: &str,
-    hasstars: bool,
-) {
+fn showdiff(args: &CoccinelleForRust, transformedcode: &mut Rcode, targetpath: &str, hasstars: bool) {
     let (data, diff) = getformattedfile(&args, transformedcode, &targetpath);
     if !hasstars {
         if !args.suppress_diff {
@@ -257,93 +259,45 @@ fn showdiff(
 
 fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
     let patchstring = fs::read_to_string(&args.coccifile).expect("Could not read file.");
-    // let (_, needsti, _) = processcocci(&patchstring);
 
-    if true {
-        let transform = |targetpath: &String| {
-            if args.verbose {
-                eprintln!("Processing {}", targetpath);
-            }
-            let (rules, _, hasstars) = processcocci(&patchstring);
-            //Currently have to parse cocci again because Rule has SyntaxNode which which has
-            //rowan `NonNull<rowan::cursor::NodeData>` which cannot be shared between threads safely
-            // let files_tmp = do_get_files(&args, &args.targetpath, &rules);
-            // eprintln!("{:?}", files_tmp);
-            // rules[0].patch.minus.print_tree();
-            let rcode = fs::read_to_string(&targetpath)
-                .expect(&format!("{} {}", "Could not read file", targetpath));
-            let transformedcode = transformation::transformfile(args, &rules, rcode);
-            let mut transformedcode = match transformedcode {
-                Ok(node) => node,
-                Err(error) => {
-                    //failedfiles.push((error, targetpath));
-                    match error {
-                        TARGETERROR(msg, _) => eprintln!("{}", msg),
-                        RULEERROR(msg, error, _) => {
-                            println!("Transformation Error at rule {} : {}", msg, error)
-                        }
-                    }
-                    println!("Failed to transform {}", targetpath);
-                    return;
-                }
-            };
-            showdiff(args, &mut transformedcode, targetpath, hasstars);
-        };
+    //Running this once in to check if the patch is valid
+    let _ = processcocci(&patchstring);
 
-        if !args.no_parallel {
-            files.par_iter().for_each(transform);
-        } else {
-            files.iter().for_each(transform);
+    let transform = |targetpath: &String| {
+        if args.verbose {
+            eprintln!("Processing {}", targetpath);
         }
-    } else {
-        // if files.len() == 0 {
-        //     return;
-        // }
-
-        // let (host, vfs) = gettypedb(&files[0]);
-        // let db = host.raw_database();
-        // //let semantics = &mut Semantics::new(db);
-        // let semantics = &Semantics::new(db);
-
-        // let transform = |targetpath: &String| {
-        //     let (rules, _needsti, hasstars) = processcocci(&patchstring);
-        //     let fileid = vfs
-        //         .file_id(&VfsPath::new_real_path(targetpath.clone()))
-        //         .expect(&format!("Could not get FileId for file {}", &targetpath));
-        //     let syntaxnode = semantics.parse_or_expand(fileid.into());
-        //     let rcode = fs::read_to_string(targetpath).expect("Could not read file");
-
-        //     let mut rnode = processrswithsemantics(&rcode, syntaxnode)
-        //         .expect("Could not convert SyntaxNode to Rnode");
-
-        //     set_types(&mut rnode, semantics, db);
-
-        //     let transformedcode = transformation::transformrnodes(&rules, rnode);
-
-        //     let mut transformedcode = match transformedcode {
-        //         Ok(node) => node,
-        //         Err(error) => {
-        //             //failedfiles.push((error, targetpath));
-        //             match error {
-        //                 TARGETERROR(msg, _) => eprintln!("{}", msg),
-        //                 RULEERROR(msg, error, _) => eprintln!("{}:{}", msg, error),
-        //             }
-        //             println!("Failed to transform {}", targetpath);
-        //             return;
-        //         }
-        //     };
-
-        //     showdiff(args, &mut transformedcode, targetpath, hasstars);
-        //     //transformrnode(&rules, rnode);
-        // };
-
-        // if !args.no_parallel {
-        //     todo!("Parallel for type inference has not been implemented.");
-        //     //files.par_iter().for_each(transform);
-        // } else {
-        //     files.iter().for_each(transform);
-        // }
+        let (rules, _, hasstars) = processcocci(&patchstring);
+        //Currently have to parse cocci again because Rule has SyntaxNode which which has
+        //rowan `NonNull<rowan::cursor::NodeData>` which cannot be shared between threads safely
+        // let files_tmp = do_get_files(&args, &args.targetpath, &rules);
+        // eprintln!("{:?}", files_tmp);
+        // rules[0].patch.minus.print_tree();
+        let rcode =
+            fs::read_to_string(&targetpath).expect(&format!("{} {}", "Could not read file", targetpath));
+        let transformedcode = transformation::transformfile(args, &rules, rcode);
+        let mut transformedcode = match transformedcode {
+            Ok(node) => node,
+            Err(error) => {
+                //failedfiles.push((error, targetpath));
+                match error {
+                    TARGETERROR(msg, _) => eprintln!("{}", msg),
+                    RULEERROR(msg, error, _) => {
+                        println!("Transformation Error at rule {} : {}", msg, error)
+                    }
+                }
+                println!("Failed to transform {}", targetpath);
+                return;
+            }
+        };
+        showdiff(args, &mut transformedcode, targetpath, hasstars);
     };
+
+    if !args.no_parallel {
+        files.par_iter().for_each(transform);
+    } else {
+        files.iter().for_each(transform);
+    }
 }
 
 fn makechecks(args: &CoccinelleForRust) {
@@ -362,7 +316,10 @@ fn makechecks(args: &CoccinelleForRust) {
 fn findfmtconfig(args: &mut CoccinelleForRust) {
     let height_lim: usize = 5;
 
-    let mut target = Path::new(args.targetpath.as_str()).parent().unwrap().to_path_buf();
+    let mut target = Path::new(args.targetpath.as_str())
+        .parent()
+        .unwrap()
+        .to_path_buf();
     for _ in 0..height_lim {
         let paths = fs::read_dir(target.to_str().unwrap())
             .unwrap()
@@ -733,7 +690,10 @@ fn main() {
 
     let targetpath = Path::new(&args.targetpath);
     if targetpath.is_file() {
-        transformfiles(&args, &[String::from(canonicalize(targetpath).unwrap().to_str().unwrap())]);
+        transformfiles(
+            &args,
+            &[String::from(canonicalize(targetpath).unwrap().to_str().unwrap())],
+        );
     } else {
         let mut files = vec![];
         let _ = visit_dirs(targetpath, &args.ignore, &mut |f: &DirEntry| {

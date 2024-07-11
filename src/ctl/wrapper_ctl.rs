@@ -35,49 +35,77 @@ type CTL = GenericCtl<
     Vec<String>,
 >;
 
+type Tag = SyntaxKind;
+
+macro_rules! AND {
+    ($a: expr, $b: expr) => {
+        Box::new(CTL::And(Strict::Strict, $a, $b))
+    };
+}
+macro_rules! AX {
+    ($a: expr) => {
+        Box::new(CTL::AX(Direction::Forward, Strict::Strict, $a))
+    };
+}
+macro_rules! OR {
+    ($a: expr, $b: expr) => {
+        Box::new(CTL::Or($a, $b))
+    };
+}
+macro_rules! EX {
+    ($a: expr) => {
+        Box::new(CTL::EX(Direction::Forward, $a))
+    };
+}
+
+macro_rules! aux {
+    ($a: expr, $b: expr, $c: expr, $d: expr) => {
+        aux($a, $b, $c, $d, Connector::CAX)
+    };
+    ($a: expr, $b: expr, $c: expr, $d: expr, $e: expr) => {
+        aux($a, $b, $c, $d, $e)
+    };
+}
+
 impl CTL {
     pub fn add_paren(self, name: String) -> Box<Self> {
         let p = Box::new(CTL::Pred(Predicate::Paren(MetavarName::new(name), false)));
-        Box::new(CTL::And(Strict::Strict, Box::new(self), p))
+        AND!(Box::new(self), p)
     }
 }
-
-type Tag = SyntaxKind;
 
 fn dots_has_mv(dots: &Snode) -> bool {
     dots.children[1].wrapper.metavar.ismeta()
 }
 
+enum Connector {
+    CAX,
+    NIL,
+    CEX,
+    _CAG,
+}
+
 pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
     fn get_kind_pred(ctl: Box<CTL>, kind: &Vec<SyntaxKind>, prev_is_mvar: bool) -> Box<CTL> {
         let kind_pred = Box::new(CTL::Pred(Predicate::Kind(kind.clone(), prev_is_mvar)));
-        let fctl = CTL::And(
-            Strict::Strict,
-            kind_pred,
-            Box::new(CTL::AX(Direction::Forward, Strict::Strict, ctl)),
-        );
+        let fctl = CTL::And(Strict::Strict, kind_pred, AX!(ctl));
         Box::new(fctl)
     }
 
-    fn handle_dots(
-        dots: &Snode,
-        attach_end: Option<Box<CTL>>,
-        pim: bool,
-        ln: &mut usize,
-    ) -> Box<CTL> {
+    fn handle_dots(dots: &Snode, attach_end: Option<Box<CTL>>, pim: bool, ln: &mut usize) -> Box<CTL> {
         if dots.children[0].has_kind(&Tag::L_CURLY) && dots.children[1].has_kind(&Tag::R_CURLY) {
-            let a2 = aux(&dots.children[1], attach_end, false, ln); // }
-            let tmp = Box::new(CTL::And(
-                Strict::Strict,
-                Box::new(CTL::Pred(Predicate::AfterNode)),
-                Box::new(CTL::AX(Direction::Forward, Strict::Strict, a2)),
-            )); // After & AX(})
-            let tmp = Box::new(CTL::EX(Direction::Forward, tmp)); // Ex (After & AX (}))
-                                                                  // eprintln!("ln - {}", ln);
-            let a1 = aux(&dots.children[0], None, pim, ln);
+            let a2 = aux!(&dots.children[1], attach_end, false, ln); // }
+            let tmp = AND!(Box::new(CTL::Pred(Predicate::AfterNode)), AX!(a2)); // After & AX(})
+            let tmp = EX![tmp]; // Ex (After & AX (}))
+                                // eprintln!("ln - {}", ln);
+            let a1 = aux!(&dots.children[0], None, pim, ln);
             // eprintln!("ln2 - {}", ln);
-            let a1 = Box::new(CTL::And(Strict::Strict, a1, tmp));
-            return Box::new(CTL::Exists(false, MetavarName::new(format!("l{}", (*ln + 1))), a1));
+            let a1 = AND!(a1, tmp);
+            return Box::new(CTL::Exists(
+                false,
+                MetavarName::new(format!("l{}", (*ln + 1))),
+                a1,
+            ));
         }
 
         //Everything in the comments assume a...b
@@ -90,15 +118,15 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
         //checks is a itsels is dots
         //(a1...a2)...b
         let mut a1 = if s1.is_dots {
-            aux(&s1.children[1], None, false, &mut (ln.clone()))
+            aux!(&s1.children[1], None, false, &mut (ln.clone()))
         } else {
-            aux(s1, None, false, &mut (ln.clone()))
+            aux!(s1, None, false, &mut (ln.clone()))
         };
 
         //b for !(a V b)
-        let mut b1 = aux(s2, None, false, &mut (ln.clone()));
+        let mut b1 = aux!(s2, None, false, &mut (ln.clone()));
         //b for A[!(...) U b]
-        let b2 = aux(s2, attach_end, false, ln);
+        let b2 = aux!(s2, attach_end, false, ln);
 
         let mut f = |ctl: &mut CTL| match ctl {
             CTL::Pred(p) => p.set_unmodif(),
@@ -113,7 +141,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
 
         //creates the !(a v b)
         let tmp1 = if dots.wrapper.is_modded {
-            let tt = Box::new(CTL::Not(Box::new(CTL::Or(a1, b1))));
+            let tt = Box::new(CTL::Not(OR!(a1, b1)));
             let tt2 = Box::new(CTL::Exists(
                 true,
                 MetavarName::create_v(),
@@ -121,7 +149,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
             ));
             CTL::And(Strict::Strict, tt, tt2)
         } else {
-            CTL::Not(Box::new(CTL::Or(a1, b1)))
+            CTL::Not(OR!(a1, b1))
         };
 
         //makes the A[U]
@@ -131,7 +159,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
         if s1.is_dots {
             handle_dots(&s1, Some(Box::new(tmp2)), pim, ln)
         } else {
-            aux(&dots.children[0], Some(Box::new(tmp2)), pim, ln)
+            aux!(&dots.children[0], Some(Box::new(tmp2)), pim, ln)
         }
     }
 
@@ -171,12 +199,17 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
         attach_end: Option<Box<CTL>>,
         prev_is_mvar: bool,
         ln: &mut usize,
+        connector: Connector,
     ) -> Box<CTL> {
         if snode.children.is_empty() || snode.wrapper.metavar.ismeta() || snode.is_dots {
             if !snode.is_dots {
                 //Sets the modif
                 let tmpp = if snode.wrapper.is_modded {
-                    Box::new(CTL::Pred(Predicate::Match(snode.clone(), Modif::Modif, prev_is_mvar)))
+                    Box::new(CTL::Pred(Predicate::Match(
+                        snode.clone(),
+                        Modif::Modif,
+                        prev_is_mvar,
+                    )))
                 } else {
                     Box::new(CTL::Pred(Predicate::Match(
                         snode.clone(),
@@ -193,21 +226,19 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
                     tmpp
                 };
 
-                {
-                    //if the node is one of the braces, add a label to it
-                    let kind = snode.kinds().last().unwrap();
-                    let lname;
-                    if L_BROS.contains(kind) {
-                        lname = format!("l{}", ln);
-                        *ln -= 1;
-                        tmpp = (*tmpp).add_paren(lname);
-                    } else if R_BROS.contains(kind) {
-                        //Rs
-                        *ln += 1;
-                        lname = format!("l{}", ln);
-                        tmpp = (*tmpp).add_paren(lname);
-                    };
-                }
+                //if the node is one of the braces, add a label to it
+                let kind = snode.kinds().last().unwrap();
+                let lname;
+                if L_BROS.contains(kind) {
+                    lname = format!("l{}", ln);
+                    *ln -= 1;
+                    tmpp = (*tmpp).add_paren(lname);
+                } else if R_BROS.contains(kind) {
+                    //Rs
+                    *ln += 1;
+                    lname = format!("l{}", ln);
+                    tmpp = (*tmpp).add_paren(lname);
+                };
 
                 //propagates
                 let nextctl = if let Some(mut attach_end) = attach_end {
@@ -221,18 +252,14 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
                         //this also adds the OR AfterNode condition for all
                         //left braces other than { but that should not be a problem right?
                         //Since AfterNodes only appear for {s
-                        let nextctl = Box::new(CTL::And(
-                            Strict::Strict,
-                            tmpp,
-                            Box::new(CTL::AX(
-                                Direction::Forward,
-                                Strict::Strict,
-                                Box::new(CTL::Or(
-                                    attach_end,
-                                    Box::new(CTL::Pred(Predicate::AfterNode)),
-                                )),
-                            )),
-                        ));
+                        let connector = match connector {
+                            Connector::CAX => AX!(OR!(attach_end, Box::new(CTL::Pred(Predicate::AfterNode)))),
+                            Connector::NIL => OR!(attach_end, Box::new(CTL::Pred(Predicate::AfterNode))),
+                            Connector::CEX => EX!(OR!(attach_end, Box::new(CTL::Pred(Predicate::AfterNode)))),
+                            Connector::_CAG => todo!(),
+                        };
+
+                        let nextctl = AND!(tmpp, connector);
 
                         Box::new(CTL::Exists(
                             false,
@@ -240,12 +267,14 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
                             nextctl,
                         ))
                     } else {
-                        let nextctl = Box::new(CTL::And(
-                            Strict::Strict,
-                            tmpp,
-                            Box::new(CTL::AX(Direction::Forward, Strict::Strict, attach_end)),
-                        ));
+                        let connector = match connector {
+                            Connector::CAX => AX!(attach_end),
+                            Connector::NIL => attach_end,
+                            Connector::CEX => EX!(attach_end),
+                            Connector::_CAG => todo!(),
+                        };
 
+                        let nextctl = AND!(tmpp, connector);
                         nextctl
                     }
                 } else {
@@ -254,10 +283,12 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
 
                 //if there was a lparan this adds the exists lx term
 
-                if snode.wrapper.metavar.ismeta()
-                    && snode.wrapper.freevars.contains(&snode.wrapper.metavar)
-                {
-                    Box::new(CTL::Exists(true, snode.wrapper.metavar.getminfo().0.clone(), nextctl))
+                if snode.wrapper.metavar.ismeta() && snode.wrapper.freevars.contains(&snode.wrapper.metavar) {
+                    Box::new(CTL::Exists(
+                        true,
+                        snode.wrapper.metavar.getminfo().0.clone(),
+                        nextctl,
+                    ))
                 } else {
                     nextctl
                 }
@@ -265,8 +296,101 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
                 handle_dots(snode, attach_end, prev_is_mvar, ln)
             }
         } else if snode.children.len() == 1 {
-            let ctl = aux(&snode.children[0], attach_end, false, ln);
+            let ctl = aux!(&snode.children[0], attach_end, false, ln);
             get_kind_pred(ctl, snode.kinds(), prev_is_mvar)
+        } else if snode.kinds().ends_with(&[SyntaxKind::IF_EXPR]) {
+            let skind = snode.kinds();
+            let mut rev_iter = snode.children.iter().rev().peekable();
+            let mut snode = rev_iter.next().unwrap();
+            let prev_node = rev_iter.peek().unwrap();
+
+            let ifexprctl = if prev_node.has_kind(&SyntaxKind::ELSE_KW) {
+                //has else part
+                let mut spb =
+                    prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+                let ctl = aux!(snode, attach_end.clone(), spb, ln);
+
+                snode = rev_iter.next().unwrap();
+                // ^ else keyword
+                spb = rev_iter.peek().map_or(false, |x| {
+                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                });
+                let falsebranch = aux!(snode, Some(ctl), spb, ln);
+                // ^ this ctl is the else branch
+                let mut ctl: Box<CTL>;
+
+                snode = rev_iter.next().unwrap();
+                spb = rev_iter.peek().map_or(false, |x| {
+                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                });
+                let truebranch = aux!(snode, attach_end, spb, ln);
+                // ^ true block
+
+                let suffix = AND!(EX!(truebranch), EX!(falsebranch));
+
+                snode = rev_iter.next().unwrap();
+                spb = rev_iter.peek().map_or(false, |x| {
+                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                });
+                ctl = aux!(snode, Some(suffix), spb, ln, Connector::NIL);
+                // ^ condition
+
+                snode = rev_iter.next().unwrap();
+                spb = rev_iter.peek().map_or(false, |x| {
+                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                });
+                ctl = aux!(snode, Some(ctl), spb, ln);
+                // ^ if keyword
+
+                while rev_iter.len() != 0 {
+                    //takes care of the attributes
+                    // let p = CTL::AX(Direction::Forward, Strict::Strict, ctl);
+                    // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
+
+                    snode = rev_iter.next().unwrap();
+                    spb = rev_iter.peek().map_or(false, |x| {
+                        x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                    });
+                    ctl = aux!(snode, Some(ctl), spb, ln);
+                }
+
+                ctl
+            } else {
+                //no else part
+                let mut spb =
+                    prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+                let mut ctl = aux!(snode, attach_end, spb, ln);
+
+                snode = rev_iter.next().unwrap();
+                // ^ condition
+                spb = rev_iter.peek().map_or(false, |x| {
+                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                });
+
+                let truebranch = aux!(snode, Some(ctl), spb, ln, Connector::CEX);
+
+                snode = rev_iter.next().unwrap();
+                spb = rev_iter.peek().map_or(false, |x| {
+                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                });
+                ctl = aux!(snode, Some(truebranch), spb, ln);
+                // ^ if keyword
+
+                while rev_iter.len() != 0 {
+                    //takes care of the attributes
+                    // let p = CTL::AX(Direction::Forward, Strict::Strict, ctl);
+                    // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
+
+                    snode = rev_iter.next().unwrap();
+                    spb = rev_iter.peek().map_or(false, |x| {
+                        x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                    });
+                    ctl = aux!(snode, Some(ctl), spb, ln);
+                }
+                ctl
+            };
+
+            get_kind_pred(ifexprctl, skind, prev_is_mvar)
         } else {
             let skind = snode.kinds();
             let mut rev_iter = snode.children.iter().rev().peekable();
@@ -277,9 +401,9 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
             //All comments are preceded and succeeded by other nodes
             //on the same level. I know it sounds weird.
 
-            let mut spb = prev_node.wrapper.metavar.ismeta()
-                || (prev_node.is_dots && dots_has_mv(&prev_node));
-            let mut ctl = aux(snode, attach_end, spb, ln);
+            let mut spb =
+                prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+            let mut ctl = aux!(snode, attach_end, spb, ln, connector);
             // let mut spb: bool;
 
             while rev_iter.len() != 0 {
@@ -288,13 +412,13 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
 
                 snode = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| x.wrapper.metavar.ismeta());
-                ctl = aux(snode, Some(ctl), spb, ln);
+                ctl = aux!(snode, Some(ctl), spb, ln);
             }
             get_kind_pred(ctl, skind, prev_is_mvar)
         }
     }
 
-    let ctl = aux(snode, None, false, &mut 0);
+    let ctl = aux!(snode, None, false, &mut 0);
     match *ctl {
         CTL::And(_, _, b) => match *b {
             CTL::AX(_, _, b) => *b,

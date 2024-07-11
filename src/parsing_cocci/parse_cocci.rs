@@ -242,9 +242,7 @@ impl Patch {
         fn striplet_aux(node: &mut Snode) {
             //at this point node is a SourceFile
             //with a function with a stmtlist without braces
-            let stmtlist = &mut node.children[0] //function
-                .children[3] //blockexpr
-                .children[0]; //stmtlist
+            let stmtlist = &mut node.children[3]; //function
             if stmtlist.children.len() == 0 {
                 //handles empty type patches
                 //Either no type or only minus
@@ -700,8 +698,22 @@ fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<MetaVar>
     let plusbuf = format!("{}{}", "\n".repeat(llino), plusbuf);
     let minusbuf = format!("{}{}", "\n".repeat(llino), minusbuf);
     let mut p = Patch {
-        plus: wrap_root(plusbuf.as_str()).unwrap(),
-        minus: wrap_root(minusbuf.as_str()).unwrap(),
+        plus: {
+            match wrap_root(plusbuf.as_str()) {
+                Ok(node) => node,
+                Err(errstr) => {
+                    eprintln!("Error in parsing Plus Buffer: {}", errstr);
+                    panic!("Unparsable Semantic Patch")
+                }
+            }
+        },
+        minus: match wrap_root(minusbuf.as_str()) {
+            Ok(node) => node,
+            Err(errstr) => {
+                eprintln!("Error in parsing Minus Buffer: {}", errstr);
+                panic!("Unparsable Semantic Patch")
+            }
+        },
     };
     p.setmetavars(metavars);
     // p.set_minus_old();

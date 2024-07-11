@@ -14,7 +14,7 @@ use super::ast0::{wrap_root, Snode};
 
 type Tag = SyntaxKind;
 
-fn ttree_to_expr_list(tt: String) -> Result<Vec<Snode>, &'static str> {
+fn ttree_to_expr_list(tt: String) -> Result<Vec<Snode>, String> {
     let wrapped = format!(
         "fn func() {{
             fcall({})
