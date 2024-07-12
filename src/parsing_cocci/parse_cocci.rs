@@ -49,12 +49,6 @@ pub enum Dep {
     AntiDep(Box<Dep>),
 }
 
-enum ModKind {
-    Minus,
-    Plus,
-    None,
-}
-
 fn getrule<'a>(rules: &'a Vec<Rule>, rulename: &str, lino: usize) -> &'a Rule {
     for rule in rules {
         if rule.name.eq(rulename) {
@@ -145,13 +139,13 @@ impl Patch {
         setmetavars_aux(&mut self.minus, metavars);
     }
 
-    fn set_minus(&mut self) {
-        fn aux(node: &mut Snode, modkind: ModKind) {
-            // if node.
-        }
-    }
+    // fn set_minus(&mut self) {
+    //     fn aux(node: &mut Snode, modkind: ModKind) {
+    //         // if node.
+    //     }
+    // }
 
-    fn set_minus_old(&mut self) {
+    fn _set_minus_old(&mut self) {
         let mut tagmods = |node: &mut Snode, (lino, modifier): (usize, Mcodekind)| -> (usize, Mcodekind) {
             let (start, end) = node.wrapper.getlinenos();
 
@@ -716,8 +710,8 @@ fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<MetaVar>
         },
     };
     p.setmetavars(metavars);
-    // p.set_minus_old();
     p = p.process_disjs(hastype);
+    panic!();
     get_body(&mut p.minus);
     get_body(&mut p.plus);
     p.striplet(hastype);
@@ -878,8 +872,8 @@ pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, S
             }
             Some('|') => {
                 let holder = COCCI_DISJ_DELIM;
-                plusbuf.push_str(&format!(" {} ", holder));
-                minusbuf.push_str(&format!(" {} ", holder));
+                plusbuf.push_str(&format!(" {}\n ", holder));
+                minusbuf.push_str(&format!(" {}\n ", holder));
             }
             Some(')') => {
                 if indisj == 0 {

@@ -6,7 +6,6 @@ use std::hash::{Hash, Hasher};
 
 use crate::commons::info::Modkind;
 use crate::commons::util::collecttree;
-use crate::debugcocci;
 
 use super::visitor_ast0::work_node;
 use itertools::Itertools;
@@ -22,7 +21,7 @@ pub struct Snode {
     pub is_fake: bool,
     pub is_disj: bool,
     pub asttoken: Option<SyntaxElement>,
-    kind: Vec<SyntaxKind>,
+    pub kind: Vec<SyntaxKind>,
     pub children: Vec<Snode>,
 }
 
@@ -57,6 +56,20 @@ impl<'a> Snode {
     //pub fn new_rloot(wrapper: Wrap, syntax: SyntaxElement, children: Vec<Snode>) -> Snode {
     //    Snode { wrapper: wrapper, astnode: Some(syntax), kind: , children: children }
     //}
+
+    pub fn attach_wspaces_back(&mut self, wspaces: String) {
+        fn aux(node: &mut Snode, wspaces: String) {
+            if node.children.len() == 0 {
+                node.wrapper.wspaces_before = wspaces;
+            }
+            else {
+                aux(&mut node.children[0], wspaces)
+            }
+        }
+        
+        aux(self, wspaces);
+    }
+
     pub fn into_preorder<'b>(&'b self) -> Vec<&'b Snode> {
         fn aux<'c>(snode: &'c Snode) -> Vec<&'c Snode> {
             if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
@@ -846,6 +859,7 @@ pub struct Wrap {
     pub mcodekind: Mcodekind, //McodeKind contains the plusses if any
     pub is_modded: bool,
     pub freevars: Vec<MetaVar>,
+    pub wspaces_before: String
 }
 
 impl Wrap {
@@ -875,6 +889,7 @@ impl Wrap {
             //before being modified accordingly
             is_modded: false,
             freevars: vec![],
+            wspaces_before: String::new()
         }
     }
 
@@ -1000,54 +1015,8 @@ pub fn wrap_root(contents: &str) -> Result<Snode, String> {
         return Err(err_str);
     }
 
-    let root = SourceFile::parse(contents).syntax_node();
-    let wrap_node = &|lindex: &LineIndex,
-                      node: SyntaxElement,
-                      modkind: Modkind,
-                      df: &mut dyn FnMut(&SyntaxElement) -> (Vec<Snode>, Modkind)|
-     -> Snode {
-        let mut wrapped = fill_wrap(&lindex, &node);
-        let mut kinds = vec![node.kind()];
-        let (mut children, _) = df(&node);
-        if children.len() == 0 {
-            if !modkind.is_context() {
-                wrapped.is_modded = true;
-                debugcocci!("{}:{:?} set to {:?}", node.to_string(), node.kind(), modkind)
-            }
-            wrapped.setmodkind(modkind);
-        }
-        let mut node = if children.len() == 0 { Some(node) } else { None };
-
-        if children.len() == 1 {
-            let child = children.remove(0);
-            kinds.extend(child.kinds());
-
-            node = child.asttoken;
-            children = child.children;
-            //decide what to do with dots
-        };
-
-        let snode = Snode {
-            wrapper: wrapped,
-            is_dots: false,
-            is_fake: false,
-            is_disj: false,
-            asttoken: node, //Change this to SyntaxElement
-            kind: kinds,
-            children,
-        };
-        // parsedisjs(&mut snode);
-
-        // DEPRECATED
-        // if snode.kind() == SyntaxKind::EXPR_STMT && snode.children.len() == 1 {
-        //     // this means there is an expression statement without a ; at the ens
-        //     //the reason these are removed because rust-analyzer seems to alter between
-        //     //assigning ExprStmt and IfExprs(maybe others too)
-        //     return snode.children.into_iter().next().unwrap();
-        // }
-
-        snode
-    };
-    let snode = work_node(&lindex, wrap_node, SyntaxElement::Node(root), Modkind::Context).0;
+    let root = parse.syntax_node();
+    
+    let snode = work_node(&lindex, SyntaxElement::Node(root), Modkind::Context, String::new()).0;
     Ok(snode)
 }

@@ -117,11 +117,11 @@ pub enum ParseError {
                                        //It contains the rulename, error, the unparsed file
 }
 
-pub const MINUS_MOD_START: &str = "/*-s*/";
-pub const MINUS_MOD_END: &str = "/*-e*/";
+pub const MINUS_MOD_START: &str = "/*_COCCI_-s_COCCI_*/";
+pub const MINUS_MOD_END: &str = "/*_COCCI_-e_COCCI_*/";
 
-pub const PLUS_MOD_START: &str = "/*+s*/";
-pub const PLUS_MOD_END: &str = "/*+e*/";
+pub const PLUS_MOD_START: &str = "/*_COCCI_+s_COCCI_*/";
+pub const PLUS_MOD_END: &str = "/*_COCCI_+e_COCCI_*/";
 
 pub const WILDCARD_NAME: &str = "COCCI_DOT_DOT_DOTS";
 pub const WILDCARD: &str = "/*COCCI_DOT_DOT_DOTS*/";
