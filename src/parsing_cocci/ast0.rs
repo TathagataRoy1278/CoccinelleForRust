@@ -61,12 +61,11 @@ impl<'a> Snode {
         fn aux(node: &mut Snode, wspaces: String) {
             if node.children.len() == 0 {
                 node.wrapper.wspaces_before = wspaces;
-            }
-            else {
+            } else {
                 aux(&mut node.children[0], wspaces)
             }
         }
-        
+
         aux(self, wspaces);
     }
 
@@ -191,6 +190,36 @@ impl<'a> Snode {
         self.kind.contains(kind)
     }
 
+    pub fn getstring_with_format(&self) -> String {
+        if self.children.len() == 0 {
+            if self.asttoken.is_none() {
+                return String::new();
+            }
+            if self.wrapper.mcodekind.is_minus() {
+                return format!("\x1b[31m{}\x1b[0m", self.totoken());
+            }
+            return self.totoken();
+        } else if self.is_disj {
+            let mut st = format!("\x1b[93m( \x1b[0m");
+            for child in &self.children {
+                st.push_str(&&child.getstring_with_format());
+                st.push_str("\x1b[93m | \x1b[0m");
+            }
+            st = st[0..st.len() - 3].to_string();
+            st.push_str("\x1b[93m )\x1b[0m");
+            return st;
+        } else if self.children.len() == 1 {
+            return String::from(self.children[0].getstring_with_format());
+        } else {
+            let mut tokens: String = String::new();
+
+            for i in &self.children {
+                tokens = format!("{} {}", tokens, i.getstring_with_format());
+            }
+            return String::from(tokens.trim());
+        }
+    }
+
     pub fn getstring(&self) -> String {
         if self.children.len() == 0 {
             if self.asttoken.is_none() {
@@ -201,7 +230,7 @@ impl<'a> Snode {
             let mut st = format!("\x1b[93m( \x1b[0m");
             for child in &self.children {
                 st.push_str(&child.getstring());
-                st.push_str(" | ");
+                st.push_str("\x1b[93m | \x1b[0m");
             }
             st = st[0..st.len() - 3].to_string();
             st.push_str("\x1b[93m )\x1b[0m");
@@ -551,6 +580,15 @@ pub enum Mcodekind {
 }
 
 impl<'a> Mcodekind {
+    pub fn to_modkind(&self) -> Modkind {
+        match self {
+            Mcodekind::Minus(_) => Modkind::Minus,
+            Mcodekind::Plus => Modkind::Plus,
+            Mcodekind::Context(_, _) => Modkind::Context,
+            Mcodekind::Star => Modkind::Star,
+        }
+    }
+
     pub fn is_context(&self) -> bool {
         match self {
             Mcodekind::Context(_, _) => true,
@@ -859,7 +897,7 @@ pub struct Wrap {
     pub mcodekind: Mcodekind, //McodeKind contains the plusses if any
     pub is_modded: bool,
     pub freevars: Vec<MetaVar>,
-    pub wspaces_before: String
+    pub wspaces_before: String,
 }
 
 impl Wrap {
@@ -889,7 +927,7 @@ impl Wrap {
             //before being modified accordingly
             is_modded: false,
             freevars: vec![],
-            wspaces_before: String::new()
+            wspaces_before: String::new(),
         }
     }
 
@@ -936,10 +974,26 @@ impl Wrap {
 
     pub fn setmodkind(&mut self, modkind: Modkind) {
         match modkind {
-            Modkind::Plus => self.mcodekind = Mcodekind::Plus,
-            Modkind::Minus => self.mcodekind = Mcodekind::Minus(vec![]),
+            Modkind::Plus => {
+                self.is_modded = true;
+                self.mcodekind = Mcodekind::Plus
+            }
+            Modkind::Minus => {
+                self.is_modded = true;
+                self.mcodekind = Mcodekind::Minus(vec![])
+            }
             Modkind::Star => self.mcodekind = Mcodekind::Star,
-            Modkind::Context => self.mcodekind = Mcodekind::Context(vec![], vec![]),
+            Modkind::Context => {
+                self.is_modded = false;
+                self.mcodekind = Mcodekind::Context(vec![], vec![])
+            }
+        }
+    }
+
+    pub fn _set_ismodded(&mut self, modkind: Modkind) {
+        match modkind {
+            Modkind::Minus | Modkind::Plus => self.is_modded = true,
+            Modkind::Star | Modkind::Context => self.is_modded = false,
         }
     }
 }
@@ -1016,7 +1070,13 @@ pub fn wrap_root(contents: &str) -> Result<Snode, String> {
     }
 
     let root = parse.syntax_node();
-    
-    let snode = work_node(&lindex, SyntaxElement::Node(root), Modkind::Context, String::new()).0;
+
+    let snode = work_node(
+        &lindex,
+        SyntaxElement::Node(root),
+        Modkind::Context,
+        String::new(),
+    )
+    .0;
     Ok(snode)
 }

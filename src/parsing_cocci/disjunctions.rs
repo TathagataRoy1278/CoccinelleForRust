@@ -4,7 +4,7 @@ use itertools::Itertools;
 use ra_parser::SyntaxKind;
 
 use crate::{
-    commons::info::{COCCI_DISJ_DELIM, COCCI_DISJ_ID},
+    commons::info::{COCCI_DISJ_DELIM, COCCI_DISJ_ID, MINUS_MOD_END, MINUS_MOD_START},
     parsing_cocci::ast0::{wrap_root, PositionInfo, Snode},
 };
 
@@ -311,7 +311,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
             m = merge_snodes(m, (ex_branch, ex_info));
         }
 
-        m.0.print_tree_kinds();
+        // m.0.print_tree_kinds();
         m.0
     }
 
@@ -343,7 +343,19 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
 
     fn expand_disj(node: &mut Snode, dno: &mut usize) -> Vec<(String, Vec<Dinfo>)> {
         if node.children.len() == 0 && !node.is_fake {
-            return vec![(node.asttoken.as_ref().unwrap().to_string(), vec![])];
+            if node.wrapper.mcodekind.is_minus() {
+                return vec![(
+                    format!(
+                        "{}{}{}",
+                        MINUS_MOD_START,
+                        node.asttoken.as_ref().unwrap().to_string(),
+                        MINUS_MOD_END
+                    ),
+                    vec![],
+                )];
+            } else {
+                vec![(node.asttoken.as_ref().unwrap().to_string(), vec![])]
+            }
         } else if node.is_disj {
             let adno = *dno;
             *dno = *dno + 1;
@@ -375,7 +387,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                         for (new_b, new_ins) in new_bs.iter() {
                             // let new_b = new_b.trim();
                             let mut new_ins = new_ins.clone();
-                            let jj = new_ins.clone();
+                            // let jj = new_ins.clone();
                             let offset = if st.is_empty() { 0 } else { 1 };
                             new_ins.iter_mut().for_each(|(_, (ins1, ins2))| {
                                 *ins1 = *ins1 + st.len() + offset; //
@@ -388,7 +400,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                                 sti.push(' ');
                             }
                             sti.push_str(new_b);
-                            eprintln!("SSS - {:?}, {:?}, {:?}", sti, jj, new_ins);
+                            // eprintln!("SSS - {:?}, {:?}, {:?}", sti, jj, new_ins);
                             ins.extend(new_ins);
 
                             new.push((sti, ins));
@@ -531,14 +543,14 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
     // eprintln!("After visiting");
     // self.minus.print_tree();
     let bs = expand_disj(&mut p.minus, &mut 0);
-    // eprintln!("{:?}", bs);
+    eprintln!("{:?}", bs);
     let expanded = bs
         .into_iter()
         .map(|(b, inf)| (wrap_root(&b).expect("Malformed Patch due to disjunction."), inf))
         .collect_vec();
 
     p.minus = resolve_snodes(expanded);
-    // eprintln!("PASS - {}", snode.getstring());
+    eprintln!("PASS - {}", p.minus.getstring_with_format());
 
     p.plus = resolve_inner_disjs(p.plus);
     p.plus = visitor(p.plus);

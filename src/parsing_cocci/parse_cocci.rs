@@ -691,6 +691,7 @@ fn get_body(snode: &mut Snode) {
 fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<MetaVar>, hastype: bool) -> Patch {
     let plusbuf = format!("{}{}", "\n".repeat(llino), plusbuf);
     let minusbuf = format!("{}{}", "\n".repeat(llino), minusbuf);
+
     let mut p = Patch {
         plus: {
             match wrap_root(plusbuf.as_str()) {
@@ -709,9 +710,9 @@ fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<MetaVar>
             }
         },
     };
-    p.setmetavars(metavars);
+    // p.minus.print_tree_kinds();
     p = p.process_disjs(hastype);
-    panic!();
+    p.setmetavars(metavars);
     get_body(&mut p.minus);
     get_body(&mut p.plus);
     p.striplet(hastype);

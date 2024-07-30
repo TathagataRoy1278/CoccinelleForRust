@@ -115,23 +115,26 @@ pub fn work_node<'a>(
         let mut wrapped = fill_wrap(&lindex, &node);
         let mut kinds = vec![node.kind()];
         let (mut children, modkind) = df(&node, modkind);
-        if children.len() == 0 {
+        let node = if children.len() == 0 {
             if !modkind.is_context() {
                 wrapped.is_modded = true;
                 debugcocci!("{}:{:?} set to {:?}", node.to_string(), node.kind(), modkind)
             }
             wrapped.setmodkind(modkind);
-        }
-        let mut node = if children.len() == 0 { Some(node) } else { None };
-
-        if children.len() == 1 {
+            Some(node)
+        } else if children.len() == 1 {
             let child = children.remove(0);
             kinds.extend(child.kinds());
 
-            node = child.asttoken;
+            // node = child.asttoken;
             children = child.children;
-            //decide what to do with dots
+            wrapped.setmodkind(child.wrapper.mcodekind.to_modkind());
+            
+            child.asttoken
+        } else {
+            None
         };
+        // let mut node = if children.len() == 0 { Some(node) } else { None };
 
         let mut snode = Snode {
             wrapper: wrapped,
@@ -151,12 +154,13 @@ pub fn work_node<'a>(
         //     //assigning ExprStmt and IfExprs(maybe others too)
         //     return snode.children.into_iter().next().unwrap();
         // }
-
+        // eprintln!("return {:?}", modkind);
         (snode, modkind)
     };
 
     let df =
         &mut |node: &NodeOrToken<SyntaxNode, SyntaxToken>, mut modkind: Modkind| -> (Vec<Snode>, Modkind) {
+            // eprintln!("got {:?}", modkind);
             let mut children = vec![];
             let mut whitespace = String::new();
             //let mut children = vec![];
@@ -164,6 +168,7 @@ pub fn work_node<'a>(
             match node {
                 SyntaxElement::Node(node) => {
                     for child in node.children_with_tokens() {
+                        // eprintln!("next {:?}", child.kind());
                         match child.kind() {
                             Tag::COMMENT => {
                                 // let commlen: usize = child.text_range().len().into();
@@ -172,7 +177,7 @@ pub fn work_node<'a>(
                                     || commstr == MINUS_MOD_END
                                     || commstr == PLUS_MOD_START
                                     || commstr == PLUS_MOD_END
-                                    // && lindex.line_col(child.text_range().start()).col == 0
+                                // && lindex.line_col(child.text_range().start()).col == 0
                                 {
                                     //checks for /*??*/ modifiers
                                     modkind = get_modkind(&commstr);
@@ -181,9 +186,11 @@ pub fn work_node<'a>(
                                     let mut wc =
                                         Snode::make_wildcard(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
 
-                                    if !modkind.is_context() {
-                                        wc.wrapper.is_modded = true;
-                                    }
+                                    // if !modkind.is_context() {
+                                    //     wc.wrapper.is_modded = true;
+                                    // }
+                                    // turning on is_modded in wrapper is taken care of
+                                    // inside the setmodkind function
                                     wc.wrapper.setmodkind(modkind);
                                     children.push(wc);
                                     modkind = Modkind::Context;
@@ -244,6 +251,7 @@ pub fn work_node<'a>(
                     // So the redundancy is removed here
                 }
             }
+            // eprintln!("Leaving {:?}", modkind);
             (children, modkind)
         };
 
