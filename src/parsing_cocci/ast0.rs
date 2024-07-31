@@ -205,7 +205,7 @@ impl<'a> Snode {
                 st.push_str(&&child.getstring_with_format());
                 st.push_str("\x1b[93m | \x1b[0m");
             }
-            st = st[0..st.len() - 3].to_string();
+            st = st[0..st.len()-12].to_string();
             st.push_str("\x1b[93m )\x1b[0m");
             return st;
         } else if self.children.len() == 1 {
@@ -423,6 +423,10 @@ impl<'a> Snode {
             Mcodekind::Context(p1, p2) => (p1.clone(), p2.clone()),
             Mcodekind::Star => todo!(),
         }
+    }
+
+    pub fn get_pos(&self) -> (usize, usize) {
+        return self.wrapper.info.get_pos_tuple();
     }
 }
 

@@ -92,7 +92,7 @@ impl ParseInfo {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Modkind {
     Minus,
     Plus,
