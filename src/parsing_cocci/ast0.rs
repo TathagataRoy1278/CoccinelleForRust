@@ -13,6 +13,66 @@ use ra_ide_db::line_index::{LineCol, LineIndex};
 use ra_parser::SyntaxKind;
 use ra_syntax::{SourceFile, SyntaxElement, SyntaxNode};
 
+#[derive(PartialEq, Eq)]
+pub(crate) enum SnodeMutRef<'a> {
+    Snode(&'a mut Snode),
+    Disj(usize, Vec<Vec<SnodeMutRef<'a>>>),
+    //Disj node, branches
+}
+
+// impl Clone for SnodeMutRef<'_> {
+//     fn clone(&self) -> Self {
+//         match self {
+//             Self::Snode(arg0) => Self::Snode(*arg0),
+//             Self::Disj(arg0) => Self::Disj(*arg0),
+//         }
+//     }
+// }
+
+impl<'a> SnodeMutRef<'a> {
+    pub fn is_disj(&self) -> bool {
+        match self {
+            SnodeMutRef::Snode(_) => false,
+            SnodeMutRef::Disj(_, _) => true,
+        }
+    }
+
+    pub fn get_snode(self) -> Option<&'a mut Snode> {
+        match self {
+            SnodeMutRef::Snode(snode) => return Some(snode),
+            SnodeMutRef::Disj(_, _) => None,
+        }
+    }
+
+    pub fn get_snode_ref(&self) -> Option<&&'a mut Snode> {
+        match self {
+            SnodeMutRef::Snode(snode) => return Some(snode),
+            SnodeMutRef::Disj(_, _) => None,
+        }
+    }
+
+    pub fn get_disj(self) -> Option<Vec<Vec<SnodeMutRef<'a>>>> {
+        match self {
+            SnodeMutRef::Snode(_) => None,
+            SnodeMutRef::Disj(_, children) => Some(children),
+        }
+    }
+
+    pub fn get_disj_id(&self) -> Option<usize> {
+        match self {
+            SnodeMutRef::Snode(_) => None,
+            SnodeMutRef::Disj(id, _) => Some(*id),
+        }
+    }
+
+    // pub fn get_last_elem_mut(self) -> &'a mut Snode {
+    //     match self {
+    //         SnodeMutRef::Snode(snode) => snode,
+    //         SnodeMutRef::Disj(mut children) => children.remove(children.len() - 1).get_last_elem_mut(),
+    //     }
+    // }
+}
+
 #[derive(PartialEq, Eq, Clone)]
 /// Semantic Path Node
 pub struct Snode {
@@ -81,10 +141,17 @@ impl<'a> Snode {
         aux(self)
     }
 
-    pub fn into_preorder_mut<'b>(&'b mut self) -> Vec<&'b mut Snode> {
-        fn aux<'c>(snode: &'c mut Snode) -> Vec<&'c mut Snode> {
+    pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<SnodeMutRef<'b>> {
+        fn aux<'c>(snode: &'c mut Snode) -> Vec<SnodeMutRef<'c>> {
             if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
-                return vec![snode];
+                return vec![SnodeMutRef::Snode(snode)];
+            } else if snode.is_disj {
+                let children = snode
+                    .children
+                    .iter_mut()
+                    .map(|x: &'c mut Snode| aux(x))
+                    .collect_vec();
+                return vec![SnodeMutRef::Disj(snode.wrapper.disj_id.unwrap(), children)];
             } else {
                 snode.children.iter_mut().flat_map(|x| aux(x)).collect_vec()
             }
@@ -205,7 +272,7 @@ impl<'a> Snode {
                 st.push_str(&&child.getstring_with_format());
                 st.push_str("\x1b[93m | \x1b[0m");
             }
-            st = st[0..st.len()-12].to_string();
+            st = st[0..st.len() - 12].to_string();
             st.push_str("\x1b[93m )\x1b[0m");
             return st;
         } else if self.children.len() == 1 {

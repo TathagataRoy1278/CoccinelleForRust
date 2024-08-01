@@ -14,6 +14,8 @@ use core::panic;
 /// (+/-) code
 use std::{collections::HashSet, rc::Rc, vec};
 
+// use itertools::Itertools;
+
 use super::{
     ast0::{wrap_root, Mcodekind, MetaVar, MetavarName, Snode},
     disjunctions::process_disjs,
@@ -33,7 +35,7 @@ use crate::{
     },
     debugcocci,
     engine::ctl_cocci::{BoundValue, Predicate},
-    parsing_cocci::ast0::MetavarType,
+    parsing_cocci::ast0::{MetavarType, SnodeMutRef},
     syntaxerror,
 };
 
@@ -282,7 +284,10 @@ impl Patch {
     // }
 
     pub fn tag_plus(&mut self) {
-        fn tagplus_aux(achildren1: Vec<&mut Snode>, bchildren1: Vec<&mut Snode>) -> Vec<Snode> {
+        fn tagplus_aux<'a>(
+            achildren1: Vec<SnodeMutRef<'a>>,
+            bchildren1: Vec<SnodeMutRef<'a>>,
+        ) -> Result<Vec<&'a mut Snode>, ()> {
             //There is no need to propagate pluses
             //because a plus cannot exist without code around it
             //when a '+' mod is written an ast is pushed at that
@@ -292,65 +297,103 @@ impl Patch {
             let mut pvec: Vec<Snode> = vec![];
             let mut achildren = achildren1.into_iter();
             let mut bchildren = bchildren1.into_iter();
+            let mut lasta = vec![];
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
                 // eprintln!("{:?} {:?}", a, b);
-                match (&mut a, &b) {
+                match (a, b) {
                     (Some(ak), Some(bk)) => {
-                        match (&ak.wrapper.mcodekind, &bk.wrapper.mcodekind) {
-                            (Mcodekind::Minus(_), _) => {
-                                //minus code
-                                //with any thing other than a plus
-                                // eprintln!("Comes with {:?}", pvec);
+                        if ak.is_disj() || bk.is_disj() {
+                            assert!(ak.is_disj() && bk.is_disj());
+                            let disjid = ak.get_disj_id().unwrap(); 
+                            let mut at = ak.get_disj().unwrap();
+                            let mut bt = bk.get_disj().unwrap();
 
-                                // pvec should be empty. because if plus is persent
-                                // before minus the minus is consumed before
-                                // the plus is encountered
-                                assert_eq!(pvec.len(), 0);
+                            assert_eq!(at.len(), bt.len());
+                            let len = at.len();
 
-                                // attach_pluses_front(ak, pvec);
-                                // pvec = vec![];
-                                a = achildren.next();
+                            let mut tmp = vec![];
+                            // swap_remove used because we dont care about order
+                            for _ in 0..len {
+                                tmp.extend(
+                                    tagplus_aux(at.swap_remove(0), bt.swap_remove(0)).expect(&format!(
+                                        "[Error] Error while tagging Disjunction {}",
+                                        disjid
+                                    )),
+                                );
                             }
-                            (_, Mcodekind::Plus) => {
-                                pvec.push((*bk).clone());
-                                b = bchildren.next();
-                            }
-                            (Mcodekind::Context(_, _), Mcodekind::Context(_, _)) => {
-                                //context code
-                                //with context code
-                                // if ak.wrapper.isdisj {
-                                //     //DISJUNCTIONS ARE THE ONLY PART
-                                //     //WHERE PLUSES ARE ADDED TO A NODE
-                                //     //AND NOT A TOKEN
-                                //     ak.wrapper.mcodekind.push_pluses_front(pvec);
-                                //     //ak.wrapper.plusesbef.extend(pvec);
-                                // } else {
+                            lasta = tmp;
 
-                                attach_pluses_front(ak, pvec);
+                            a = achildren.next();
+                            b = bchildren.next();
+                        } else {
+                            match (
+                                &ak.get_snode_ref().unwrap().wrapper.mcodekind,
+                                &bk.get_snode_ref().unwrap().wrapper.mcodekind,
+                            ) {
+                                (Mcodekind::Minus(_), _) => {
+                                    //minus code
+                                    //with any thing other than a plus
+                                    // eprintln!("Comes with {:?}", pvec);
 
-                                pvec = vec![];
-                                a = achildren.next();
-                                b = bchildren.next();
-                            }
-                            (Mcodekind::Star, Mcodekind::Star) => {
-                                a = achildren.next();
-                                b = bchildren.next();
-                            }
-                            (Mcodekind::Star, _) | (_, Mcodekind::Star) => {
-                                panic!("Minus and Plus buffers do not have matching stars");
-                            }
-                            _ => {
-                                panic!(
+                                    // pvec should be empty. because if plus is persent
+                                    // before minus the minus is consumed before
+                                    // the plus is encountered
+                                    assert_eq!(pvec.len(), 0);
+
+                                    // attach_pluses_front(ak, pvec);
+                                    // pvec = vec![];
+
+                                    lasta = vec![ak.get_snode().unwrap()];
+                                    a = achildren.next();
+                                    b = Some(bk);
+                                }
+                                (_, Mcodekind::Plus) => {
+                                    pvec.push((*bk.get_snode_ref().unwrap()).clone());
+                                    a = Some(ak);
+                                    b = bchildren.next();
+                                }
+                                (Mcodekind::Context(_, _), Mcodekind::Context(_, _)) => {
+                                    //context code
+                                    //with context code
+                                    // if ak.wrapper.isdisj {
+                                    //     //DISJUNCTIONS ARE THE ONLY PART
+                                    //     //WHERE PLUSES ARE ADDED TO A NODE
+                                    //     //AND NOT A TOKEN
+                                    //     ak.wrapper.mcodekind.push_pluses_front(pvec);
+                                    //     //ak.wrapper.plusesbef.extend(pvec);
+                                    // } else {
+
+                                    let snode = ak.get_snode().unwrap();
+                                    attach_pluses_front(snode, pvec);
+
+                                    pvec = vec![];
+                                    lasta = vec![snode];
+                                    a = achildren.next();
+                                    b = bchildren.next();
+                                }
+                                (Mcodekind::Star, Mcodekind::Star) => {
+                                    // lasta = vec![ak.get_snode().unwrap()];
+                                    // a = achildren.next();
+                                    // b = bchildren.next();
+                                    panic!("The star modifier is under maintainane");
+                                }
+                                (Mcodekind::Star, _) | (_, Mcodekind::Star) => {
+                                    panic!("Minus and Plus buffers do not have matching stars");
+                                }
+                                _ => {
+                                    panic!(
                                     "There are plusses in the minus buffer, or minuses in the plus buffer."
                                 );
+                                }
                             }
                         }
                     }
-                    (None, Some(bk)) => match bk.wrapper.mcodekind {
+                    (None, Some(bk)) => match bk.get_snode_ref().unwrap().wrapper.mcodekind {
                         Mcodekind::Plus => {
-                            pvec.push((*bk).clone());
+                            pvec.push((*bk.get_snode_ref().unwrap()).clone());
+                            a = None;
                             b = bchildren.next();
                         }
                         _ => {
@@ -365,20 +408,29 @@ impl Patch {
                     }
                 }
             }
-            return pvec;
+
+            if pvec.len() != 0 {
+                if lasta.is_empty() {
+                    return Err(());
+                }
+                //Plus statements exist after
+                //the context and need to be attached to the
+                //closes context above/before
+                lasta
+                    .into_iter()
+                    .for_each(|x| attach_pluses_back(x, pvec.clone()));
+                // attach_pluses_back(lasta.unwrap().get_last_elem_mut(), pvec);
+                return Ok(vec![]);
+            } else {
+                return Ok(lasta);
+            }
         }
 
         let v1 = self.minus.into_preorder_mut();
         let v2 = self.plus.into_preorder_mut();
         // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
-        let pvec = tagplus_aux(v1, v2);
-
-        if pvec.len() != 0 {
-            //Plus statements exist after
-            //the context and need to be attached to the
-            //closes context above/before
-            attach_pluses_back(&mut self.minus, pvec);
-        }
+        tagplus_aux(v1, v2)
+            .expect("[Error] Error merging plus and minus trees while parsing semantic patch.");
     }
 
     pub fn getunusedmetavars(&self, mut bindings: Vec<MetaVar>) -> Vec<MetaVar> {

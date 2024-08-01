@@ -14,7 +14,7 @@ use crate::{
 use super::parse_cocci::Patch;
 
 type Tag = SyntaxKind;
-type DisjId = (usize, usize); //disj number, branch number
+pub type DisjId = (usize, usize); //disj number, branch number
 type DisjRange = (usize, usize);
 type ModRange = (usize, usize);
 type Dinfo = (DisjId, DisjRange); //disj_id, start_char, end_char
