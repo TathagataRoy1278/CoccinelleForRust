@@ -13,6 +13,35 @@ use ra_ide_db::line_index::{LineCol, LineIndex};
 use ra_parser::SyntaxKind;
 use ra_syntax::{SourceFile, SyntaxElement, SyntaxNode};
 
+pub struct SyntaxErrInfo {
+    pub node_str: String,
+    pub info: String,
+    pub line: u32,
+    pub col: u32,
+}
+
+impl Display for SyntaxErrInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}\n{} at line {} and col {}",
+            self.node_str, self.info, self.line, self.col
+        )
+    }
+}
+
+impl Debug for SyntaxErrInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "[DEBUG] {}\n{} at line {} and col {}",
+            self.node_str, self.info, self.line, self.col
+        )
+    }
+}
+
+
+
 #[derive(PartialEq, Eq)]
 pub(crate) enum SnodeMutRef<'a> {
     Snode(&'a mut Snode),
@@ -315,13 +344,20 @@ impl<'a> Snode {
     }
 
     fn print_tree_kind_aux(&self, pref: &String) {
-        println!(
-            "{}{:?}, {:?}: {:?}",
-            pref,
-            self.kinds(),
-            self.wrapper.mcodekind,
-            self.wrapper.metavar
-        );
+        if self.is_disj {
+            println!(
+                "{}{}, {:?}: {:?}",
+                pref, "DISJUNCTION", self.wrapper.mcodekind, self.wrapper.metavar
+            );
+        } else {
+            println!(
+                "{}{:?}, {:?}: {:?}",
+                pref,
+                self.kinds(),
+                self.wrapper.mcodekind,
+                self.wrapper.metavar
+            );
+        }
         let mut newbuf = String::from(pref);
         newbuf.push_str(&String::from("--"));
         for child in &self.children {
@@ -1106,14 +1142,14 @@ pub fn parsedisjs<'a>(_node: &mut Snode) {
     todo!()
 }
 
-pub fn wrap_root(contents: &str) -> Result<Snode, String> {
+pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
     let lindex = LineIndex::new(contents);
 
     let parse = SourceFile::parse(contents);
     let errors = parse.errors();
-    let mut err_str = String::new();
 
     if !errors.is_empty() {
+        let mut evec = vec![];
         for error in errors {
             let lindex = lindex.line_col(error.range().start());
 
@@ -1129,15 +1165,14 @@ pub fn wrap_root(contents: &str) -> Result<Snode, String> {
             if error.to_string().contains("missing type for function parameter") {
                 break;
             }
-            err_str.push_str(&format!(
-                "Error : {} at line: {}, col {}\n",
-                error.to_string(),
-                lindex.line,
-                lindex.col
-            ));
-            err_str.push_str(&format!("{}\n", parse.syntax_node().to_string()));
+            evec.push(SyntaxErrInfo {
+                node_str: parse.syntax_node().to_string(),
+                info: error.to_string(),
+                line: lindex.line,
+                col: lindex.col,
+            });
         }
-        return Err(err_str);
+        return Err(evec);
     }
 
     let root = parse.syntax_node();

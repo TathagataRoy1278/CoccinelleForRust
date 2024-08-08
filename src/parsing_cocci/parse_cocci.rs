@@ -16,6 +16,8 @@ use std::{collections::HashSet, rc::Rc, vec};
 
 // use itertools::Itertools;
 
+use itertools::Itertools;
+
 use super::{
     ast0::{wrap_root, Mcodekind, MetaVar, MetavarName, Snode},
     disjunctions::process_disjs,
@@ -146,6 +148,55 @@ impl Patch {
     //         // if node.
     //     }
     // }
+
+    fn make_snodes_from_str(minusbuf: &str, plusbuf: &str) -> Patch {
+        fn aux(st: &str) -> Snode {
+            match wrap_root(st) {
+                Ok(node) => node,
+                Err(errs) => {
+                    let mut new_str = String::new();
+                    // check if the changes are due to disjunctions being
+                    // an expr and not an stmt
+                    if errs.iter().any(|x| {
+                        !x.info.contains("expected SEMICOLON")
+                            && !x.info.contains("missing type for function parameter")
+                    }) {
+                        for err in errs {
+                            eprintln!("Error in parsing the plus Buffer:\n{}", err);
+                        }
+                        panic!("Unparsable Semantic Patch")
+                    }
+
+                    let lines_to_change = errs
+                        .into_iter()
+                        .filter_map(|x| {
+                            if x.info.contains("expected SEMICOLON") {
+                                Some(x.line as usize)
+                            } else {
+                                None
+                            }
+                        })
+                        .collect_vec();
+                    st.lines().into_iter().enumerate().for_each(|(ind, x)| {
+                        if lines_to_change.contains(&ind) {
+                            new_str.push_str(&x.to_string());
+                            new_str.push(';');
+                            new_str.push('\n');
+                        } else {
+                            new_str.push_str(&x.to_string());
+                            new_str.push('\n');
+                        }
+                    });
+                    eprintln!("new_sr {}", new_str);
+                    aux(&new_str)
+                }
+            }
+        }
+        Patch {
+            minus: aux(minusbuf),
+            plus: aux(plusbuf),
+        }
+    }
 
     fn _set_minus_old(&mut self) {
         let mut tagmods = |node: &mut Snode, (lino, modifier): (usize, Mcodekind)| -> (usize, Mcodekind) {
@@ -306,7 +357,7 @@ impl Patch {
                     (Some(ak), Some(bk)) => {
                         if ak.is_disj() || bk.is_disj() {
                             assert!(ak.is_disj() && bk.is_disj());
-                            let disjid = ak.get_disj_id().unwrap(); 
+                            let disjid = ak.get_disj_id().unwrap();
                             let mut at = ak.get_disj().unwrap();
                             let mut bt = bk.get_disj().unwrap();
 
@@ -345,7 +396,11 @@ impl Patch {
                                     // attach_pluses_front(ak, pvec);
                                     // pvec = vec![];
 
-                                    lasta = vec![ak.get_snode().unwrap()];
+                                    if ak.get_snode_ref().unwrap().is_dots {
+                                        lasta = vec![]
+                                    } else {
+                                        lasta = vec![ak.get_snode().unwrap()];
+                                    }
                                     a = achildren.next();
                                     b = Some(bk);
                                 }
@@ -365,11 +420,16 @@ impl Patch {
                                     //     //ak.wrapper.plusesbef.extend(pvec);
                                     // } else {
 
+                                    let is_dots = ak.get_snode_ref().unwrap().is_dots;
                                     let snode = ak.get_snode().unwrap();
                                     attach_pluses_front(snode, pvec);
 
                                     pvec = vec![];
-                                    lasta = vec![snode];
+                                    if is_dots {
+                                        lasta = vec![];
+                                    } else {
+                                        lasta = vec![snode];
+                                    }
                                     a = achildren.next();
                                     b = bchildren.next();
                                 }
@@ -744,27 +804,37 @@ fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<MetaVar>
     let plusbuf = format!("{}{}", "\n".repeat(llino), plusbuf);
     let minusbuf = format!("{}{}", "\n".repeat(llino), minusbuf);
 
-    let mut p = Patch {
-        plus: {
-            match wrap_root(plusbuf.as_str()) {
-                Ok(node) => node,
-                Err(errstr) => {
-                    eprintln!("Error in parsing Plus Buffer: {}", errstr);
-                    panic!("Unparsable Semantic Patch")
-                }
-            }
-        },
-        minus: match wrap_root(minusbuf.as_str()) {
-            Ok(node) => node,
-            Err(errstr) => {
-                eprintln!("Error in parsing Minus Buffer: {}", errstr);
-                panic!("Unparsable Semantic Patch")
-            }
-        },
-    };
-    // p.minus.print_tree_kinds();
+    let mut p = Patch::make_snodes_from_str(&minusbuf, &plusbuf);
+    // let mut p = Patch {
+    //     plus: {
+    //         match wrap_root(plusbuf.as_str()) {
+    //             Ok(node) => node,
+    //             Err(errs) => {
+    //                 for err in errs {
+    //                     eprintln!("Error in parsing the plus Buffer:\n{}", err);
+    //                 }
+    //                 panic!("Unparsable Semantic Patch")
+    //             }
+    //         }
+    //     },
+    //     minus: match wrap_root(minusbuf.as_str()) {
+    //         Ok(node) => node,
+    //         Err(errs) => {
+    //             for err in errs {
+    //                 eprintln!("Error in parsing the minus Buffer:\n{}", err);
+    //             }
+    //             panic!("Unparsable Semantic Patch")
+    //         }
+    //     },
+    // };
+
     p = p.process_disjs(hastype);
+    p.minus.print_tree_kinds();
+    eprintln!("plyus");
+    p.plus.print_tree_kinds();
+    // panic!();
     p.setmetavars(metavars);
+    p.minus.print_tree_kinds();
     get_body(&mut p.minus);
     get_body(&mut p.plus);
     p.striplet(hastype);
@@ -821,6 +891,7 @@ fn buildrule(
 
     plusbuf.push_str("}");
     minusbuf.push_str("}");
+    eprintln!("plusbuf - {}", plusbuf);
 
     let currpatch = getpatch(&plusbuf, &minusbuf, lastruleline, &metavars, istype);
     let unusedmetavars = currpatch.getunusedmetavars(metavars.clone());

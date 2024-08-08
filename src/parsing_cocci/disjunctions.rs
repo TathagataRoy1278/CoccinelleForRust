@@ -247,14 +247,20 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
 
         for (did, inds) in &maininfo {
             fn to_disj(node: &mut Snode, (did, info): (DisjId, DisjRange)) {
+                eprintln!("{:?} {:?}", node, info);
+                let is_empty_branch = info.0 == info.1;
+
                 //converts the node snode into
-                let mut start: Option<usize> = None;
-                let mut end: Option<usize> = None;
+                let (mut start, mut end) = if is_empty_branch {
+                    (Some(0), Some(0))
+                } else {
+                    (None, None)
+                };
 
                 for (ind, child) in node.children.iter_mut().enumerate() {
                     let pos = child.wrapper.info.get_pos_tuple();
-                    // eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
-                    if !is_overlap(info, pos) {
+                    eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
+                    if !is_overlap(info, pos) && !is_empty_branch {
                         continue;
                     }
                     // There is overlap
@@ -262,29 +268,45 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                     // or node may be fully inside the disj
                     if info == pos {
                         //exact
-                        (start, end) = (Some(ind), Some(ind));
+                        (start, end) = (Some(ind), Some(ind+1));
                         break;
                     } else if range_in(info, pos) {
                         // inside
-                        to_disj(child, (did, info));
-                        return;
+                        if child.children.is_empty() && is_empty_branch {
+                            start = Some(ind);
+                            end = Some(ind);
+                            break;
+                        } else {
+                            to_disj(child, (did, info));
+                            return;
+                        }
                     } else {
-                        //
+                        // // if there is an empty branch which is not in any range
+                        // // and not exact
+                        // if is_empty_branch {
+                        //     if info.0 > pos.0 {
+                        //         start = Some(ind + 1);
+                        //         end = Some(ind + 1);
+                        //     }
+                        // } else {
                         if start.is_none() {
                             start = Some(ind)
                         } else {
-                            end = Some(ind)
+                            // ind + 1 because we want this included too
+                            end = Some(ind+1)
                         }
+                        // }
                     }
                 }
                 // eprintln!("{:?}, {:?}", start, end);
+
                 let new_pos = (
                     node.children[start.unwrap()].wrapper.info.pos_info.cstart,
                     node.children[end.unwrap()].wrapper.info.pos_info.cend,
                 );
                 let disj_children = node
                     .children
-                    .drain(start.unwrap()..end.unwrap() + 1)
+                    .drain(start.unwrap()..end.unwrap())
                     .collect_vec();
                 let mut disj_branch = Snode::make_fake();
                 disj_branch.wrapper.info.pos_info = PositionInfo::new(0, 0, 0, 0, 0, new_pos.0, new_pos.1, 0);
@@ -368,6 +390,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                 .flat_map(|(bno, branch)| {
                     let mut bs = expand_disj(branch, dno, mod_to_collect);
                     bs.iter_mut().for_each(|(st, infos, _modinfos)| {
+                        if st.is_empty() {}
                         *st = String::from(st.trim());
                         // eprintln!("corrected to {:?}", st);
                         infos.insert(0, ((adno, bno), (0, 0 + st.len())))
@@ -428,8 +451,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
         // Are not parsed into SyntaxNodes yet. Just the disjunctions
         // are represented as Snodes
 
-        let kinds = node.kinds();
-        if kinds.ends_with(&[Tag::MACRO_CALL]) {
+        if node.has_kind(&SyntaxKind::MACRO_CALL) {
             // Unwraps used below because children can never be 0
             let mut children = node.children;
             let mut attrs = vec![];
@@ -450,7 +472,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
             token_tree.children.remove(0);
             let token_tree = token_tree.children;
 
-            // Handling Disjucntions
+            // Handling Disjucntions Branches
             let mut branches = vec![];
             let mut branch = vec![];
             for token in token_tree {
@@ -463,14 +485,18 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                     branch.push(visitor(token));
                 }
             }
-            if !branch.is_empty() {
-                let mut node = Snode::make_fake();
-                node.children = branch;
-                branches.push(node);
-            }
+            // empty disjunction branches are allowed
+            // if !branch.is_empty() {
+            let mut node = Snode::make_fake();
+            node.children = branch;
+            branches.push(node);
+            // }
 
             let disj = Snode::make_disj(branches);
             return disj;
+        } else if node.has_kind(&SyntaxKind::EXPR_STMT) && node.children[0].has_kind(&SyntaxKind::MACRO_CALL)
+        {
+            return visitor(node.children.swap_remove(0));
         } else {
             node.children = node
                 .children
@@ -569,8 +595,8 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
         .collect_vec();
 
     p.minus = resolve_snodes(expanded);
-    eprintln!("PASS - {}", p.minus.getstring_with_format());
-    p.minus.print_tree_kinds();
+    // eprintln!("PASS - {}", p.minus.getstring_with_format());
+    // p.minus.print_tree_kinds();
 
     p.plus = resolve_inner_disjs(p.plus);
     p.plus = visitor(p.plus);
@@ -590,6 +616,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
             (snode, inf)
         })
         .collect_vec();
+    p.plus.print_tree_kinds();
     p.plus = resolve_snodes(expanded);
 
     return p;
