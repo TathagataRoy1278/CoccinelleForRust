@@ -52,12 +52,6 @@ fn copytornodewithenv(snode: Snode, env: &Environment) -> Rnode {
     let kind = snode.kinds().clone();
 
     let wdummy = Wrap::dummy(snode.children.len());
-    // if snode.children.len() == 0 {
-    // let dat = snode.getstring().chars().into_iter().collect_vec();
-    // if dat.len() == 1 && dat[0].is_ascii_punctuation() {
-    // wdummy.wspaces.0 = String::new();
-    // }
-    // }
     let mut rnode = Rnode::new(wdummy, snode.asttoken, kind, vec![]);
     for child in snode.children {
         rnode.children.push(copytornodewithenv(child, env));
@@ -161,6 +155,54 @@ pub fn getfiltered(
 
     return toret;
 }
+
+pub fn transformrnodes_debug(rules: &Vec<Rule>, rnodes: Rcode, debug: bool) -> Result<Rcode, ParseError> {
+    let mut transformed_code = rnodes;
+
+    let savedbindings: Vec<Vec<MetavarBinding>> = vec![vec![]];
+    for rule in rules {
+        debugcocci!("Rule: {}, freevars: {:?}", rule.name, rule.freevars);
+        debugcocci!("filtered bindings : {:?}", getfiltered(&rule.freevars, &savedbindings));
+        // debugcocci!("Expanded bindings: {:?}", expandedbindings);
+        let mut rnodes = transformed_code.0.into_iter().map(|x| vec![x]).collect_vec();
+        let flows = asts_to_flow(&rnodes);
+        let mut forests = vec![];
+        flows.iter().for_each(|flow| {
+            let triples = processctl(&rule.ctl, &flow, &vec![], debug);
+            let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
+            forests.push(forest);
+        });
+
+        forests.into_iter().enumerate().for_each(|(i, forest)| {
+            transformrnode(&forest, &mut rnodes[i][0]);
+        });
+
+        let transformedstring = rnodes.iter().fold(String::new(), |mut acc, rnode| {
+            acc.push_str(&rnode[0].getunformatted());
+            acc
+        });
+
+        transformed_code = match processrs(&transformedstring) {
+            Ok(node) => node,
+            Err(errors) => {
+                return Err(ParseError::RULEERROR(rule.name.clone(), errors, transformedstring));
+                //this error is thrown if a previous transformation does
+                //some weird syntactically wrong transformation
+            }
+        };
+
+        //TODO this part can be improved. instead of reparsing the whole string
+        //we modify rnode.finalizetransformation() such that in addition to doing
+        //transformations it also deals with the character positions properly,
+        //updating them in the new code for the minuses to work
+        //removes unneeded and duplicate bindings
+        if debug {
+            show_ctl_graph()
+        }
+    }
+    return Ok(transformed_code);
+}
+
 
 pub fn transformrnodes(rules: &Vec<Rule>, rnodes: Rcode, debug: bool) -> Result<Rcode, ParseError> {
     let mut transformed_code = rnodes;

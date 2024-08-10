@@ -374,7 +374,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
             ctl
         } else if snode.children.len() == 1 {
             // eprintln!("{:?}:{:?}", snode.children, snode.children[0].kinds());
-
             // No specific checks like for IF ann Binexpr have been put here
             // because only artifical nodes like fake and dots can be single
             // children

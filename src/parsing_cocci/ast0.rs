@@ -40,8 +40,6 @@ impl Debug for SyntaxErrInfo {
     }
 }
 
-
-
 #[derive(PartialEq, Eq)]
 pub(crate) enum SnodeMutRef<'a> {
     Snode(&'a mut Snode),
@@ -349,6 +347,16 @@ impl<'a> Snode {
                 "{}{}, {:?}: {:?}",
                 pref, "DISJUNCTION", self.wrapper.mcodekind, self.wrapper.metavar
             );
+        } else if self.is_dots {
+            println!(
+                "{}DOTS, {:?}: {:?}",
+                pref, self.wrapper.mcodekind, self.wrapper.metavar
+            );
+        } else if self.is_fake {
+            println!(
+                "{}FAKE, {:?}: {:?}",
+                pref, self.wrapper.mcodekind, self.wrapper.metavar
+            );
         } else {
             println!(
                 "{}{:?}, {:?}: {:?}",
@@ -531,6 +539,10 @@ impl<'a> Snode {
     pub fn get_pos(&self) -> (usize, usize) {
         return self.wrapper.info.get_pos_tuple();
     }
+
+    pub fn change_kinds(&mut self, kinds: &[SyntaxKind]) {
+        self.kind = kinds.to_vec();
+    }
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -579,13 +591,13 @@ pub enum MODKIND {
     STAR,
 }
 
-#[derive(Clone, PartialEq)]
-pub struct TokenInfo {
-    tline_start: usize,
-    tline_end: usize,
-    left_offset: usize,
-    right_offset: usize,
-}
+// #[derive(Clone, PartialEq)]
+// pub struct TokenInfo {
+//     tline_start: usize,
+//     tline_end: usize,
+//     left_offset: usize,
+//     right_offset: usize,
+// }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct PositionInfo {

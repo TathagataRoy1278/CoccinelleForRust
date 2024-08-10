@@ -42,6 +42,12 @@ fn checkbindings(bindings1: Vec<Vec<MetavarBinding>>, bindings2: Vec<(&str, &str
     return ctr;
 }
 
+fn testfile(cocci: &str, _rs: &str, _gbindings: Vec<Vec<(&str, &str)>>) {
+    let _patchstring =
+        fs::read_to_string(format!("{}/{}", PREFIX, cocci)).expect("This shouldnt be empty");
+}
+
+
 fn _testfile(cocci: &str, rs: &str, gbindings: Vec<Vec<(&str, &str)>>) {
     let patchstring =
         fs::read_to_string(format!("{}/{}", PREFIX, cocci)).expect("This shouldnt be empty");

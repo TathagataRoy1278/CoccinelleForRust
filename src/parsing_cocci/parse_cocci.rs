@@ -17,6 +17,7 @@ use std::{collections::HashSet, rc::Rc, vec};
 // use itertools::Itertools;
 
 use itertools::Itertools;
+use ra_parser::SyntaxKind;
 
 use super::{
     ast0::{wrap_root, Mcodekind, MetaVar, MetavarName, Snode},
@@ -115,6 +116,19 @@ pub struct Patch {
 }
 
 impl Patch {
+    // In many cases Dots need to be represented by an ident
+    // and not a comment, so this does that 
+    pub fn fix_dots(&mut self) {
+        let f = &mut |node: &mut Snode, _| {
+            if node.has_kind(&SyntaxKind::TUPLE_EXPR) && node.children[1].is_dots { //TupleKind always has atleast two children because of the Parens
+                node.change_kinds(&[SyntaxKind::PAREN_EXPR]);
+            }
+        };
+        
+        worksnode(&mut self.minus, (), f);
+        worksnode(&mut self.plus, (), f);
+    }
+
     fn setmetavars(&mut self, metavars: &Vec<MetaVar>) {
         fn setmetavars_aux(node: &mut Snode, metavars: &Vec<MetaVar>) {
             let mut freevars: Vec<MetaVar> = metavars.clone();
@@ -805,34 +819,15 @@ fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<MetaVar>
     let minusbuf = format!("{}{}", "\n".repeat(llino), minusbuf);
 
     let mut p = Patch::make_snodes_from_str(&minusbuf, &plusbuf);
-    // let mut p = Patch {
-    //     plus: {
-    //         match wrap_root(plusbuf.as_str()) {
-    //             Ok(node) => node,
-    //             Err(errs) => {
-    //                 for err in errs {
-    //                     eprintln!("Error in parsing the plus Buffer:\n{}", err);
-    //                 }
-    //                 panic!("Unparsable Semantic Patch")
-    //             }
-    //         }
-    //     },
-    //     minus: match wrap_root(minusbuf.as_str()) {
-    //         Ok(node) => node,
-    //         Err(errs) => {
-    //             for err in errs {
-    //                 eprintln!("Error in parsing the minus Buffer:\n{}", err);
-    //             }
-    //             panic!("Unparsable Semantic Patch")
-    //         }
-    //     },
-    // };
 
     p = p.process_disjs(hastype);
     p.minus.print_tree_kinds();
     eprintln!("plyus");
     p.plus.print_tree_kinds();
     // panic!();
+    p.fix_dots();
+    // p.plus.print_tree();
+    // p.minus.print_tree();
     p.setmetavars(metavars);
     p.minus.print_tree_kinds();
     get_body(&mut p.minus);
@@ -891,8 +886,8 @@ fn buildrule(
 
     plusbuf.push_str("}");
     minusbuf.push_str("}");
-    eprintln!("plusbuf - {}", plusbuf);
-
+    // eprintln!("plusbuf - {}", plusbuf);
+    // eprintln!("minusbuf - {}", minusbuf);
     let currpatch = getpatch(&plusbuf, &minusbuf, lastruleline, &metavars, istype);
     let unusedmetavars = currpatch.getunusedmetavars(metavars.clone());
 
@@ -930,7 +925,7 @@ fn buildrule(
         ctl: ctl,
     };
     rule
-}
+}    
 
 /// Does nothing much as of now. Just appends lines inside the rules
 /// while preserving line numbers with new lines
