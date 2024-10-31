@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::fmt::{Debug, Display};
 use std::hash::{Hash, Hasher};
 
-use crate::commons::info::Modkind;
+use crate::commons::info::EDITION;
 use crate::commons::util::collecttree;
 
 use super::visitor_ast0::work_node;
@@ -466,7 +466,6 @@ impl<'a> Snode {
             | RECORD_EXPR
             | RECORD_EXPR_FIELD_LIST
             | RECORD_EXPR_FIELD
-            | BOX_EXPR
             | CALL_EXPR
             | INDEX_EXPR
             | METHOD_CALL_EXPR
@@ -488,7 +487,7 @@ impl<'a> Snode {
     }
 
     pub fn is_keyword(&self) -> bool {
-        self.kinds().iter().any(|c| c.is_keyword())
+        self.kinds().iter().any(|c| c.is_keyword(EDITION))
     }
 
     pub fn getdisjs(&'a self) -> (Vec<&'a Snode>, Pluses) {
@@ -1157,7 +1156,7 @@ pub fn parsedisjs<'a>(_node: &mut Snode) {
 pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
     let lindex = LineIndex::new(contents);
 
-    let parse = SourceFile::parse(contents);
+    let parse = SourceFile::parse(contents, EDITION);
     let errors = parse.errors();
 
     if !errors.is_empty() {
@@ -1187,7 +1186,17 @@ pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
         return Err(evec);
     }
 
-    let root = parse.syntax_node();
+    let root = SourceFile::parse(contents, EDITION).syntax_node();
+    let wrap_node = &|lindex: &LineIndex,
+                      node: SyntaxElement,
+                      modkind: Option<String>,
+                      df: &dyn Fn(&SyntaxElement) -> Vec<Snode>|
+     -> Snode {
+        let mut wrapped = fill_wrap(&lindex, &node);
+        wrapped.setmodkind(modkind.unwrap_or(String::new()));
+        let mut kinds = vec![node.kind()];
+        let mut children = df(&node);
+        let mut node = if children.len() == 0 { Some(node) } else { None };
 
     let snode = work_node(
         &lindex,
