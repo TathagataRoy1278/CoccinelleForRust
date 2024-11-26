@@ -9,6 +9,7 @@ pub type Metavars<'a> = Vec<Metavar<'a>>;
 /// Each branch is made up of a vector of DisjElems which mean that there can be
 /// mods followed by other disjs and then more mods
 /// It is enforced during parsing that no mod are next to each other
+#[derive(Debug, PartialEq, Eq)]
 pub enum DisjElems {
     Mod(ModType),
     DisjBranches(Vec<DisjElems>),

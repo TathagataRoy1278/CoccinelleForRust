@@ -10,8 +10,3 @@ pub mod ctl;
 //all these need to be make private once they are tested
 
 lalrpop_mod!(smpl_grammar);
-
-#[test]
-fn tt() {
-    smpl_grammar::SPatchParser::new().parse("test");
-}

@@ -9,17 +9,18 @@ pub SPatch: Vec<RuleType<'input>> = {
     <mut s:SPatch> <r:Rule> => {s.push(r); s}
 }
 
-Ident = {
-    r"[a-zA-Z_][(a-zA-Z0-9_)*]"
+Word: &'input str = {
+    r"[\s]*" <r:r"[^\s@]+"> r"[\s]*" => r
 }
 
 Rule: RuleType<'input> = {
-    "@" <r:RuleName> "@" <h:Header> "@@" <d:CM> => (r, h, d)
+    "@" <r:Word> "@" <h:Header> "@@" => (r, h, vec![]),
+    "@" <r:Word> "@" <h:Header> "@@" <d:CM> => (r, h, d)
 }
 
 RuleName: &'input str = {
     // TODO: Add depends
-    Ident
+    Word
 }
 
 Header = {
@@ -28,8 +29,8 @@ Header = {
 }
 
 MetavarDecls: Vec<Metavar<'input>> = {
-    <t:MetavarType> <def:MetavarDef> ";" => vec![make_metavar(t, def)],
-    <decls:MetavarDecls> <mty:MetavarType> <def:MetavarDef> ";" => add_metavar(decls, mty, def)
+    <t:MetavarType> <def:MetavarDef> => vec![make_metavar(t, def)],
+    <decls:MetavarDecls> <mty: MetavarType> <def:MetavarDef> => add_metavar(decls, mty, def)
 }
 
 MetavarType = {
@@ -39,8 +40,8 @@ MetavarType = {
 }
 
 MetavarDef: Vec<&'input str> = {
-    Ident => vec![<>],
-    <mut defs:MetavarDef> "," <ident:Ident> => { defs.push(ident); defs }
+    Word => vec![<>],
+    <mut defs:MetavarDef> "," <ident:Word> => { defs.push(ident); defs }
 }
 
 DisjBranches: Vec<DisjElems> = {
@@ -68,16 +69,22 @@ MOrDisj: Vec<DisjElems> = {
 }
 
 CM: Vec<DisjElems> = {
-    "" => vec![DisjElems::Mod((String::new(), vec![]))],
+    Mods => vec![DisjElems::Mod(<>)],
     OnlyDisjs,
     <mut d:CM> <m:MOrDisj> => {d.extend(m); d},
     <mut d:CM> <mod_: Mods> => {d.push(DisjElems::Mod(mod_)); d}
 } 
 
+FString: String = {
+    Word => <>.to_string(),
+    <w:Word> <fs: FString> => { let mut tmp = w.to_string(); tmp.push_str(&fs); tmp},
+}
+
 Mods: ModType = {
-    r"[a-zA-Z_][(a-zA-Z0-9_)*]" => (<>.to_string(), vec![]),
-    <pre:r"[a-zA-Z_][(a-zA-Z0-9_)*]"> "..." <mut post:Mods> => {
-        post.0.insert_str(0, pre);
+    FString => (<>, vec![]),
+    <pre: FString> "..." <mut post:Mods> => {
+        let mut tmp = pre.to_string();
+        post.0.insert_str(0, &tmp);
         post.1.insert(0, 0);
         post.1.iter_mut().for_each(|x| *x = *x + pre.len());
         post

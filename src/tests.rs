@@ -1,3 +1,4 @@
+mod parse_cocci;
 mod bindings;
 mod transformationtest;
 mod minuses;
