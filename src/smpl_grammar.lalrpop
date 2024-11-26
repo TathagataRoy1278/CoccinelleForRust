@@ -9,18 +9,18 @@ pub SPatch: Vec<RuleType<'input>> = {
     <mut s:SPatch> <r:Rule> => {s.push(r); s}
 }
 
-Word: &'input str = {
-    r"[\s]*" <r:r"[^\s@]+"> r"[\s]*" => r
-}
+// WORD: &'input str = {
+//    <r:r"[^\s@]+"> r"[\s]*" => r
+// }
 
 Rule: RuleType<'input> = {
-    "@" <r:Word> "@" <h:Header> "@@" => (r, h, vec![]),
-    "@" <r:Word> "@" <h:Header> "@@" <d:CM> => (r, h, d)
+    "@" <r:WORD> "@" <h:Header> "@@" => (r, h, vec![]),
+    "@" <r:WORD> "@" <h:Header> "@@" <d:Glob> => (r, h, d)
 }
 
 RuleName: &'input str = {
     // TODO: Add depends
-    Word
+    WORD
 }
 
 Header = {
@@ -29,24 +29,22 @@ Header = {
 }
 
 MetavarDecls: Vec<Metavar<'input>> = {
-    <t:MetavarType> <def:MetavarDef> => vec![make_metavar(t, def)],
-    <decls:MetavarDecls> <mty: MetavarType> <def:MetavarDef> => add_metavar(decls, mty, def)
+    <t:MetavarType> <def:MetavarDef> ";" => vec![make_metavar(t, def)],
+    <decls:MetavarDecls> <mty: MetavarType> <def:MetavarDef> ";" => add_metavar(decls, mty, def)
 }
 
 MetavarType = {
-    "expression",
-    "identifier",
-    "parameter"
+    WORD
 }
 
 MetavarDef: Vec<&'input str> = {
-    Word => vec![<>],
-    <mut defs:MetavarDef> "," <ident:Word> => { defs.push(ident); defs }
+    WORD => vec![<>],
+    <mut defs:MetavarDef> "," <ident:WORD> => { defs.push(ident); defs }
 }
 
 DisjBranches: Vec<DisjElems> = {
-    <d1: CM> "|" <d2:CM> => vec![DisjElems::DisjBranches(d1), DisjElems::DisjBranches(d2)],
-    <mut d:DisjBranches> "|" <m:CM> => {d.push(DisjElems::DisjBranches(m)); d}
+    <d1: Glob> "|" <d2:Glob> => vec![DisjElems::DisjBranches(d1), DisjElems::DisjBranches(d2)],
+    <mut d:DisjBranches> "|" <m:Glob> => {d.push(DisjElems::DisjBranches(m)); d}
 }
 
 Disji: DisjElems = {
@@ -68,16 +66,20 @@ MOrDisj: Vec<DisjElems> = {
     <m:Mods> <mut od:OnlyDisjs> => {od.insert(0, DisjElems::Mod(m)); od} 
 }
 
+Glob: Vec<DisjElems> = {
+    <mut d:CM> <mods:Mods> => {d.push(DisjElems::Mod(mods)); d},
+    CM => <>
+}
+
 CM: Vec<DisjElems> = {
-    Mods => vec![DisjElems::Mod(<>)],
+    "" => vec![],
     OnlyDisjs,
     <mut d:CM> <m:MOrDisj> => {d.extend(m); d},
-    <mut d:CM> <mod_: Mods> => {d.push(DisjElems::Mod(mod_)); d}
 } 
 
 FString: String = {
-    Word => <>.to_string(),
-    <w:Word> <fs: FString> => { let mut tmp = w.to_string(); tmp.push_str(&fs); tmp},
+    WORD => <>.to_string(),
+    <w:WORD> <fs: FString> => { let mut tmp = w.to_string(); tmp.push_str(&fs); tmp},
 }
 
 Mods: ModType = {
@@ -89,4 +91,18 @@ Mods: ModType = {
         post.1.iter_mut().for_each(|x| *x = *x + pre.len());
         post
     },
+}
+
+match {
+    "@",
+    "@@",
+    "...",
+    ";",
+    r"[\(\)]"
+}
+else {
+    r"\s*\w+\s*" => WORD,
+}
+else {
+    _
 }
