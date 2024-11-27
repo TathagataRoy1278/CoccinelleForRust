@@ -6,7 +6,7 @@ grammar;
 
 pub SPatch: Vec<RuleType<'input>> = {
     Rule => vec![<>],
-    <mut s:SPatch> <r:Rule> => {s.push(r); s}
+    <mut s:SPatch> "\n" <r:Rule> => {s.push(r); s}
 }
 
 // WORD: &'input str = {
@@ -33,8 +33,8 @@ MetavarDecls: Vec<Metavar<'input>> = {
     <decls:MetavarDecls> <mty: MetavarType> <def:MetavarDef> ";" => add_metavar(decls, mty, def)
 }
 
-MetavarType = {
-    WORD
+MetavarType: &'input str = {
+    WORD => <>.trim()
 }
 
 MetavarDef: Vec<&'input str> = {
@@ -48,36 +48,24 @@ DisjBranches: Vec<DisjElems> = {
 }
 
 Disji: DisjElems = {
-    "(" <db:DisjBranches> ")" => DisjElems::DisjBranches(db)
-}
-
-OnlyDisjs: Vec<DisjElems> = {
-
-    Disji => vec![<>],
-    <mut od:OnlyDisjs> <d: Disji> => {
-        od.push(d);
-        od
-    }
-}
-
-MOrDisj: Vec<DisjElems> = {
-    //OnlyDisjs => <>,//not done
-    //"" => vec![],
-    <m:Mods> <mut od:OnlyDisjs> => {od.insert(0, DisjElems::Mod(m)); od} 
+    "\n(\n" <db:DisjBranches> "\n)\n" => DisjElems::DisjBranches(db),
+    "\n(\n" <db:DisjBranches> "\n)" => DisjElems::DisjBranches(db)
 }
 
 Glob: Vec<DisjElems> = {
-    <mut d:CM> <mods:Mods> => {d.push(DisjElems::Mod(mods)); d},
-    CM => <>
+    Disji => vec![<>],
+    Mods => vec![ DisjElems::Mod(<>) ],
+    <m:Mods> <disj:Disji> <g:Glob> => { let mut tmp = vec![DisjElems::Mod(m), disj]; tmp.extend(g); tmp },
+    <disj:Disji> <mut g:Glob> => { g.insert(0, disj); g }
 }
 
-CM: Vec<DisjElems> = {
-    "" => vec![],
-    OnlyDisjs,
-    <mut d:CM> <m:MOrDisj> => {d.extend(m); d},
-} 
+SpecialChars: &'input str = {
+    ";", "@", ".", "(", ")"
+}
 
 FString: String = {
+    SpecialChars => <>.to_string(),
+    <sc:SpecialChars> <mut fs: FString> => {fs.insert_str(0, sc); fs},
     WORD => <>.to_string(),
     <w:WORD> <fs: FString> => { let mut tmp = w.to_string(); tmp.push_str(&fs); tmp},
 }
@@ -98,11 +86,12 @@ match {
     "@@",
     "...",
     ";",
-    r"[\(\)]"
+    "\n(\n",
+    "\n)\n",
+    "\n)"
 }
 else {
+    //r"\s*[^\s]*\s*" => WORD,
     r"\s*\w+\s*" => WORD,
-}
-else {
     _
 }

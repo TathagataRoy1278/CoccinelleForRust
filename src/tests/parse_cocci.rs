@@ -5,7 +5,7 @@ fn parse_test1() {
     let patch = "@rule1@
     expression x1;
     @@
-    e;";
+    e();";
 
     let parsed = smpl_grammar::SPatchParser::new()
         .parse(&patch)
