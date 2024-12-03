@@ -1,8 +1,7 @@
 use crate::parsing_cocci::smpl_grammar::*;
-use crate::parsing_cocci::lexer;
 use crate::parsing_cocci::lexer::Token;
 
-grammar<'input>(code: &'input str);
+grammar<'input>(input: &'input str);
 
 // match {
 //    AT,
@@ -79,19 +78,9 @@ Glob: Vec<DisjElems> = {
     <disj:Disji> <mut g:Glob> => { g.insert(0, disj); g }
 }
 
-SpecialChars: &'input str = {
-    SEMICOLON, AT, DOT
-}
-
 FString: String = {
-    SpecialChars => <>.to_string(),
-    <sc:SpecialChars> <mut fs: FString> => {fs.insert_str(0, sc); fs},
-    WORD => <>.to_string(),
-    <w:WORD> <fs: FString> => { let mut tmp = w.to_string(); tmp.push_str(&fs); tmp},
-}
-
-DOTS: &'input str = {
-    DOT DOT DOT
+    CODE => <>.to_string(),
+    //<w:CODE> <fs: FString> => { let mut tmp = w.to_string(); tmp.push_str(&fs); tmp},
 }
 
 Mods: ModType = {
@@ -115,10 +104,12 @@ extern {
         NEWLINE => Token::LINEFEED,
         SEMICOLON => Token::SEMICOLON,
         COMMA => Token::COMMA,
-        DISJ_LPAREN => Token::DISJLPAREN,
-        DISJ_RPAREN => Token::DISJRPAREN,
+        DISJ_LPAREN => Token::DISJLparen,
+        DISJ_RPAREN => Token::DISJRparen,
         PIPE => Token::PIPE,
         DOT => Token::DOT,
+        DOTS => Token::DOTS,
+        CODE => Token::CODE(<&'input str>),
         WORD => Token::WORD(<&'input str>)
     }
 }
