@@ -1,6 +1,15 @@
+#[allow(unused_macros)]
+macro_rules! parse {
+    ($patch: expr) => {{
+        let lexer = crate::parsing_cocci::lexer::CocciLexer::new(&$patch);
+        smpl_grammar::SPatchParser::new()
+            .parse(&$patch, lexer)
+            .expect("Not parsed")
+    }};
+}
+
 #[test]
 fn parse_test1() {
-
     use crate::{parsing_cocci::smpl_grammar::DisjElems, smpl_grammar};
 
     let patch = "@ rule1 @
@@ -8,9 +17,7 @@ fn parse_test1() {
     @@
     e();";
 
-    let parsed = smpl_grammar::SPatchParser::new()
-        .parse(&patch)
-        .expect("Not parsed");
+    let parsed = parse!(patch);
 
     println!("{:?}", parsed);
     assert_eq!(
@@ -25,7 +32,6 @@ fn parse_test1() {
 
 #[test]
 fn parse_test2() {
-
     use crate::{parsing_cocci::smpl_grammar::DisjElems, smpl_grammar};
 
     let patch = "@@
@@ -33,9 +39,7 @@ fn parse_test2() {
     @@
     e();";
 
-    let parsed = smpl_grammar::SPatchParser::new()
-        .parse(&patch)
-        .expect("Not parsed");
+    let parsed = parse!(patch);
 
     println!("{:?}", parsed);
     assert_eq!(
@@ -48,10 +52,8 @@ fn parse_test2() {
     );
 }
 
-
 #[test]
 fn parse_test3() {
-
     use crate::{parsing_cocci::smpl_grammar::DisjElems, smpl_grammar};
 
     let patch = "
@@ -60,24 +62,18 @@ fn parse_test3() {
     e();
     ";
 
-    let parsed = smpl_grammar::SPatchParser::new()
-        .parse(&patch)
-        .expect("Not parsed");
+
+    let parsed = parse!(patch);
 
     println!("{:?}", parsed);
     assert_eq!(
         parsed,
-        &[(
-            "",
-            vec![],
-            vec![DisjElems::Mod(("e();".to_string(), vec![]))]
-        )]
+        &[("", vec![], vec![DisjElems::Mod(("e();".to_string(), vec![]))])]
     );
 }
 
 #[test]
 fn parse_test4() {
-
     use crate::{parsing_cocci::smpl_grammar::DisjElems, smpl_grammar};
 
     let patch = "
@@ -87,17 +83,11 @@ fn parse_test4() {
     +f;
     ";
 
-    let parsed = smpl_grammar::SPatchParser::new()
-        .parse(&patch)
-        .expect("Not parsed");
+    let parsed = parse!(patch);
 
     println!("{:?}", parsed);
     assert_eq!(
         parsed,
-        &[(
-            "",
-            vec![],
-            vec![DisjElems::Mod(("e();".to_string(), vec![]))]
-        )]
+        &[("", vec![], vec![DisjElems::Mod(("e();".to_string(), vec![]))])]
     );
 }

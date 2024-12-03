@@ -1,5 +1,7 @@
 use std::str::CharIndices;
 
+use crate::syntaxerror;
+
 #[derive(Clone, Debug)]
 pub enum Token<'input> {
     AT, //@
@@ -12,7 +14,6 @@ pub enum Token<'input> {
     DISJLparen,
     DISJRparen,
     CODE(&'input str),
-    WSPACE(&'input str),
     WORD(&'input str),
 }
 
@@ -60,12 +61,38 @@ impl<'input> Iterator for CocciLexer<'input> {
                 self.col += 1;
                 match self.code.next() {
                     Some((bytes, '@')) => {
-                        self.last = bytes + 1;
+                        self.last = bytes + 2;
                         self.in_header -= 1;
-                        return Some(Ok(((0, 0), Token::AT, (self.line, self.col))));
+                        if self.in_header == 0 {
+                            let (_, ch) = self.code.next().expect("Empty Patch");
+                            if ch != '\n' {
+                                syntaxerror!(self.line, "No newline");
+                            }
+                            self.line += 1;
+                            self.col = 0;
+                        }
+                        return Some(Ok(((self.line, self.col), Token::AT, (self.line, self.col))));
                     }
-                    Some((_, ',')) => return Some(Ok(((0, 0), Token::COMMA, (self.line, self.col)))),
-                    Some((_, ';')) => return Some(Ok(((0, 0), Token::SEMICOLON, (self.line, self.col)))),
+                    Some((_, ',')) => {
+                        return Some(Ok(((self.line, self.col), Token::COMMA, (self.line, self.col))))
+                    }
+                    Some((_, ';')) => {
+                        return Some(Ok((
+                            (self.line, self.col),
+                            Token::SEMICOLON,
+                            (self.line, self.col),
+                        )))
+                    }
+                    Some((_, '\n')) => {
+                        self.col = 0;
+                        self.line += 1;
+                        continue;
+                        // return Some(Ok((
+                        //     (self.line, self.col),
+                        //     Token::LINEFEED,
+                        //     (self.line, self.col),
+                        // )));
+                    }
                     Some((_, ' ')) | Some((_, '\t')) => {
                         continue;
                         // if self.code.peek().unwrap_or((0, 'a')).1.is_alphanumeric() {
@@ -86,7 +113,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                         let c = self.stream.as_bytes()[bytes + 1] as char;
                         if c == ' ' || c == '\t' || c == '@' || c == ';' || c == ',' {
                             return Some(Ok((
-                                (0, 0),
+                                (self.line, self.col),
                                 Token::WORD(&self.stream[self.last..bytes + 1]),
                                 (self.line, self.col),
                             )));
@@ -104,7 +131,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                         self.code.next();
                         self.col += 2;
                         self.curr_token = None;
-                        return Some(Ok(((0, 0), Token::DOTS, (self.line, self.col))));
+                        return Some(Ok(((self.line, self.col), Token::DOTS, (self.line, self.col))));
                     }
                     Some(Token::DISJLparen) | Some(Token::DISJRparen) => {
                         self.code.next();
@@ -112,7 +139,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                         self.col += 2;
                         self.curr_token = None;
                         return Some(Ok((
-                            (0, 0),
+                            (self.line, self.col),
                             self.curr_token.as_ref().unwrap().clone(),
                             (self.line, self.col),
                         )));
@@ -130,7 +157,7 @@ impl<'input> Iterator for CocciLexer<'input> {
 
                         if bytes + 3 >= self.stream_len {
                             return Some(Ok((
-                                (0, 0),
+                                (self.line, self.col),
                                 Token::CODE(&self.stream[self.last..]),
                                 (self.line, self.col),
                             )));
@@ -140,7 +167,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                             self.last = bytes + 3;
                             self.curr_token = Some(Token::DISJLparen);
                             return Some(Ok((
-                                (0, 0),
+                                (self.line, self.col),
                                 Token::CODE(&self.stream[self.last..bytes]),
                                 (self.line, self.col),
                             )));
@@ -148,7 +175,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                             self.last = bytes + 3;
                             self.curr_token = Some(Token::DISJRparen);
                             return Some(Ok((
-                                (0, 0),
+                                (self.line, self.col),
                                 Token::CODE(&self.stream[self.last..bytes]),
                                 (self.line, self.col),
                             )));
@@ -159,7 +186,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                     Some((bytes, '.')) => {
                         if bytes + 3 >= self.stream_len {
                             return Some(Ok((
-                                (0, 0),
+                                (self.line, self.col),
                                 Token::CODE(&self.stream[self.last..]),
                                 (self.line, self.col),
                             )));
@@ -169,7 +196,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                             self.last = bytes + 3;
                             self.curr_token = Some(Token::DOTS);
                             return Some(Ok((
-                                (0, 0),
+                                (self.line, self.col),
                                 Token::CODE(&self.stream[self.last..bytes]),
                                 (self.line, self.col),
                             )));
@@ -181,11 +208,17 @@ impl<'input> Iterator for CocciLexer<'input> {
                         continue;
                     }
                     None => {
-                        return Some(Ok((
-                            (0, 0),
-                            Token::CODE(&self.stream[self.last..]),
-                            (self.line, self.col),
-                        )))
+                        if self.last != self.stream_len {
+                            let ret = Some(Ok((
+                                (self.line, self.col),
+                                Token::CODE(&self.stream[self.last..]),
+                                (self.line, self.col),
+                            )));
+                            self.last = self.stream_len;
+                            return ret;
+                        } else {
+                            return None;
+                        }
                     }
                 }
             }

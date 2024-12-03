@@ -24,12 +24,8 @@ grammar<'input>(input: &'input str);
 
 pub SPatch: Vec<RuleType<'input>> = {
     Rule => vec![<>],
-    <mut s:SPatch> NEWLINE <r:Rule> => {s.push(r); s}
+    <mut s:SPatch> <r:Rule> => {s.push(r); s}
 }
-
-// WORD: &'input str = {
-//    <r:r"[^\s@]+"> r"[\s]*" => r
-// }
 
 Rule: RuleType<'input> = {
     AT <r:WORD> AT <h:Header> AT AT => (r, h, vec![]),
@@ -67,8 +63,7 @@ DisjBranches: Vec<DisjElems> = {
 }
 
 Disji: DisjElems = {
-    DISJ_LPAREN NEWLINE <db:DisjBranches> DISJ_RPAREN => DisjElems::DisjBranches(db),
-    //NEWLINE LPAREN NEWLINE <db:DisjBranches> DISJ_RPAREN => DisjElems::DisjBranches(db)
+    DISJ_LPAREN <db:DisjBranches> DISJ_RPAREN => DisjElems::DisjBranches(db),
 }
 
 Glob: Vec<DisjElems> = {
@@ -78,14 +73,9 @@ Glob: Vec<DisjElems> = {
     <disj:Disji> <mut g:Glob> => { g.insert(0, disj); g }
 }
 
-FString: String = {
-    CODE => <>.to_string(),
-    //<w:CODE> <fs: FString> => { let mut tmp = w.to_string(); tmp.push_str(&fs); tmp},
-}
-
 Mods: ModType = {
-    FString => (<>, vec![]),
-    <pre: FString> DOTS <mut post:Mods> => {
+    CODE => (<>.to_string(), vec![]),
+    <pre: CODE> DOTS <mut post:Mods> => {
         let tmp = pre.to_string();
         post.0.insert_str(0, &tmp);
         post.1.insert(0, 0);
@@ -101,13 +91,11 @@ extern {
 
     enum Token<'input> {
         AT => Token::AT,
-        NEWLINE => Token::LINEFEED,
         SEMICOLON => Token::SEMICOLON,
         COMMA => Token::COMMA,
         DISJ_LPAREN => Token::DISJLparen,
         DISJ_RPAREN => Token::DISJRparen,
         PIPE => Token::PIPE,
-        DOT => Token::DOT,
         DOTS => Token::DOTS,
         CODE => Token::CODE(<&'input str>),
         WORD => Token::WORD(<&'input str>)
