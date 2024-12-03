@@ -1,12 +1,31 @@
 use crate::parsing_cocci::smpl_grammar::*;
+use crate::parsing_cocci::lexer;
+use crate::parsing_cocci::lexer::Token;
 
-grammar;
+grammar<'input>(code: &'input str);
+
+// match {
+//    AT,
+// }
+// else {
+//     "...",
+//     SEMICOLON,
+//     "\n(\n",
+//     "\n)\n",
+//     "\n)"
+// }
+// else {
+//     //r"\s*[^\s]*\s*" => WORD,
+//     r"\s*.+\s*" => WORD,
+//     _
+// }
+
 
 // type SpatchType = (&'input str, Vec<usize>);
 
 pub SPatch: Vec<RuleType<'input>> = {
     Rule => vec![<>],
-    <mut s:SPatch> "\n" <r:Rule> => {s.push(r); s}
+    <mut s:SPatch> NEWLINE <r:Rule> => {s.push(r); s}
 }
 
 // WORD: &'input str = {
@@ -14,23 +33,24 @@ pub SPatch: Vec<RuleType<'input>> = {
 // }
 
 Rule: RuleType<'input> = {
-    "@" <r:WORD> "@" <h:Header> "@@" => (r, h, vec![]),
-    "@" <r:WORD> "@" <h:Header> "@@" <d:Glob> => (r, h, d)
-}
+    AT <r:WORD> AT <h:Header> AT AT => (r, h, vec![]),
+    AT <r:WORD> AT <h:Header> AT AT <d:Glob> => (r, h, d),
+    AT AT <h:Header> AT AT => ("", h, vec![]),
+    AT AT <h:Header> AT AT <d:Glob> => ("", h, d),
 
-RuleName: &'input str = {
-    // TODO: Add depends
-    WORD
+    AT <r:WORD> AT AT AT => (r, vec![], vec![]),
+    AT <r:WORD> AT AT AT <d:Glob> => (r, vec![], d),
+    AT AT AT AT => ("", vec![], vec![]),
+    AT AT AT AT <d:Glob> => ("", vec![], d),
 }
 
 Header = {
-    "" => vec![],
     MetavarDecls
 }
 
 MetavarDecls: Vec<Metavar<'input>> = {
-    <t:MetavarType> <def:MetavarDef> ";" => vec![make_metavar(t, def)],
-    <decls:MetavarDecls> <mty: MetavarType> <def:MetavarDef> ";" => add_metavar(decls, mty, def)
+    <t:MetavarType> <def:MetavarDef> SEMICOLON => vec![make_metavar(t, def)],
+    <decls:MetavarDecls> <mty: MetavarType> <def:MetavarDef> SEMICOLON => add_metavar(decls, mty, def)
 }
 
 MetavarType: &'input str = {
@@ -39,17 +59,17 @@ MetavarType: &'input str = {
 
 MetavarDef: Vec<&'input str> = {
     WORD => vec![<>],
-    <mut defs:MetavarDef> "," <ident:WORD> => { defs.push(ident); defs }
+    <mut defs:MetavarDef> COMMA <ident:WORD> => { defs.push(ident); defs }
 }
 
 DisjBranches: Vec<DisjElems> = {
-    <d1: Glob> "|" <d2:Glob> => vec![DisjElems::DisjBranches(d1), DisjElems::DisjBranches(d2)],
-    <mut d:DisjBranches> "|" <m:Glob> => {d.push(DisjElems::DisjBranches(m)); d}
+    <d1: Glob> PIPE <d2:Glob> => vec![DisjElems::DisjBranches(d1), DisjElems::DisjBranches(d2)],
+    <mut d:DisjBranches> PIPE <m:Glob> => {d.push(DisjElems::DisjBranches(m)); d}
 }
 
 Disji: DisjElems = {
-    "\n(\n" <db:DisjBranches> "\n)\n" => DisjElems::DisjBranches(db),
-    "\n(\n" <db:DisjBranches> "\n)" => DisjElems::DisjBranches(db)
+    DISJ_LPAREN NEWLINE <db:DisjBranches> DISJ_RPAREN => DisjElems::DisjBranches(db),
+    //NEWLINE LPAREN NEWLINE <db:DisjBranches> DISJ_RPAREN => DisjElems::DisjBranches(db)
 }
 
 Glob: Vec<DisjElems> = {
@@ -60,7 +80,7 @@ Glob: Vec<DisjElems> = {
 }
 
 SpecialChars: &'input str = {
-    ";", "@", ".", "(", ")"
+    SEMICOLON, AT, DOT
 }
 
 FString: String = {
@@ -70,10 +90,14 @@ FString: String = {
     <w:WORD> <fs: FString> => { let mut tmp = w.to_string(); tmp.push_str(&fs); tmp},
 }
 
+DOTS: &'input str = {
+    DOT DOT DOT
+}
+
 Mods: ModType = {
     FString => (<>, vec![]),
-    <pre: FString> "..." <mut post:Mods> => {
-        let mut tmp = pre.to_string();
+    <pre: FString> DOTS <mut post:Mods> => {
+        let tmp = pre.to_string();
         post.0.insert_str(0, &tmp);
         post.1.insert(0, 0);
         post.1.iter_mut().for_each(|x| *x = *x + pre.len());
@@ -81,17 +105,20 @@ Mods: ModType = {
     },
 }
 
-match {
-    "@",
-    "@@",
-    "...",
-    ";",
-    "\n(\n",
-    "\n)\n",
-    "\n)"
-}
-else {
-    //r"\s*[^\s]*\s*" => WORD,
-    r"\s*\w+\s*" => WORD,
-    _
+
+extern {
+    type Location = (usize, usize);
+    type Error = String;
+
+    enum Token<'input> {
+        AT => Token::AT,
+        NEWLINE => Token::LINEFEED,
+        SEMICOLON => Token::SEMICOLON,
+        COMMA => Token::COMMA,
+        DISJ_LPAREN => Token::DISJLPAREN,
+        DISJ_RPAREN => Token::DISJRPAREN,
+        PIPE => Token::PIPE,
+        DOT => Token::DOT,
+        WORD => Token::WORD(<&'input str>)
+    }
 }

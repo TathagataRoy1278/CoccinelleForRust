@@ -6,5 +6,6 @@ pub mod cocci_grep;
 pub mod get_constants;
 pub mod smpl_grammar;
 pub mod parse_cocci_new;
+mod lexer;
 mod free_vars;
 // pub mod scontrol_flow;
