@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::fmt::{Debug, Display};
 use std::hash::{Hash, Hasher};
 
-use crate::commons::info::EDITION;
+use crate::commons::info::{Modkind, EDITION};
 use crate::commons::util::collecttree;
 
 use super::visitor_ast0::work_node;
@@ -1191,16 +1191,6 @@ pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
     }
 
     let root = SourceFile::parse(contents, EDITION).syntax_node();
-    let wrap_node = &|lindex: &LineIndex,
-                      node: SyntaxElement,
-                      modkind: Option<String>,
-                      df: &dyn Fn(&SyntaxElement) -> Vec<Snode>|
-     -> Snode {
-        let mut wrapped = fill_wrap(&lindex, &node);
-        wrapped.setmodkind(modkind.unwrap_or(String::new()));
-        let mut kinds = vec![node.kind()];
-        let mut children = df(&node);
-        let mut node = if children.len() == 0 { Some(node) } else { None };
 
     let snode = work_node(
         &lindex,

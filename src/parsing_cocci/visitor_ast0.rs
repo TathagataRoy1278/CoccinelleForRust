@@ -8,7 +8,7 @@ use std::vec;
 use crate::{
     commons::{
         info::{
-            Modkind, COCCI_DISJ_ID, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START, WILDCARD,
+            Modkind, COCCI_DISJ_ID, EDITION, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START, WILDCARD
         },
         util::worksnode,
     },
@@ -33,7 +33,7 @@ fn ttree_to_expr_list(
 
     let lindex = LineIndex::new(&wrapped);
 
-    let parse = SourceFile::parse(&wrapped);
+    let parse = SourceFile::parse(&wrapped, EDITION);
     let errors = parse.errors();
     let mut err_str = String::new();
 
