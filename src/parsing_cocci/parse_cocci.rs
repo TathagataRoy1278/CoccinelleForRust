@@ -67,7 +67,6 @@ fn makemetavar(
         (Some(var), None, None) => {
             debugcocci!("Added Metavar {}.{}", rulename, var);
             MetaVar::new(rulename, var, metatype, false)
-                .unwrap_or_else(|| syntaxerror!(lino, "Unexpected Metavariable type"))
         }
         (Some(rulen), Some(var), None) => {
             //Inherited Metavars

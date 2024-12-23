@@ -491,6 +491,7 @@ impl Info {
     }
 }
 
+// NOT USED
 #[derive(Clone, Hash, Debug, PartialEq, Eq)]
 pub enum KeepBinding {
     UNITARY,    //Need no info
@@ -691,7 +692,7 @@ impl MetaVar {
         }
     }
 
-    pub fn new(rulename: &str, name: &str, ty: &MetavarType, isinherited: bool) -> Option<MetaVar> {
+    pub fn new(rulename: &str, name: &str, ty: &MetavarType, isinherited: bool) -> MetaVar {
         let minfo = (
             MetavarName {
                 rulename: rulename.to_string(),
@@ -701,12 +702,12 @@ impl MetaVar {
             isinherited,
         );
         match ty {
-            MetavarType::Expression => Some(Self::Exp(minfo)),
-            MetavarType::Identifier => Some(Self::Id(minfo)),
-            MetavarType::Type => Some(Self::Type(minfo)),
-            MetavarType::Lifetime => Some(Self::Lifetime(minfo)),
-            MetavarType::Parameter => Some(Self::Parameter(minfo)),
-            MetavarType::Adt(tyname) => Some(Self::Adt(tyname.clone(), minfo)),
+            MetavarType::Expression => Self::Exp(minfo),
+            MetavarType::Identifier => Self::Id(minfo),
+            MetavarType::Type => Self::Type(minfo),
+            MetavarType::Lifetime => Self::Lifetime(minfo),
+            MetavarType::Parameter => Self::Parameter(minfo),
+            MetavarType::Adt(tyname) => Self::Adt(tyname.clone(), minfo),
         }
     }
 

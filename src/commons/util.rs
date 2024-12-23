@@ -8,7 +8,7 @@ use rand::random;
 
 use crate::{
     ctl::ctl_engine::ENGINE_DOT_FILE,
-    parsing_cocci::ast0::{Mcodekind, Snode},
+    parsing_cocci::{ast0::{Mcodekind, Snode}, smpl_grammar::DisjElems},
     parsing_rs::{
         ast_rs::{Rcode, Rnode},
         control_flow::Rflow,
