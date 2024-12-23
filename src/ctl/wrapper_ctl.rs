@@ -374,7 +374,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
             ctl
         } else if snode.children.len() == 1 {
             // eprintln!("{:?}:{:?}", snode.children, snode.children[0].kinds());
-
+            
             // No specific checks like for IF ann Binexpr have been put here
             // because only artifical nodes like fake and dots can be single
             // children
@@ -523,17 +523,11 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
 
                 snode = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| x.wrapper.metavar.ismeta());
-                ctl = aux!(
-                    snode,
-                    Some(ctl),
-                    spb,
-                    ln,
-                    Connector::CAX,
-                    WrapperOptions::NoParenMvar
-                );
+                ctl = aux!(snode, Some(ctl), spb, ln, Connector::CAX, WrapperOptions::NoParenMvar);
             }
             get_kind_pred(ctl, parent_kinds, prev_is_mvar)
-        } else {
+        } 
+        else {
             let parent_kinds = snode.kinds();
             let mut rev_iter = snode.children.iter().rev().peekable();
             let mut snode = rev_iter.next().unwrap();

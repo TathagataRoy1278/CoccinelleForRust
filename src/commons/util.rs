@@ -60,9 +60,9 @@ macro_rules! debugcocci {
         }
     };
 
-    ($closure:tt) => {
+    ($closure:stmt;) => {
         if log::log_enabled!(log::Level::Debug) {
-            $closure()
+            $closure
         }
     }
 }
@@ -168,12 +168,12 @@ pub fn worktree(mut node: &mut Snode, f: &mut dyn FnMut(&mut Snode)) {
     }
 }
 
-pub fn worktree_pure<'a>(node: &'a Snode, f: &mut impl FnMut(&'a Snode)) {
+pub fn worksnode_pure<'a>(node: &'a Snode, f: &mut impl FnMut(&'a Snode)) {
     //use async function to wrap the for loop
     //for other cases TODO
     f(node);
     for child in &node.children {
-        worktree_pure(child, f);
+        worksnode_pure(child, f);
     }
 }
 
@@ -234,7 +234,6 @@ pub fn isexpr(node1: &Snode) -> bool {
         | RECORD_EXPR
         | RECORD_EXPR_FIELD_LIST
         | RECORD_EXPR_FIELD
-        | BOX_EXPR
         | CALL_EXPR
         | INDEX_EXPR
         | METHOD_CALL_EXPR
