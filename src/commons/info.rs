@@ -93,6 +93,23 @@ impl ParseInfo {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Modkind {
+    Minus,
+    Plus,
+    Star,
+    Context,
+}
+
+impl Modkind {
+    pub fn is_context(&self) -> bool {
+        match self {
+            Modkind::Minus | Modkind::Plus | Modkind::Star => false,
+            Modkind::Context => true,
+        }
+    }
+}
+
 pub enum ParseError {
     TARGETERROR(String, String),
     //This means there has been an error in parsing the target file
@@ -101,17 +118,28 @@ pub enum ParseError {
                                        //It contains the rulename, error, the unparsed file
 }
 
+pub const MINUS_MOD_START: &str = "/*_COCCI_-s_COCCI_*/";
+pub const MINUS_MOD_END: &str = "/*_COCCI_-e_COCCI_*/";
+
+pub const PLUS_MOD_START: &str = "/*_COCCI_+s_COCCI_*/";
+pub const PLUS_MOD_END: &str = "/*_COCCI_+e_COCCI_*/";
+
 pub const WILDCARD_NAME: &str = "COCCI_DOT_DOT_DOTS";
 pub const WILDCARD: &str = "/*COCCI_DOT_DOT_DOTS*/";
 
 pub const COCCI_DISJ_NAME: &str = "__COCCI_DISJ__!";
+pub const COCCI_DISJ_ID: &str = "__COCCI_DISJ__";
+pub const COCCI_DISJ_DELIM: &str = "_COCCI___DELIM___COCCI_";
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Unknown;
 
-
-pub const L_BROS: [SyntaxKind; 4] =
-    [SyntaxKind::L_BRACK, SyntaxKind::L_ANGLE, SyntaxKind::L_CURLY, SyntaxKind::L_PAREN];
+pub const L_BROS: [SyntaxKind; 4] = [
+    SyntaxKind::L_BRACK,
+    SyntaxKind::L_ANGLE,
+    SyntaxKind::L_CURLY,
+    SyntaxKind::L_PAREN,
+];
 
 pub const R_BROS: [SyntaxKind; 4] =
     [SyntaxKind::R_BRACK, SyntaxKind::R_ANGLE, SyntaxKind::R_CURLY, SyntaxKind::R_PAREN];

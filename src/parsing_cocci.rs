@@ -8,4 +8,5 @@ pub mod smpl_grammar;
 pub mod parse_cocci_new;
 pub mod lexer;
 mod free_vars;
+pub mod disjunctions;
 // pub mod scontrol_flow;

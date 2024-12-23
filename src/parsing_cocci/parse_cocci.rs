@@ -14,13 +14,22 @@ use core::panic;
 /// (+/-) code
 use std::{collections::HashSet, rc::Rc, vec};
 
+// use itertools::Itertools;
+
+use itertools::Itertools;
 use ra_parser::SyntaxKind;
 
-use super::ast0::{wrap_root, Mcodekind, MetaVar, MetavarName, Snode};
+use super::{
+    ast0::{wrap_root, Mcodekind, MetaVar, MetavarName, Snode},
+    disjunctions::process_disjs,
+};
 use crate::{
     commons::{
-        info::{COCCI_DISJ_NAME, WILDCARD},
-        util::{self, attach_pluses_back, attach_pluses_front, collecttree, worksnode, },
+        info::{
+            COCCI_DISJ_DELIM, COCCI_DISJ_NAME, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START,
+            WILDCARD,
+        },
+        util::{self, attach_pluses_back, attach_pluses_front, collecttree, worksnode},
     },
     ctl::{
         ctl_ast::{GenericCtl, GenericSubst},
@@ -29,7 +38,7 @@ use crate::{
     },
     debugcocci,
     engine::ctl_cocci::{BoundValue, Predicate},
-    parsing_cocci::ast0::MetavarType,
+    parsing_cocci::ast0::{MetavarType, SnodeMutRef},
     syntaxerror,
 };
 
@@ -88,7 +97,11 @@ fn makemetavar(
                 let inhertedvar = mvar.makeinherited();
                 return inhertedvar;
             } else {
-                syntaxerror!(lino, format!("No such metavariable in rule {}", rule.name), varname)
+                syntaxerror!(
+                    lino,
+                    format!("No such metavariable in rule {}", rule.name),
+                    varname
+                )
             }
         }
         _ => syntaxerror!(lino, "Invalid meta-variable name", varname),
@@ -120,12 +133,7 @@ impl Patch {
             let mut freevars: Vec<MetaVar> = metavars.clone();
             let mut work = |node: &mut Snode| {
                 //The if statement below lists the types of metavariables allowed
-                if node.isexpr()
-                    || node.istype()
-                    || node.isid()
-                    || node.islifetime()
-                    || node.isparam()
-                {
+                if node.isexpr() || node.istype() || node.isid() || node.islifetime() || node.isparam() {
                     let stmp = node.getstring(); //FIX ME should not convert to string before checking
                     if let Some(mvar) = metavars.iter().find(|x| x.getname() == stmp) {
                         debugcocci!("MetaVar found - {:?}", mvar);
@@ -148,66 +156,128 @@ impl Patch {
         setmetavars_aux(&mut self.minus, metavars);
     }
 
-    fn setminus(&mut self) {
-        let mut tagmods =
-            |node: &mut Snode, (lino, modifier): (usize, Mcodekind)| -> (usize, Mcodekind) {
-                let (start, end) = node.wrapper.getlinenos();
+    // fn set_minus(&mut self) {
+    //     fn aux(node: &mut Snode, modkind: ModKind) {
+    //         // if node.
+    //     }
+    // }
 
-                match node.wrapper.mcodekind {
-                    Mcodekind::Context(_, _) => {
-                        if lino == 0 {
-                            return (0, Mcodekind::Context(vec![], vec![]));
-                        } else if start == lino && start == end {
-                            //debugstart
-                            if node.children.len() == 0 {
-                                debugcocci!(
-                                    "Setting {}:{:?} to modifier:- {:?}",
-                                    node.getstring(),
-                                    node.kinds(),
-                                    modifier
-                                );
-                            } //debugend
-
-                            node.wrapper.is_modded = true;
-                            node.wrapper.mcodekind = modifier.clone();
-                            return (lino, modifier);
-                            //everytime lino is not 0, modkind is
-                            //a Some value
-                        } else if start == lino && start != end {
-                            //this node spills onto the next line
-                            node.wrapper.is_modded = true;
-                            return (lino, modifier.clone());
+    fn make_snodes_from_str(minusbuf: &str, plusbuf: &str) -> Patch {
+        fn aux(st: &str) -> Snode {
+            match wrap_root(st) {
+                Ok(node) => node,
+                Err(errs) => {
+                    let mut new_str = String::new();
+                    // check if the changes are due to disjunctions being
+                    // an expr and not an stmt
+                    if errs.iter().any(|x| {
+                        !x.info.contains("expected SEMICOLON")
+                            && !x.info.contains("missing type for function parameter")
+                    }) {
+                        for err in errs {
+                            eprintln!("Error in parsing the plus Buffer:\n{}", err);
                         }
-                        return (0, Mcodekind::Context(vec![], vec![]));
+                        panic!("Unparsable Semantic Patch")
                     }
-                    Mcodekind::Plus | Mcodekind::Minus(_) | Mcodekind::Star => {
-                        //println!("NODE - {}, {}", node.getstring());
-                        if start == end {
-                            //debugstart
-                            if node.children.len() == 0 {
-                                debugcocci!(
-                                    "Setting {}:{:?} to modifier:- {:?}",
-                                    node.getstring(),
-                                    node.kinds(),
-                                    modifier
-                                );
-                            } //debugend
 
-                            node.wrapper.is_modded = true;
-                            //already marked pre mod setting
-                            //node.wrapper.mcodekind = modifier.clone();
-                            return (start, node.wrapper.mcodekind.clone());
+                    let lines_to_change = errs
+                        .into_iter()
+                        .filter_map(|x| {
+                            if x.info.contains("expected SEMICOLON") {
+                                Some(x.line as usize)
+                            } else {
+                                None
+                            }
+                        })
+                        .collect_vec();
+                    st.lines().into_iter().enumerate().for_each(|(ind, x)| {
+                        if lines_to_change.contains(&ind) {
+                            new_str.push_str(&x.to_string());
+                            new_str.push(';');
+                            new_str.push('\n');
                         } else {
-                            let tmpmod = node.wrapper.mcodekind.clone();
-                            node.wrapper.mcodekind = Mcodekind::Context(vec![], vec![]);
-                            return (start, tmpmod);
+                            new_str.push_str(&x.to_string());
+                            new_str.push('\n');
                         }
+                    });
+                    eprintln!("new_sr {}", new_str);
+                    aux(&new_str)
+                }
+            }
+        }
+        Patch {
+            minus: aux(minusbuf),
+            plus: aux(plusbuf),
+        }
+    }
+
+    fn _set_minus_old(&mut self) {
+        let mut tagmods = |node: &mut Snode, (lino, modifier): (usize, Mcodekind)| -> (usize, Mcodekind) {
+            let (start, end) = node.wrapper.getlinenos();
+
+            match node.wrapper.mcodekind {
+                Mcodekind::Context(_, _) => {
+                    if lino == 0 {
+                        return (0, Mcodekind::Context(vec![], vec![]));
+                    } else if start == lino && start == end {
+                        //debugstart
+                        if node.children.len() == 0 {
+                            debugcocci!(
+                                "Setting {}:{:?} to modifier:- {:?}",
+                                node.getstring(),
+                                node.kinds(),
+                                modifier
+                            );
+                        } //debugend
+
+                        node.wrapper.is_modded = true;
+                        node.wrapper.mcodekind = modifier.clone();
+                        return (lino, modifier);
+                        //everytime lino is not 0, modkind is
+                        //a Some value
+                    } else if start == lino && start != end {
+                        //this node spills onto the next line
+                        node.wrapper.is_modded = true;
+                        return (lino, modifier.clone());
+                    }
+                    return (0, Mcodekind::Context(vec![], vec![]));
+                }
+                Mcodekind::Plus | Mcodekind::Minus(_) | Mcodekind::Star => {
+                    //println!("NODE - {}, {}", node.getstring());
+                    if start == end {
+                        //debugstart
+                        if node.children.len() == 0 {
+                            debugcocci!(
+                                "Setting {}:{:?} to modifier:- {:?}",
+                                node.getstring(),
+                                node.kinds(),
+                                modifier
+                            );
+                        } //debugend
+
+                        node.wrapper.is_modded = true;
+                        //already marked pre mod setting
+                        //node.wrapper.mcodekind = modifier.clone();
+                        return (start, node.wrapper.mcodekind.clone());
+                    } else {
+                        let tmpmod = node.wrapper.mcodekind.clone();
+                        node.wrapper.mcodekind = Mcodekind::Context(vec![], vec![]);
+                        return (start, tmpmod);
                     }
                 }
-            };
+            }
+        };
 
-        worksnode(&mut self.plus, (0, Mcodekind::Context(vec![], vec![])), &mut tagmods);
-        worksnode(&mut self.minus, (0, Mcodekind::Context(vec![], vec![])), &mut tagmods);
+        worksnode(
+            &mut self.plus,
+            (0, Mcodekind::Context(vec![], vec![])),
+            &mut tagmods,
+        );
+        worksnode(
+            &mut self.minus,
+            (0, Mcodekind::Context(vec![], vec![])),
+            &mut tagmods,
+        );
     }
 
     pub fn group_dots(&mut self) {
@@ -215,7 +285,12 @@ impl Patch {
     }
 
     pub fn process_dots(&mut self) {
+        self.group_dots();
         process_dots_plus(&mut self.minus);
+    }
+
+    pub fn process_disjs(self, _has_type: bool) -> Self {
+        process_disjs(self, _has_type)
     }
 
     //remove let from around the type
@@ -273,7 +348,10 @@ impl Patch {
     // }
 
     pub fn tag_plus(&mut self) {
-        fn tagplus_aux(achildren1: Vec<&mut Snode>, bchildren1: Vec<&mut Snode>) -> Vec<Snode> {
+        fn tagplus_aux<'a>(
+            achildren1: Vec<SnodeMutRef<'a>>,
+            bchildren1: Vec<SnodeMutRef<'a>>,
+        ) -> Result<Vec<&'a mut Snode>, ()> {
             //There is no need to propagate pluses
             //because a plus cannot exist without code around it
             //when a '+' mod is written an ast is pushed at that
@@ -283,63 +361,112 @@ impl Patch {
             let mut pvec: Vec<Snode> = vec![];
             let mut achildren = achildren1.into_iter();
             let mut bchildren = bchildren1.into_iter();
+            let mut lasta = vec![];
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
                 // eprintln!("{:?} {:?}", a, b);
-                match (&mut a, &b) {
+                match (a, b) {
                     (Some(ak), Some(bk)) => {
-                        match (&ak.wrapper.mcodekind, &bk.wrapper.mcodekind) {
-                            (Mcodekind::Minus(_), _) => {
-                                //minus code
-                                //with any thing other than a plus
-                                // eprintln!("Comes with {:?}", pvec);
+                        if ak.is_disj() || bk.is_disj() {
+                            assert!(ak.is_disj() && bk.is_disj());
+                            let disjid = ak.get_disj_id().unwrap();
+                            let mut at = ak.get_disj().unwrap();
+                            let mut bt = bk.get_disj().unwrap();
 
-                                // pvec should be empty. because if plus is persent
-                                // before minus the minus is consumed before
-                                // the plus is encountered
-                                assert_eq!(pvec.len(), 0);
+                            assert_eq!(at.len(), bt.len());
+                            let len = at.len();
 
-                                // attach_pluses_front(ak, pvec);
-                                // pvec = vec![];
-                                a = achildren.next();
+                            let mut tmp = vec![];
+                            // swap_remove used because we dont care about order
+                            for _ in 0..len {
+                                tmp.extend(
+                                    tagplus_aux(at.swap_remove(0), bt.swap_remove(0)).expect(&format!(
+                                        "[Error] Error while tagging Disjunction {}",
+                                        disjid
+                                    )),
+                                );
                             }
-                            (_, Mcodekind::Plus) => {
-                                pvec.push((*bk).clone());
-                                b = bchildren.next();
-                            }
-                            (Mcodekind::Context(_, _), Mcodekind::Context(_, _)) => {
-                                //context code
-                                //with context code
-                                // if ak.wrapper.isdisj {
-                                //     //DISJUNCTIONS ARE THE ONLY PART
-                                //     //WHERE PLUSES ARE ADDED TO A NODE
-                                //     //AND NOT A TOKEN
-                                //     ak.wrapper.mcodekind.push_pluses_front(pvec);
-                                //     //ak.wrapper.plusesbef.extend(pvec);
-                                // } else {
+                            lasta = tmp;
 
-                                attach_pluses_front(ak, pvec);
+                            a = achildren.next();
+                            b = bchildren.next();
+                        } else {
+                            match (
+                                &ak.get_snode_ref().unwrap().wrapper.mcodekind,
+                                &bk.get_snode_ref().unwrap().wrapper.mcodekind,
+                            ) {
+                                (Mcodekind::Minus(_), _) => {
+                                    //minus code
+                                    //with any thing other than a plus
+                                    // eprintln!("Comes with {:?}", pvec);
 
-                                pvec = vec![];
-                                a = achildren.next();
-                                b = bchildren.next();
-                            }
-                            (Mcodekind::Star, Mcodekind::Star) => {
-                                a = achildren.next();
-                                b = bchildren.next();
-                            }
-                            (Mcodekind::Star, _) | (_, Mcodekind::Star) => {
-                                panic!("Minus and Plus buffers do not have matching stars");
-                            }
-                            _ => {
-                                panic!("There are plusses in the minus buffer, or minuses in the plus buffer.");
+                                    // pvec should be empty. because if plus is persent
+                                    // before minus the minus is consumed before
+                                    // the plus is encountered
+                                    assert_eq!(pvec.len(), 0);
+
+                                    // attach_pluses_front(ak, pvec);
+                                    // pvec = vec![];
+
+                                    if ak.get_snode_ref().unwrap().is_dots {
+                                        lasta = vec![]
+                                    } else {
+                                        lasta = vec![ak.get_snode().unwrap()];
+                                    }
+                                    a = achildren.next();
+                                    b = Some(bk);
+                                }
+                                (_, Mcodekind::Plus) => {
+                                    pvec.push((*bk.get_snode_ref().unwrap()).clone());
+                                    a = Some(ak);
+                                    b = bchildren.next();
+                                }
+                                (Mcodekind::Context(_, _), Mcodekind::Context(_, _)) => {
+                                    //context code
+                                    //with context code
+                                    // if ak.wrapper.isdisj {
+                                    //     //DISJUNCTIONS ARE THE ONLY PART
+                                    //     //WHERE PLUSES ARE ADDED TO A NODE
+                                    //     //AND NOT A TOKEN
+                                    //     ak.wrapper.mcodekind.push_pluses_front(pvec);
+                                    //     //ak.wrapper.plusesbef.extend(pvec);
+                                    // } else {
+
+                                    let is_dots = ak.get_snode_ref().unwrap().is_dots;
+                                    let snode = ak.get_snode().unwrap();
+                                    attach_pluses_front(snode, pvec);
+
+                                    pvec = vec![];
+                                    if is_dots {
+                                        lasta = vec![];
+                                    } else {
+                                        lasta = vec![snode];
+                                    }
+                                    a = achildren.next();
+                                    b = bchildren.next();
+                                }
+                                (Mcodekind::Star, Mcodekind::Star) => {
+                                    // lasta = vec![ak.get_snode().unwrap()];
+                                    // a = achildren.next();
+                                    // b = bchildren.next();
+                                    panic!("The star modifier is under maintainane");
+                                }
+                                (Mcodekind::Star, _) | (_, Mcodekind::Star) => {
+                                    panic!("Minus and Plus buffers do not have matching stars");
+                                }
+                                _ => {
+                                    panic!(
+                                    "There are plusses in the minus buffer, or minuses in the plus buffer."
+                                );
+                                }
                             }
                         }
                     }
-                    (None, Some(bk)) => match bk.wrapper.mcodekind {
+                    (None, Some(bk)) => match bk.get_snode_ref().unwrap().wrapper.mcodekind {
                         Mcodekind::Plus => {
-                            pvec.push((*bk).clone());
+                            pvec.push((*bk.get_snode_ref().unwrap()).clone());
+                            a = None;
                             b = bchildren.next();
                         }
                         _ => {
@@ -354,20 +481,29 @@ impl Patch {
                     }
                 }
             }
-        return pvec;
+
+            if pvec.len() != 0 {
+                if lasta.is_empty() {
+                    return Err(());
+                }
+                //Plus statements exist after
+                //the context and need to be attached to the
+                //closes context above/before
+                lasta
+                    .into_iter()
+                    .for_each(|x| attach_pluses_back(x, pvec.clone()));
+                // attach_pluses_back(lasta.unwrap().get_last_elem_mut(), pvec);
+                return Ok(vec![]);
+            } else {
+                return Ok(lasta);
+            }
         }
 
-        let v1 = self.minus.into_preorder();
-        let v2 = self.plus.into_preorder();
+        let v1 = self.minus.into_preorder_mut();
+        let v2 = self.plus.into_preorder_mut();
         // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
-        let pvec = tagplus_aux(v1, v2);
-
-        if pvec.len() != 0 {
-            //Plus statements exist after
-            //the context and need to be attached to the
-            //closes context above/before
-            attach_pluses_back(&mut self.minus, pvec);
-        }
+        tagplus_aux(v1, v2)
+            .expect("[Error] Error merging plus and minus trees while parsing semantic patch.");
     }
 
     pub fn getunusedmetavars(&self, mut bindings: Vec<MetaVar>) -> Vec<MetaVar> {
@@ -379,8 +515,7 @@ impl Patch {
             | MetaVar::Type(info)
             | MetaVar::Parameter(info)
             | MetaVar::Adt(_, info) => {
-                if let Some(index) =
-                    bindings.iter().position(|node| node.getname() == info.0.varname)
+                if let Some(index) = bindings.iter().position(|node| node.getname() == info.0.varname)
                 //only varname is checked because a rule cannot have two metavars with same name but
                 //different rulenames
                 {
@@ -523,7 +658,7 @@ fn group_dots(snode: &Snode) -> Snode {
 
     let rchildren = snode.children.iter();
     let mut nchidlren: Vec<Snode> = vec![];
-    let mut prev: Option<Snode> = None;//unwrap because the list is not empty
+    let mut prev: Option<Snode> = None; //unwrap because the list is not empty
     let mut prev_dot: Option<Snode> = None;
 
     for child in rchildren {
@@ -536,37 +671,37 @@ fn group_dots(snode: &Snode) -> Snode {
                 dots.children = vec![prev_dot.unwrap()];
                 prev_dot = Some(dots);
                 prev = None;
-            },
+            }
             (true, true, false) => {
                 // ...        b        c
                 // ^prev_dots ^prev    ^child
                 nchidlren.push(prev_dot.unwrap());
                 prev = Some(child);
                 prev_dot = None;
-            },
+            }
             (true, false, true) => {
                 // ... x ...
                 //not possible
                 panic!("Not possible")
-            },
+            }
             (true, false, false) => {
                 // ... x c
                 prev_dot.as_mut().unwrap().children.push(child.clone());
                 prev = Some(child);
-            },
+            }
             (false, true, true) => {
                 //b ...
                 let mut dots = Snode::make_wildcard(child.wrapper.mcodekind);
                 dots.children = vec![prev.unwrap()];
                 prev = None;
                 prev_dot = Some(dots);
-            },
+            }
             (false, true, false) => {
                 // a b c
                 nchidlren.push(prev.unwrap());
                 prev = Some(child);
                 prev_dot = None;
-            },
+            }
             (false, false, true) => {
                 // x x ...
                 //starts with ...
@@ -574,35 +709,35 @@ fn group_dots(snode: &Snode) -> Snode {
                 dots.children = vec![Snode::make_fake()];
                 prev = None;
                 prev_dot = Some(dots);
-            },
+            }
             (false, false, false) => {
                 //x x b
                 //start
                 prev = Some(child);
                 prev_dot = None;
-            },
+            }
         }
     }
 
     match (prev_dot.is_some(), prev.is_some()) {
         (true, true) => {
-            //... a 
+            //... a
             nchidlren.push(prev_dot.unwrap());
-        },
+        }
         (true, false) => {
             //ends with ...
             let mut dot = prev_dot.unwrap();
             dot.children.push(Snode::make_fake());
             nchidlren.push(dot);
-        },
+        }
         (false, true) => {
             //a b
             nchidlren.push(prev.unwrap());
-        },
+        }
         (false, false) => {
             //x
             panic!("Not possibe")
-        },
+        }
     }
 
     let mut snode = snode.clone_without_children();
@@ -618,8 +753,7 @@ fn process_dots_plus(snode: &mut Snode) {
     fn aux(snode: &mut Snode, pluses: Vec<Snode>) {
         if snode.is_dots {
             aux(&mut snode.children[0], pluses);
-        }
-        else {
+        } else {
             attach_pluses_back(snode, pluses);
         }
     }
@@ -647,18 +781,18 @@ fn process_dots_plus(snode: &mut Snode) {
 //     let (_, mut prev) = rchildren.next().unwrap();//unwrap because the list is not empty
 //     let mut prev_dot: Option<Snode> = if prev.is_dots {
 //         todo!()//make an empty Snode here
-//     } else { 
-//         None 
+//     } else {
+//         None
 //     };
 
 //     for (i, child ) in rchildren {
 //         if child.is_dots {
 //             let mut dots = Snode::make_wildcard();
-//             let dchild = if prev_dot.is_none() { 
-//                 vec![prev.clone()] 
+//             let dchild = if prev_dot.is_none() {
+//                 vec![prev.clone()]
 //             } else {
-//                 let child = prev_dot.unwrap(); 
-//                 vec![child] 
+//                 let child = prev_dot.unwrap();
+//                 vec![child]
 //             };
 //             dots.children = dchild;
 //             prev_dot = Some(dots);
@@ -679,43 +813,23 @@ fn get_body(snode: &mut Snode) {
 }
 
 /// Turns values from handlemods into a patch object
-fn getpatch(
-    plusbuf: &str,
-    minusbuf: &str,
-    llino: usize,
-    metavars: &Vec<MetaVar>,
-    hastype: bool,
-) -> Patch {
+fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<MetaVar>, hastype: bool) -> Patch {
     let plusbuf = format!("{}{}", "\n".repeat(llino), plusbuf);
     let minusbuf = format!("{}{}", "\n".repeat(llino), minusbuf);
-    let mut p = Patch {
-        plus: {
-            match wrap_root(plusbuf.as_str()) {
-                Ok(node) => node,
-                Err(errstr) => {
-                    eprintln!("Error in parsing Plus Buffer: {}", errstr);
-                    panic!("Unparsable Semantic Patch")
-                }
-            }
-        },
-        minus: match wrap_root(minusbuf.as_str()) {
-            Ok(node) => node,
-            Err(errstr) => {
-                eprintln!("Error in parsing Minus Buffer: {}", errstr);
-                panic!("Unparsable Semantic Patch")
-            }
-        },
-    };
+
+    let mut p = Patch::make_snodes_from_str(&minusbuf, &plusbuf);
+    p = p.process_disjs(hastype);
+    // p.minus.print_tree_kinds();
+    // eprintln!("plyus");
+    // p.plus.print_tree_kinds();
+    // panic!();
     p.fix_dots();
-    // p.plus.print_tree();
-    // p.minus.print_tree();
     p.setmetavars(metavars);
-    p.setminus();
+    p.minus.print_tree_kinds();
     get_body(&mut p.minus);
     get_body(&mut p.plus);
     p.striplet(hastype);
     p.tag_plus();
-    p.group_dots();
     p.process_dots();
     p
 }
@@ -768,13 +882,17 @@ fn buildrule(
 
     plusbuf.push_str("}");
     minusbuf.push_str("}");
-    // eprintln!("plusbuf - {}", plusbuf);
-    // eprintln!("minusbuf - {}", minusbuf);
+    eprintln!("plusbuf - {}", plusbuf);
+
     let currpatch = getpatch(&plusbuf, &minusbuf, lastruleline, &metavars, istype);
     let unusedmetavars = currpatch.getunusedmetavars(metavars.clone());
 
     for metavar in &unusedmetavars {
-        eprintln!("Warning: Unused metavariable {}.{}", metavar.getrulename(), metavar.getname());
+        eprintln!(
+            "Warning: Unused metavariable {}.{}",
+            metavar.getrulename(),
+            metavar.getname()
+        );
         if let Some(index) = metavars.iter().position(|x| x.getname() == metavar.getname()) {
             //All this will be optimised when using hashsets
             metavars.remove(index);
@@ -820,8 +938,7 @@ pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, S
             minusbuf.push_str(&format!("{}{}", WILDCARD, '\n'));
             plusbuf.push_str(&format!("{}{}", WILDCARD, '\n'));
             continue;
-        }
-        else if line.trim_end() == ("-...") {
+        } else if line.trim_end() == ("-...") {
             minusbuf.push_str(&format!("/*-*/{}{}", WILDCARD, '\n'));
             plusbuf.push('\n');
             continue;
@@ -836,7 +953,13 @@ pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, S
                     ));
                 }
                 hastforms = true;
-                plusbuf.push_str(&format!("{}{}{}", "/*+*/", &line[1..], '\n'));
+                plusbuf.push_str(&format!(
+                    "{}{}{}{}",
+                    PLUS_MOD_START,
+                    &line[1..],
+                    PLUS_MOD_END,
+                    '\n'
+                ));
                 minusbuf.push('\n');
             }
             Some('-') => {
@@ -847,25 +970,33 @@ pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, S
                     ));
                 }
                 hastforms = true;
-                minusbuf.push_str(&format!("{}{}{}", "/*-*/", &line[1..], '\n'));
+                minusbuf.push_str(&format!(
+                    "{}{}{}{}",
+                    MINUS_MOD_START,
+                    &line[1..],
+                    MINUS_MOD_END,
+                    '\n'
+                ));
                 plusbuf.push('\n');
             }
             Some('(') => {
-                let holder = &format!("{}[", COCCI_DISJ_NAME);
+                let holder = &format!("{}[\n", COCCI_DISJ_NAME);
                 plusbuf.push_str(holder);
                 minusbuf.push_str(holder);
                 indisj += 1;
             }
             Some('|') => {
-                let holder = "***|***\n";
-                plusbuf.push_str(holder);
-                minusbuf.push_str(holder);
+                let holder = COCCI_DISJ_DELIM;
+                plusbuf.push_str(&format!(" {}\n ", holder));
+                minusbuf.push_str(&format!(" {}\n ", holder));
             }
             Some(')') => {
                 if indisj == 0 {
-                    syntaxerror!(lino, 
+                    syntaxerror!(
+                        lino,
                         "Disjunction does not exist. ')' in column 0 is only used for closing disjunctions. \n\
-                        Put a space before ')' if not a part of disjunction.")
+                        Put a space before ')' if not a part of disjunction."
+                    )
                 }
                 plusbuf.push_str("]\n");
                 minusbuf.push_str("]\n");
@@ -927,10 +1058,7 @@ pub fn handle_metavar_decl(
                 if !metavars.iter().any(|x| x.getname() == var) {
                     metavars.push(makemetavar(rules, rulename, &var, &ty, lino));
                 } else {
-                    syntaxerror!(
-                        offset + lino,
-                        format!("Redefining {:?} metavariable {}", ty, var)
-                    );
+                    syntaxerror!(offset + lino, format!("Redefining {:?} metavariable {}", ty, var));
                 }
             }
         }

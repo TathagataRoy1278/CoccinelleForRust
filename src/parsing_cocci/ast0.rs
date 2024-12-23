@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::fmt::{Debug, Display};
 use std::hash::{Hash, Hasher};
 
-use crate::commons::info::EDITION;
+use crate::commons::info::{Modkind, EDITION};
 use crate::commons::util::collecttree;
 
 use super::visitor_ast0::work_node;
@@ -13,14 +13,104 @@ use ra_ide_db::line_index::{LineCol, LineIndex};
 use ra_parser::SyntaxKind;
 use ra_syntax::{SourceFile, SyntaxElement, SyntaxNode};
 
+pub struct SyntaxErrInfo {
+    pub node_str: String,
+    pub info: String,
+    pub line: u32,
+    pub col: u32,
+}
+
+impl Display for SyntaxErrInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}\n{} at line {} and col {}",
+            self.node_str, self.info, self.line, self.col
+        )
+    }
+}
+
+impl Debug for SyntaxErrInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "[DEBUG] {}\n{} at line {} and col {}",
+            self.node_str, self.info, self.line, self.col
+        )
+    }
+}
+
+
+
+#[derive(PartialEq, Eq)]
+pub(crate) enum SnodeMutRef<'a> {
+    Snode(&'a mut Snode),
+    Disj(usize, Vec<Vec<SnodeMutRef<'a>>>),
+    //Disj node, branches
+}
+
+// impl Clone for SnodeMutRef<'_> {
+//     fn clone(&self) -> Self {
+//         match self {
+//             Self::Snode(arg0) => Self::Snode(*arg0),
+//             Self::Disj(arg0) => Self::Disj(*arg0),
+//         }
+//     }
+// }
+
+impl<'a> SnodeMutRef<'a> {
+    pub fn is_disj(&self) -> bool {
+        match self {
+            SnodeMutRef::Snode(_) => false,
+            SnodeMutRef::Disj(_, _) => true,
+        }
+    }
+
+    pub fn get_snode(self) -> Option<&'a mut Snode> {
+        match self {
+            SnodeMutRef::Snode(snode) => return Some(snode),
+            SnodeMutRef::Disj(_, _) => None,
+        }
+    }
+
+    pub fn get_snode_ref(&self) -> Option<&&'a mut Snode> {
+        match self {
+            SnodeMutRef::Snode(snode) => return Some(snode),
+            SnodeMutRef::Disj(_, _) => None,
+        }
+    }
+
+    pub fn get_disj(self) -> Option<Vec<Vec<SnodeMutRef<'a>>>> {
+        match self {
+            SnodeMutRef::Snode(_) => None,
+            SnodeMutRef::Disj(_, children) => Some(children),
+        }
+    }
+
+    pub fn get_disj_id(&self) -> Option<usize> {
+        match self {
+            SnodeMutRef::Snode(_) => None,
+            SnodeMutRef::Disj(id, _) => Some(*id),
+        }
+    }
+
+    // pub fn get_last_elem_mut(self) -> &'a mut Snode {
+    //     match self {
+    //         SnodeMutRef::Snode(snode) => snode,
+    //         SnodeMutRef::Disj(mut children) => children.remove(children.len() - 1).get_last_elem_mut(),
+    //     }
+    // }
+}
+
 #[derive(PartialEq, Eq, Clone)]
 /// Semantic Path Node
 pub struct Snode {
     pub wrapper: Wrap,
     pub is_dots: bool,
     pub is_fake: bool,
+    pub is_disj: bool,
     pub asttoken: Option<SyntaxElement>,
-    kind: Vec<SyntaxKind>,
+    pub kind: Vec<SyntaxKind>,
     pub children: Vec<Snode>,
 }
 
@@ -55,10 +145,42 @@ impl<'a> Snode {
     //pub fn new_rloot(wrapper: Wrap, syntax: SyntaxElement, children: Vec<Snode>) -> Snode {
     //    Snode { wrapper: wrapper, astnode: Some(syntax), kind: , children: children }
     //}
-    pub fn into_preorder<'b>(&'b mut self) -> Vec<&'b mut Snode> {
-        fn aux<'c>(snode: &'c mut Snode) -> Vec<&'c mut Snode> {
+
+    pub fn attach_wspaces_back(&mut self, wspaces: String) {
+        fn aux(node: &mut Snode, wspaces: String) {
+            if node.children.len() == 0 {
+                node.wrapper.wspaces_before = wspaces;
+            } else {
+                aux(&mut node.children[0], wspaces)
+            }
+        }
+
+        aux(self, wspaces);
+    }
+
+    pub fn into_preorder<'b>(&'b self) -> Vec<&'b Snode> {
+        fn aux<'c>(snode: &'c Snode) -> Vec<&'c Snode> {
             if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
                 return vec![snode];
+            } else {
+                snode.children.iter().flat_map(|x| aux(x)).collect_vec()
+            }
+        }
+
+        aux(self)
+    }
+
+    pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<SnodeMutRef<'b>> {
+        fn aux<'c>(snode: &'c mut Snode) -> Vec<SnodeMutRef<'c>> {
+            if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
+                return vec![SnodeMutRef::Snode(snode)];
+            } else if snode.is_disj {
+                let children = snode
+                    .children
+                    .iter_mut()
+                    .map(|x: &'c mut Snode| aux(x))
+                    .collect_vec();
+                return vec![SnodeMutRef::Disj(snode.wrapper.disj_id.unwrap(), children)];
             } else {
                 snode.children.iter_mut().flat_map(|x| aux(x)).collect_vec()
             }
@@ -67,11 +189,15 @@ impl<'a> Snode {
         aux(self)
     }
 
+    /// Fake is used in two cases
+    /// 1. For denoting the of ... in case nothing follows after the ...
+    /// 2. To denote the parent of a branch in a disjunction
     pub fn make_fake() -> Snode {
         Snode {
             wrapper: Wrap::make_dummy(),
             is_dots: false,
             is_fake: true,
+            is_disj: false,
             asttoken: None,
             kind: vec![SyntaxKind::COMMENT], //No meaning
             children: vec![],
@@ -83,9 +209,22 @@ impl<'a> Snode {
             wrapper: self.wrapper.clone(),
             is_dots: self.is_dots,
             is_fake: self.is_fake,
+            is_disj: self.is_disj,
             asttoken: self.asttoken.clone(),
             kind: self.kind.clone(),
             children: vec![],
+        };
+    }
+
+    pub fn make_disj(branches: Vec<Snode>) -> Snode {
+        return Snode {
+            wrapper: Wrap::make_dummy(),
+            is_dots: false,
+            is_fake: false,
+            is_disj: true,
+            asttoken: None,
+            kind: vec![SyntaxKind::MACRO_CALL], //dummy
+            children: branches,
         };
     }
 
@@ -94,6 +233,7 @@ impl<'a> Snode {
             wrapper: Wrap::make_dummy(),
             is_dots: true,
             is_fake: false,
+            is_disj: false,
             asttoken: None,
             kind: vec![SyntaxKind::COMMENT], //No meaning
             children: vec![],
@@ -146,12 +286,51 @@ impl<'a> Snode {
         self.kind.contains(kind)
     }
 
+    pub fn getstring_with_format(&self) -> String {
+        if self.children.len() == 0 {
+            if self.asttoken.is_none() {
+                return String::new();
+            }
+            if self.wrapper.mcodekind.is_minus() {
+                return format!("\x1b[31m{}\x1b[0m", self.totoken());
+            }
+            return self.totoken();
+        } else if self.is_disj {
+            let mut st = format!("\x1b[93m( \x1b[0m");
+            for child in &self.children {
+                st.push_str(&&child.getstring_with_format());
+                st.push_str("\x1b[93m | \x1b[0m");
+            }
+            st = st[0..st.len() - 12].to_string();
+            st.push_str("\x1b[93m )\x1b[0m");
+            return st;
+        } else if self.children.len() == 1 {
+            return String::from(self.children[0].getstring_with_format());
+        } else {
+            let mut tokens: String = String::new();
+
+            for i in &self.children {
+                tokens = format!("{} {}", tokens, i.getstring_with_format());
+            }
+            return String::from(tokens.trim());
+        }
+    }
+
     pub fn getstring(&self) -> String {
         if self.children.len() == 0 {
             if self.asttoken.is_none() {
                 return String::new();
             }
             return self.totoken();
+        } else if self.is_disj {
+            let mut st = format!("\x1b[93m( \x1b[0m");
+            for child in &self.children {
+                st.push_str(&child.getstring());
+                st.push_str("\x1b[93m | \x1b[0m");
+            }
+            st = st[0..st.len() - 3].to_string();
+            st.push_str("\x1b[93m )\x1b[0m");
+            return st;
         } else if self.children.len() == 1 {
             return String::from(self.children[0].getstring());
         } else {
@@ -164,8 +343,14 @@ impl<'a> Snode {
         }
     }
 
-    fn print_tree_aux(&self, pref: &String) {
-        if self.is_dots {
+    fn print_tree_kind_aux(&self, pref: &String) {
+        if self.is_disj {
+            println!(
+                "{}{}, {:?}: {:?}",
+                pref, "DISJUNCTION", self.wrapper.mcodekind, self.wrapper.metavar
+            );
+        }
+        else if self.is_dots {
             println!(
                 "{}DOTS, {:?}: {:?}",
                 pref, self.wrapper.mcodekind, self.wrapper.metavar
@@ -188,13 +373,13 @@ impl<'a> Snode {
         let mut newbuf = String::from(pref);
         newbuf.push_str(&String::from("--"));
         for child in &self.children {
-            child.print_tree_aux(&newbuf)
+            child.print_tree_kind_aux(&newbuf)
         }
     }
 
-    pub fn print_tree(&self) {
+    pub fn print_tree_kinds(&self) {
         //stticly debug function
-        self.print_tree_aux(&String::from("--"));
+        self.print_tree_kind_aux(&String::from("--"));
     }
 
     pub fn istype(&self) -> bool {
@@ -220,7 +405,6 @@ impl<'a> Snode {
 
         self.kinds().iter().any(c)
     }
-
     pub fn isparam(&self) -> bool {
         let c = |c: &SyntaxKind| match c {
             SyntaxKind::PARAM | SyntaxKind::SELF_PARAM => true,
@@ -353,6 +537,10 @@ impl<'a> Snode {
             Mcodekind::Context(p1, p2) => (p1.clone(), p2.clone()),
             Mcodekind::Star => todo!(),
         }
+    }
+
+    pub fn get_pos(&self) -> (usize, usize) {
+        return self.wrapper.info.get_pos_tuple();
     }
 
     pub fn change_kinds(&mut self, kinds: &[SyntaxKind]) {
@@ -489,6 +677,11 @@ impl Info {
             is_symbol_ident,
         }
     }
+
+    pub fn get_pos_tuple(&self) -> (usize, usize) {
+        let pinfo = &self.pos_info;
+        (pinfo.cstart, pinfo.cend)
+    }
 }
 
 // NOT USED
@@ -510,6 +703,15 @@ pub enum Mcodekind {
 }
 
 impl<'a> Mcodekind {
+    pub fn to_modkind(&self) -> Modkind {
+        match self {
+            Mcodekind::Minus(_) => Modkind::Minus,
+            Mcodekind::Plus => Modkind::Plus,
+            Mcodekind::Context(_, _) => Modkind::Context,
+            Mcodekind::Star => Modkind::Star,
+        }
+    }
+
     pub fn is_context(&self) -> bool {
         match self {
             Mcodekind::Context(_, _) => true,
@@ -812,11 +1014,13 @@ pub struct Wrap {
     true_if_arg: bool,
     pub true_if_test: bool,
     pub true_if_test_exp: bool,
+    pub disj_id: Option<usize>,
     iso_info: Vec<(String, Dummy)>,
-    pub isdisj: bool,
+    pub isdisj: bool,         //deprecated
     pub mcodekind: Mcodekind, //McodeKind contains the plusses if any
     pub is_modded: bool,
     pub freevars: Vec<MetaVar>,
+    pub wspaces_before: String,
 }
 
 impl Wrap {
@@ -837,6 +1041,7 @@ impl Wrap {
             exp_ty: exp_ty,
             metavar: metavar,
             true_if_arg: true_if_arg,
+            disj_id: None,
             true_if_test: true_if_test,
             true_if_test_exp: true_if_test_exp,
             iso_info: iso_info,
@@ -845,6 +1050,7 @@ impl Wrap {
             //before being modified accordingly
             is_modded: false,
             freevars: vec![],
+            wspaces_before: String::new(),
         }
     }
 
@@ -889,12 +1095,28 @@ impl Wrap {
         (self.info.pos_info.logical_start, self.info.pos_info.logical_end)
     }
 
-    pub fn setmodkind(&mut self, modkind: String) {
-        match modkind.as_str() {
-            "+" => self.mcodekind = Mcodekind::Plus,
-            "-" => self.mcodekind = Mcodekind::Minus(vec![]),
-            "*" => self.mcodekind = Mcodekind::Star,
-            _ => self.mcodekind = Mcodekind::Context(vec![], vec![]),
+    pub fn setmodkind(&mut self, modkind: Modkind) {
+        match modkind {
+            Modkind::Plus => {
+                self.is_modded = true;
+                self.mcodekind = Mcodekind::Plus
+            }
+            Modkind::Minus => {
+                self.is_modded = true;
+                self.mcodekind = Mcodekind::Minus(vec![])
+            }
+            Modkind::Star => self.mcodekind = Mcodekind::Star,
+            Modkind::Context => {
+                self.is_modded = false;
+                self.mcodekind = Mcodekind::Context(vec![], vec![])
+            }
+        }
+    }
+
+    pub fn _set_ismodded(&mut self, modkind: Modkind) {
+        match modkind {
+            Modkind::Minus | Modkind::Plus => self.is_modded = true,
+            Modkind::Star | Modkind::Context => self.is_modded = false,
         }
     }
 }
@@ -936,14 +1158,14 @@ pub fn parsedisjs<'a>(_node: &mut Snode) {
     todo!()
 }
 
-pub fn wrap_root(contents: &str) -> Result<Snode, String> {
+pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
     let lindex = LineIndex::new(contents);
 
     let parse = SourceFile::parse(contents, EDITION);
     let errors = parse.errors();
-    let mut err_str = String::new();
 
     if !errors.is_empty() {
+        let mut evec = vec![];
         for error in errors {
             let lindex = lindex.line_col(error.range().start());
 
@@ -959,58 +1181,24 @@ pub fn wrap_root(contents: &str) -> Result<Snode, String> {
             if error.to_string().contains("missing type for function parameter") {
                 break;
             }
-            err_str.push_str(&format!(
-                "Error : {} at line: {}, col {}\n",
-                error.to_string(),
-                lindex.line,
-                lindex.col
-            ));
-            err_str.push_str(&format!("{}\n", parse.syntax_node().to_string()));
+            evec.push(SyntaxErrInfo {
+                node_str: parse.syntax_node().to_string(),
+                info: error.to_string(),
+                line: lindex.line,
+                col: lindex.col,
+            });
         }
-        return Err(err_str);
+        return Err(evec);
     }
 
     let root = SourceFile::parse(contents, EDITION).syntax_node();
-    let wrap_node = &|lindex: &LineIndex,
-                      node: SyntaxElement,
-                      modkind: Option<String>,
-                      df: &dyn Fn(&SyntaxElement) -> Vec<Snode>|
-     -> Snode {
-        let mut wrapped = fill_wrap(&lindex, &node);
-        wrapped.setmodkind(modkind.unwrap_or(String::new()));
-        let mut kinds = vec![node.kind()];
-        let mut children = df(&node);
-        let mut node = if children.len() == 0 { Some(node) } else { None };
 
-        if children.len() == 1 {
-            let child = children.remove(0);
-            kinds.extend(child.kinds());
-
-            node = child.asttoken;
-            children = child.children;
-            //decide what to do with dots
-        };
-
-        let snode = Snode {
-            wrapper: wrapped,
-            is_dots: false,
-            is_fake: false,
-            asttoken: node, //Change this to SyntaxElement
-            kind: kinds,
-            children: children,
-        };
-        // parsedisjs(&mut snode);
-
-        // DEPRECATED
-        // if snode.kind() == SyntaxKind::EXPR_STMT && snode.children.len() == 1 {
-        //     // this means there is an expression statement without a ; at the ens
-        //     //the reason these are removed because rust-analyzer seems to alter between
-        //     //assigning ExprStmt and IfExprs(maybe others too)
-        //     return snode.children.into_iter().next().unwrap();
-        // }
-
-        snode
-    };
-    let snode = work_node(&lindex, wrap_node, SyntaxElement::Node(root), None);
+    let snode = work_node(
+        &lindex,
+        SyntaxElement::Node(root),
+        Modkind::Context,
+        String::new(),
+    )
+    .0;
     Ok(snode)
 }

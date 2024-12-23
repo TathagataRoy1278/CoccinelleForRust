@@ -280,9 +280,7 @@ pub fn getstmtlist<'a>(node: &'a Snode) -> &'a Snode {
     //since the patch is wrapped in a function to be parsed
     //this function extracts the stmtlist inside it and removes the curly
     //braces from the start and end of the block
-    let stmtlist = &node.children[0] //function
-        .children[3] //blockexpr
-        .children[0]; //stmtlist
+    let stmtlist = &node.children[3];
     return stmtlist;
 }
 
@@ -354,11 +352,11 @@ pub fn get_pluses_back(node: &Snode) -> Vec<Snode> {
                 return a.clone();
             }
             Mcodekind::Context(_, a) => {
-                eprintln!("{:?}", a);
+                // eprintln!("{:?}", a);
                 return a.clone();
             }
             _ => {
-                eprintln!("does come?");
+                // eprintln!("does come?");
                 return vec![];
             }
         }
@@ -525,7 +523,10 @@ pub fn show_cfg(flow: &Rflow) {
         .status()
         .expect("Could not run dot");
 
-    Command::new("xdg-open").arg(&fname_jpg).spawn().expect("Could not run image-viewer.");
+    Command::new("xdg-open")
+        .arg(&fname_jpg)
+        .spawn()
+        .expect("Could not run image-viewer.");
 
     // let _ = fs::remove_file(fname_dot);
     // let _ = fs::remove_file(fname_jpg);
@@ -544,7 +545,10 @@ pub fn show_ctl_graph() {
         .status()
         .expect("Could not run dot");
 
-    Command::new("xdg-open").arg(&fname_jpg).spawn().expect("Could not run image-viewer.");
+    Command::new("xdg-open")
+        .arg(&fname_jpg)
+        .spawn()
+        .expect("Could not run image-viewer.");
 
     // let _ = fs::remove_file(fname_dot);
     // let _ = fs::remove_file(fname_jpg);

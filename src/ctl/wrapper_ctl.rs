@@ -211,7 +211,51 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
         connector: Connector,
         options: WrapperOptions,
     ) -> Box<CTL> {
-        if snode.children.is_empty() || snode.wrapper.metavar.ismeta() || snode.is_dots {
+        if snode.is_fake {
+            // A fake node is a as a wrapper for a disjunction branch
+
+            if snode.children.len() == 0 {
+                // this is for when there is only one minus statement
+                // in which case the plus tree will have no
+                return Box::new(CTL::True);
+            }
+
+            // A disjunction branch should not be empty
+            let mut rev_iter = snode.children.iter().rev().peekable();
+            let mut snode = rev_iter.next().unwrap();
+            if rev_iter.peek().is_none() {
+                return aux!(
+                    snode,
+                    attach_end,
+                    prev_is_mvar,
+                    ln,
+                    connector,
+                    WrapperOptions::None
+                );
+            }
+
+            let prev_node = rev_iter.peek().unwrap();
+
+            //Except at the top and bottom of the file
+            //All comments are preceded and succeeded by other nodes
+            //on the same level. I know it sounds weird.
+
+            let mut spb =
+                prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+            let mut ctl = aux!(snode, attach_end, spb, ln, connector, WrapperOptions::None);
+            // let mut spb: bool;
+
+            while rev_iter.len() != 0 {
+                // let p = CTL::AX(Direction::Forward, Strict::Strict, ctl);
+                // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
+
+                snode = rev_iter.next().unwrap();
+                spb = rev_iter.peek().map_or(false, |x| x.wrapper.metavar.ismeta());
+                ctl = aux!(snode, Some(ctl), spb, ln);
+            }
+
+            return ctl;
+        } else if snode.children.is_empty() || snode.wrapper.metavar.ismeta() || snode.is_dots {
             if !snode.is_dots {
                 //Sets the modif
                 let tmpp = if snode.wrapper.is_modded {
@@ -307,6 +351,27 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
             } else {
                 handle_dots(snode, attach_end, prev_is_mvar, ln)
             }
+        } else if snode.is_disj {
+            let clen = snode.children.len();
+            let mut tmp_len = *ln;
+            let mut ctl = aux!(
+                &snode.children[clen - 1],
+                attach_end.clone(),
+                prev_is_mvar,
+                &mut tmp_len
+            );
+            if tmp_len != *ln {
+                eprintln!("[Internal Error] Disjunction Parenthesis are not well balanced.");
+            }
+            for branch in &snode.children[0..clen - 1] {
+                tmp_len = *ln;
+                let b = aux!(&branch, attach_end.clone(), prev_is_mvar, &mut tmp_len);
+                if tmp_len != *ln {
+                    eprintln!("[Internal Error] Disjunction Parenthesis are not well balanced.");
+                }
+                ctl = OR!(ctl, b);
+            }
+            ctl
         } else if snode.children.len() == 1 {
             // eprintln!("{:?}:{:?}", snode.children, snode.children[0].kinds());
             

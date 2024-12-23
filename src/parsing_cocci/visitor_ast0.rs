@@ -2,16 +2,28 @@
 
 use ra_ide_db::line_index::LineIndex;
 use ra_parser::SyntaxKind;
-use ra_syntax::SyntaxElement;
+use ra_syntax::{NodeOrToken, SourceFile, SyntaxElement, SyntaxNode, SyntaxToken};
 use std::vec;
 
-use crate::commons::{info::WILDCARD, util::worksnode};
+use crate::{
+    commons::{
+        info::{
+            Modkind, COCCI_DISJ_ID, EDITION, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START, WILDCARD
+        },
+        util::worksnode,
+    },
+    debugcocci,
+};
 
-use super::ast0::{wrap_root, Snode};
+use super::ast0::{fill_wrap, Snode};
 
 type Tag = SyntaxKind;
 
-fn ttree_to_expr_list(tt: String) -> Result<Vec<Snode>, String> {
+fn ttree_to_expr_list(
+    tt: String,
+    modkind: Modkind,
+    whitespace: String,
+) -> Result<(Vec<Snode>, Modkind), String> {
     let wrapped = format!(
         "fn func() {{
             fcall({})
@@ -19,7 +31,29 @@ fn ttree_to_expr_list(tt: String) -> Result<Vec<Snode>, String> {
         tt
     );
 
-    let mut rnode = wrap_root(&wrapped)?;
+    let lindex = LineIndex::new(&wrapped);
+
+    let parse = SourceFile::parse(&wrapped, EDITION);
+    let errors = parse.errors();
+    let mut err_str = String::new();
+
+    if !errors.is_empty() {
+        for error in errors {
+            let lindex = lindex.line_col(error.range().start());
+            err_str.push_str(&format!(
+                "Error : {} at line: {}, col {}\n",
+                error.to_string(),
+                lindex.line,
+                lindex.col
+            ));
+            err_str.push_str(&format!("{}\n", parse.syntax_node().to_string()));
+        }
+        return Err(err_str);
+    }
+
+    let root = parse.syntax_node();
+
+    let (mut rnode, modkind) = work_node(&lindex, SyntaxElement::Node(root), modkind, whitespace);
 
     let mut args = rnode //souuce, fn
         .children[3] //blockexpr, stmtlist
@@ -42,7 +76,7 @@ fn ttree_to_expr_list(tt: String) -> Result<Vec<Snode>, String> {
         })
     });
 
-    return Ok(args.children);
+    return Ok((args.children, modkind));
 
     //let exprlist = node.chil;
 }
@@ -55,91 +89,171 @@ fn ttree_to_expr_list(tt: String) -> Result<Vec<Snode>, String> {
 //     false
 // }
 
+fn get_modkind(st: &str) -> Modkind {
+    match st {
+        MINUS_MOD_START => Modkind::Minus,
+        PLUS_MOD_START => Modkind::Plus,
+        MINUS_MOD_END | PLUS_MOD_END => Modkind::Context,
+        _ => {
+            panic!("Unknown modifier.")
+        }
+    }
+}
+
 pub fn work_node<'a>(
     lindex: &LineIndex,
-    wrap_node: &dyn Fn(
-        &LineIndex,
-        SyntaxElement,
-        Option<String>,
-        &dyn Fn(&SyntaxElement) -> Vec<Snode>,
-    ) -> Snode,
     node: SyntaxElement,
-    modkind: Option<String>,
-) -> Snode {
-    wrap_node(lindex, node, modkind, &|node| -> Vec<Snode> {
-        let mut children = vec![];
-        //let mut children = vec![];
-        match node {
-            SyntaxElement::Node(node) => {
-                let mut modkind: Option<String> = None;
-                for child in node.children_with_tokens() {
-                    match child.kind() {
-                        Tag::WHITESPACE => {}
-                        Tag::COMMENT => {
-                            let commlen: usize = child.text_range().len().into();
-                            if commlen == 5 && lindex.line_col(child.text_range().start()).col == 0 {
-                                //checks for /*?*/ modifiers
-                                modkind = Some(String::from(child.to_string().as_bytes()[2] as char));
-                                //in the next iteration the node gets the modkind
-                            } else if child.to_string().eq(WILDCARD) {
-                                let mut wc =
-                                    Snode::make_wildcard(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
+    gmodkind: Modkind,
+    whitespace: String,
+) -> (Snode, Modkind) {
+    let wrap_node = &|lindex: &LineIndex,
+                      node: SyntaxElement,
+                      modkind: Modkind,
+                      df: &mut dyn FnMut(&SyntaxElement, Modkind) -> (Vec<Snode>, Modkind),
+                      whitespace: String|
+     -> (Snode, Modkind) {
+        let mut wrapped = fill_wrap(&lindex, &node);
+        let mut kinds = vec![node.kind()];
+        let (mut children, modkind) = df(&node, modkind);
+        let node = if children.len() == 0 {
+            if !modkind.is_context() {
+                wrapped.is_modded = true;
+                debugcocci!("{}:{:?} set to {:?}", node.to_string(), node.kind(), modkind)
+            }
+            wrapped.setmodkind(modkind);
+            Some(node)
+        } else if children.len() == 1 {
+            let child = children.remove(0);
+            kinds.extend(child.kinds());
 
-                                if modkind.is_some() {
-                                    wc.wrapper.is_modded = true;
+            // node = child.asttoken;
+            children = child.children;
+            wrapped.setmodkind(child.wrapper.mcodekind.to_modkind());
+            
+            child.asttoken
+        } else {
+            None
+        };
+        // let mut node = if children.len() == 0 { Some(node) } else { None };
+
+        let mut snode = Snode {
+            wrapper: wrapped,
+            is_dots: false,
+            is_fake: false,
+            is_disj: false,
+            asttoken: node, //Change this to SyntaxElement
+            kind: kinds,
+            children,
+        };
+        snode.attach_wspaces_back(whitespace);
+
+        // DEPRECATED
+        // if snode.kind() == SyntaxKind::EXPR_STMT && snode.children.len() == 1 {
+        //     // this means there is an expression statement without a ; at the ens
+        //     //the reason these are removed because rust-analyzer seems to alter between
+        //     //assigning ExprStmt and IfExprs(maybe others too)
+        //     return snode.children.into_iter().next().unwrap();
+        // }
+        // eprintln!("return {:?}", modkind);
+        (snode, modkind)
+    };
+
+    let df =
+        &mut |node: &NodeOrToken<SyntaxNode, SyntaxToken>, mut modkind: Modkind| -> (Vec<Snode>, Modkind) {
+            // eprintln!("got {:?}", modkind);
+            let mut children = vec![];
+            let mut whitespace = String::new();
+            //let mut children = vec![];
+
+            match node {
+                SyntaxElement::Node(node) => {
+                    for child in node.children_with_tokens() {
+                        // eprintln!("next {:?}", child.kind());
+                        match child.kind() {
+                            Tag::COMMENT => {
+                                // let commlen: usize = child.text_range().len().into();
+                                let commstr = child.to_string();
+                                if commstr == MINUS_MOD_START
+                                    || commstr == MINUS_MOD_END
+                                    || commstr == PLUS_MOD_START
+                                    || commstr == PLUS_MOD_END
+                                // && lindex.line_col(child.text_range().start()).col == 0
+                                {
+                                    //checks for /*??*/ modifiers
+                                    modkind = get_modkind(&commstr);
+                                    //in the next iteration the node gets the modkind
+                                } else if child.to_string().eq(WILDCARD) {
+                                    let mut wc =
+                                        Snode::make_wildcard(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
+
+                                    // if !modkind.is_context() {
+                                    //     wc.wrapper.is_modded = true;
+                                    // }
+                                    // turning on is_modded in wrapper is taken care of
+                                    // inside the setmodkind function
+                                    wc.wrapper.setmodkind(modkind);
+                                    children.push(wc);
+                                    modkind = Modkind::Context;
+                                } else {
+                                    // Comment by user
+                                    whitespace.push_str(&child.to_string());
                                 }
-                                wc.wrapper.setmodkind(modkind.unwrap_or(String::new()));
-                                children.push(wc);
-                                modkind = None;
                             }
-                        }
-                        Tag::TOKEN_TREE => {
-                            let mut exprlist = match ttree_to_expr_list(child.as_node().unwrap().to_string())
+                            Tag::TOKEN_TREE
+                                if children.len() >= 2 // ..., Ident, Bang, ...
+                                && children[children.len() - 2].getstring() != COCCI_DISJ_ID =>
+                            //checks if the currently processed macro is a disj
                             {
-                                Ok(exprlist) => exprlist,
-                                Err(_) => {
-                                    let snode = work_node(lindex, wrap_node, child, modkind.clone());
-                                    children.push(snode);
-                                    continue;
-                                }
-                            };
+                                let (mut exprlist, tmpm) = match ttree_to_expr_list(
+                                    child.as_node().unwrap().to_string(),
+                                    modkind,
+                                    whitespace.clone(),
+                                ) {
+                                    Ok(exprlist) => exprlist,
+                                    Err(_) => {
+                                        let ret = work_node(lindex, child, modkind, whitespace);
+                                        whitespace = String::new();
+                                        modkind = ret.1;
+                                        children.push(ret.0);
+                                        continue;
+                                    }
+                                };
+                                whitespace = String::new();
 
-                            let info = work_node(lindex, wrap_node, child, modkind.clone()).wrapper.info;
+                                modkind = tmpm;
+                                let info = work_node(lindex, child, modkind, String::new()).0.wrapper.info;
 
-                            //position is fixed only for errors
-                            exprlist.iter_mut().for_each(|x| {
-                                worksnode(x, (), &mut |node, _| {
-                                    node.wrapper.info.pos_info.add(info.pos_info.clone());
-                                })
-                            });
-                            children.extend(exprlist);
-                        }
-                        // Tag::EXPR_STMT if is_dots(child.as_node().unwrap()) => {
-                        //     let dotn = Snode::make_wildcard();
-                        //     children.push(dotn);
-                        //     modkind = None;
-                        // }
-                        // Tag::PATH_EXPR if child.to_string() == WILDCARD => {
-                        //     let snode = Snode::make_wildcard();
-                        //     children.push(snode);
-
-                        //     modkind = None;
-                        // }
-                        // Tag::PARAM if child.to_string() == WILDCARD => {
-                        //     let snode = Snode::make_wildcard();
-                        //     children.push(snode);
-
-                        //     modkind = None;
-                        // }
-                        _ => {
-                            children.push(work_node(lindex, wrap_node, child, modkind.clone()));
-                            modkind = None;
+                                //position is fixed only for errors
+                                exprlist.iter_mut().for_each(|x| {
+                                    worksnode(x, (), &mut |node, _| {
+                                        node.wrapper.info.pos_info.add(info.pos_info.clone());
+                                    })
+                                });
+                                children.extend(exprlist);
+                            }
+                            Tag::WHITESPACE => {
+                                whitespace.push_str(&child.to_string());
+                            }
+                            _ => {
+                                let (child, md) = work_node(lindex, child, modkind, whitespace);
+                                whitespace = String::new();
+                                children.push(child);
+                                modkind = md;
+                                // modkind = None;
+                            }
                         }
                     }
                 }
+                SyntaxElement::Token(_token) => {
+                    // To note
+                    // Tokens dont have children
+                    // A token is repeated after every leaf node
+                    // So the redundancy is removed here
+                }
             }
-            SyntaxElement::Token(_token) => {}
-        }
-        children
-    })
+            // eprintln!("Leaving {:?}", modkind);
+            (children, modkind)
+        };
+
+    wrap_node(lindex, node, gmodkind, df, whitespace)
 }

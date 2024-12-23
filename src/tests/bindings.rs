@@ -42,7 +42,7 @@ fn checkbindings(bindings1: Vec<Vec<MetavarBinding>>, bindings2: Vec<(&str, &str
     return ctr;
 }
 
-fn testfile(cocci: &str, rs: &str, gbindings: Vec<Vec<(&str, &str)>>) {
+fn _testfile(cocci: &str, rs: &str, gbindings: Vec<Vec<(&str, &str)>>) {
     let patchstring =
         fs::read_to_string(format!("{}/{}", PREFIX, cocci)).expect("This shouldnt be empty");
     let rustcode =
@@ -75,12 +75,12 @@ fn testfile(cocci: &str, rs: &str, gbindings: Vec<Vec<(&str, &str)>>) {
 
 #[test]
 pub fn test1() {
-    testfile("bindings/test1.cocci", "bindings/test1.rs", vec![vec![("e", "force")]]);
+    _testfile("bindings/test1.cocci", "bindings/test1.rs", vec![vec![("e", "force")]]);
 }
 
 #[test]
 pub fn test2() {
-    testfile(
+    _testfile(
         "bindings/test2.cocci",
         "bindings/test2.rs",
         vec![vec![("e1", "a"), ("e2", "b")], vec![("e1", "1"), ("e2", "2")]],
@@ -89,7 +89,7 @@ pub fn test2() {
 
 #[test]
 pub fn test3() {
-    testfile(
+    _testfile(
         "bindings/test3.cocci",
         "bindings/test3.rs",
         vec![vec![("e1", "f.func()"), ("e3", "23"), ("e2", "8")]],
@@ -98,7 +98,7 @@ pub fn test3() {
 
 #[test]
 pub fn test4() {
-    testfile(
+    _testfile(
         "bindings/test4.cocci",
         "bindings/test4.rs",
         vec![vec![("e1", "f.func()"), ("e3", "23")]],
@@ -107,7 +107,7 @@ pub fn test4() {
 
 #[test]
 pub fn test5() {
-    testfile(
+    _testfile(
         "bindings/test5.cocci",
         "bindings/test5.rs",
         vec![vec![("e1", "f.func()"), ("e3", "23"), ("i", "h"), ("e2", "8"), ("e4", "12")]],
@@ -116,17 +116,17 @@ pub fn test5() {
 
 #[test]
 pub fn test6() {
-    testfile("bindings/test6.cocci", "bindings/test6.rs", vec![vec![("e2", "rigthhand")]]);
+    _testfile("bindings/test6.cocci", "bindings/test6.rs", vec![vec![("e2", "rigthhand")]]);
 }
 
 #[test]
 pub fn test7() {
-    testfile("bindings/test7.cocci", "bindings/test7.rs", vec![vec![("e2", "rigthhand")]]);
+    _testfile("bindings/test7.cocci", "bindings/test7.rs", vec![vec![("e2", "rigthhand")]]);
 }
 
 #[test]
 pub fn test8() {
-    testfile(
+    _testfile(
         "bindings/test8.cocci",
         "bindings/test8.rs",
         vec![vec![("e1", "f.func()"), ("e3", "23"), ("i", "h"), ("e2", "8")]],
@@ -135,7 +135,7 @@ pub fn test8() {
 
 #[test]
 pub fn test9() {
-    testfile(
+    _testfile(
         "bindings/test9.cocci",
         "bindings/test9.rs",
         vec![vec![
@@ -152,7 +152,7 @@ pub fn test9() {
 
 #[test]
 pub fn test10() {
-    testfile(
+    _testfile(
         "bindings/test10.cocci",
         "bindings/test10.rs",
         vec![vec![
@@ -168,5 +168,5 @@ pub fn test10() {
 
 #[test]
 pub fn test11() {
-    testfile("bindings/test11.cocci", "bindings/test11.rs", vec![vec![("x", "2"), ("y", "1")]]);
+    _testfile("bindings/test11.cocci", "bindings/test11.rs", vec![vec![("x", "2"), ("y", "1")]]);
 }
