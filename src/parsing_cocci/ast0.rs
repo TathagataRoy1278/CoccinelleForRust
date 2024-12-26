@@ -142,9 +142,10 @@ impl Debug for Snode {
 }
 
 impl<'a> Snode {
-    //pub fn new_rloot(wrapper: Wrap, syntax: SyntaxElement, children: Vec<Snode>) -> Snode {
-    //    Snode { wrapper: wrapper, astnode: Some(syntax), kind: , children: children }
-    //}
+    pub fn get_offset(&self) -> usize {
+        return self.wrapper.info.pos_info.offset;
+    }
+
 
     pub fn attach_wspaces_back(&mut self, wspaces: String) {
         fn aux(node: &mut Snode, wspaces: String) {
@@ -228,7 +229,7 @@ impl<'a> Snode {
         };
     }
 
-    pub fn make_wildcard(mcodekind: Mcodekind) -> Snode {
+    pub fn make_dots(mcodekind: Mcodekind) -> Snode {
         let mut snode = Snode {
             wrapper: Wrap::make_dummy(),
             is_dots: true,

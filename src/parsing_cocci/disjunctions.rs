@@ -11,7 +11,7 @@ use crate::{
     parsing_cocci::ast0::{wrap_root, PositionInfo, Snode},
 };
 
-use super::parse_cocci::Patch;
+use super::parse_cocci_new::Patch;
 
 type Tag = SyntaxKind;
 pub type DisjId = (usize, usize); //disj number, branch number

@@ -22,7 +22,7 @@ use crate::{
     interface::interface::CoccinelleForRust,
     parsing_cocci::{
         ast0::{MetaVar, MetavarName, Snode},
-        parse_cocci::Rule,
+        parse_cocci_new::Rule,
     },
     parsing_rs::{
         ast_rs::{Rcode, Rnode, Wrap},

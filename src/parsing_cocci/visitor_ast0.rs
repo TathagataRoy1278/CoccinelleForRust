@@ -184,7 +184,7 @@ pub fn work_node<'a>(
                                     //in the next iteration the node gets the modkind
                                 } else if child.to_string().eq(WILDCARD) {
                                     let mut wc =
-                                        Snode::make_wildcard(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
+                                        Snode::make_dots(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
 
                                     // if !modkind.is_context() {
                                     //     wc.wrapper.is_modded = true;

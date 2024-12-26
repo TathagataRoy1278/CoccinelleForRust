@@ -1,26 +1,694 @@
+use std::{collections::HashSet, rc::Rc};
+
 use itertools::Itertools;
+use ra_parser::SyntaxKind;
 
 use crate::{
-    debugcocci, parsing_cocci::{lexer::CocciLexer, parse_cocci::Rule}, smpl_grammar
+    commons::{
+        info::{MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START},
+        util::{self, attach_pluses_back, attach_pluses_front, collecttree, worksnode, worktree},
+    },
+    ctl::{
+        ctl_ast::{GenericCtl, GenericSubst},
+        ctl_engine::{Pred, Subs},
+        wrapper_ctl::make_ctl_simple,
+    },
+    debugcocci,
+    engine::ctl_cocci::{BoundValue, Predicate},
+    parsing_cocci::{
+        ast0::{wrap_root, Mcodekind, SnodeMutRef},
+        lexer::CocciLexer,
+    },
+    smpl_grammar,
 };
 
 use super::{
-    ast0::{KeepBinding, MetaVar, MetavarType, Snode},
-    smpl_grammar::{DisjElems, Metavar},
+    ast0::{MetaVar, MetavarName, MetavarType, Snode},
+    smpl_grammar::DisjElems,
 };
 
-fn process_cocci(contents: &str) -> Vec<usize> {
-    let lexer = CocciLexer::new(contents);
-    let mut parsed = smpl_grammar::SPatchParser::new()
-        .parse(contents, lexer)
-        .expect("ERROR HANDLING NOT IMPLEMENTED");
-
-    let (rulename, metavars, patch) = parsed.pop().unwrap();
-    todo!()
+#[derive(Clone)]
+pub struct Patch {
+    pub minus: Snode,
+    pub plus: Snode,
 }
 
-fn parse_cocci(rulename: &str, metavars: &Vec<(&str, Vec<&str>)>, patch: Vec<DisjElems>) {
-    let metevars = parse_metavars(&vec![], rulename, metavars);
+#[derive(Clone)]
+pub struct Rule {
+    pub name: String,
+    pub dependson: Dep,
+    pub metavars: Vec<MetaVar>,
+    pub unusedmetavars: Vec<MetaVar>,
+    pub patch: Patch,
+    pub freevars: Vec<MetaVar>,
+    pub usedafter: HashSet<MetavarName>,
+    pub hastype: bool,
+    pub ctl: GenericCtl<
+        <Predicate as Pred>::ty,
+        <Rc<GenericSubst<MetavarName, BoundValue>> as Subs>::Mvar,
+        Vec<String>,
+    >,
+}
+
+#[derive(Clone)]
+pub enum Dep {
+    None,
+}
+
+impl Patch {
+    // In many cases Dots need to be represented by an ident
+    // and not a comment, so this does that
+    pub fn fix_dots(&mut self) {
+        let f = &mut |node: &mut Snode, _| {
+            if node.has_kind(&SyntaxKind::TUPLE_EXPR) && node.children[1].is_dots {
+                //TupleKind always has atleast two children because of the Parens
+                node.change_kinds(&[SyntaxKind::PAREN_EXPR]);
+            }
+        };
+
+        worksnode(&mut self.minus, (), f);
+        worksnode(&mut self.plus, (), f);
+    }
+
+    fn setmetavars(&mut self, metavars: &Vec<MetaVar>) {
+        fn setmetavars_aux(node: &mut Snode, metavars: &Vec<MetaVar>) {
+            let mut freevars: Vec<MetaVar> = metavars.clone();
+            let mut work = |node: &mut Snode| {
+                //The if statement below lists the types of metavariables allowed
+                if node.isexpr() || node.istype() || node.isid() || node.islifetime() || node.isparam() {
+                    let stmp = node.getstring(); //FIX ME should not convert to string before checking
+                    if let Some(mvar) = metavars.iter().find(|x| x.getname() == stmp) {
+                        debugcocci!("MetaVar found - {:?}", mvar);
+                        node.wrapper.metavar = mvar.clone();
+
+                        if let Some(ind) = freevars.iter().position(|y| y == mvar) {
+                            node.wrapper.freevars = freevars.clone();
+                            freevars.remove(ind);
+                            return;
+                        }
+                    }
+                }
+
+                node.wrapper.freevars = freevars.clone();
+            };
+            util::worktree(node, &mut work);
+        }
+
+        setmetavars_aux(&mut self.plus, metavars);
+        setmetavars_aux(&mut self.minus, metavars);
+    }
+
+    // fn set_minus(&mut self) {
+    //     fn aux(node: &mut Snode, modkind: ModKind) {
+    //         // if node.
+    //     }
+    // }
+    fn make_snodes_from_str(minusbuf: &str, plusbuf: &str) -> Patch {
+        fn aux(st: &str) -> Snode {
+            match wrap_root(st) {
+                Ok(node) => node,
+                Err(errs) => {
+                    let mut new_str = String::new();
+                    // Handle Params TODO
+                    errs.iter().for_each(|x| new_str.push_str(&x.node_str));
+
+                    panic!("Errors encounteresd while parsing cocci.\n{}\n", new_str)
+                }
+            }
+        }
+        Patch {
+            minus: aux(minusbuf),
+            plus: aux(plusbuf),
+        }
+    }
+
+    pub fn group_dots(&mut self) {
+        self.minus = group_dots(&self.minus);
+    }
+
+    pub fn process_dots(&mut self) {
+        self.group_dots();
+        process_dots_plus(&mut self.minus);
+    }
+
+    pub fn process_disjs(self, _has_type: bool) -> Self {
+        super::disjunctions::process_disjs(self, _has_type)
+    }
+
+    //remove let from around the type
+    pub fn striplet(&mut self, hastype: bool) {
+        if !hastype {
+            return;
+        }
+
+        fn striplet_aux(node: &mut Snode) {
+            //at this point node is a SourceFile
+            //with a function with a stmtlist without braces
+            let stmtlist = &mut node.children[3]; //function
+            if stmtlist.children.len() == 0 {
+                //handles empty type patches
+                //Either no type or only minus
+                return;
+            }
+            stmtlist.children = vec![stmtlist.children[0] //letstmt
+                .children[3]
+                .clone()] //Type;
+        }
+        striplet_aux(&mut self.plus);
+        striplet_aux(&mut self.minus);
+    }
+
+    pub fn tag_plus(&mut self) {
+        fn tagplus_aux<'a>(
+            achildren1: Vec<SnodeMutRef<'a>>,
+            bchildren1: Vec<SnodeMutRef<'a>>,
+        ) -> Result<Vec<&'a mut Snode>, ()> {
+            //There is no need to propagate pluses
+            //because a plus cannot exist without code around it
+            //when a '+' mod is written an ast is pushed at that
+            //very level in the tree. That is I cannot write a plus
+            //statement after a minus or context code and not have it
+            //in a level same as the statement above it even around braces
+            let mut pvec: Vec<Snode> = vec![];
+            let mut achildren = achildren1.into_iter();
+            let mut bchildren = bchildren1.into_iter();
+            let mut lasta = vec![];
+            let mut a = achildren.next();
+            let mut b = bchildren.next();
+            loop {
+                // eprintln!("{:?} {:?}", a, b);
+                match (a, b) {
+                    (Some(ak), Some(bk)) => {
+                        if ak.is_disj() || bk.is_disj() {
+                            assert!(ak.is_disj() && bk.is_disj());
+                            let disjid = ak.get_disj_id().unwrap();
+                            let mut at = ak.get_disj().unwrap();
+                            let mut bt = bk.get_disj().unwrap();
+
+                            assert_eq!(at.len(), bt.len());
+                            let len = at.len();
+
+                            let mut tmp = vec![];
+                            // swap_remove used because we dont care about order
+                            for _ in 0..len {
+                                tmp.extend(
+                                    tagplus_aux(at.swap_remove(0), bt.swap_remove(0)).expect(&format!(
+                                        "[Error] Error while tagging Disjunction {}",
+                                        disjid
+                                    )),
+                                );
+                            }
+                            lasta = tmp;
+
+                            a = achildren.next();
+                            b = bchildren.next();
+                        } else {
+                            match (
+                                &ak.get_snode_ref().unwrap().wrapper.mcodekind,
+                                &bk.get_snode_ref().unwrap().wrapper.mcodekind,
+                            ) {
+                                (Mcodekind::Minus(_), _) => {
+                                    //minus code
+                                    //with any thing other than a plus
+                                    // eprintln!("Comes with {:?}", pvec);
+
+                                    // pvec should be empty. because if plus is persent
+                                    // before minus the minus is consumed before
+                                    // the plus is encountered
+                                    assert_eq!(pvec.len(), 0);
+
+                                    // attach_pluses_front(ak, pvec);
+                                    // pvec = vec![];
+
+                                    if ak.get_snode_ref().unwrap().is_dots {
+                                        lasta = vec![]
+                                    } else {
+                                        lasta = vec![ak.get_snode().unwrap()];
+                                    }
+                                    a = achildren.next();
+                                    b = Some(bk);
+                                }
+                                (_, Mcodekind::Plus) => {
+                                    pvec.push((*bk.get_snode_ref().unwrap()).clone());
+                                    a = Some(ak);
+                                    b = bchildren.next();
+                                }
+                                (Mcodekind::Context(_, _), Mcodekind::Context(_, _)) => {
+                                    //context code
+                                    //with context code
+                                    // if ak.wrapper.isdisj {
+                                    //     //DISJUNCTIONS ARE THE ONLY PART
+                                    //     //WHERE PLUSES ARE ADDED TO A NODE
+                                    //     //AND NOT A TOKEN
+                                    //     ak.wrapper.mcodekind.push_pluses_front(pvec);
+                                    //     //ak.wrapper.plusesbef.extend(pvec);
+                                    // } else
+
+                                    let is_dots = ak.get_snode_ref().unwrap().is_dots;
+                                    let snode = ak.get_snode().unwrap();
+                                    attach_pluses_front(snode, pvec);
+
+                                    pvec = vec![];
+                                    if is_dots {
+                                        lasta = vec![];
+                                    } else {
+                                        lasta = vec![snode];
+                                    }
+                                    a = achildren.next();
+                                    b = bchildren.next();
+                                }
+                                (Mcodekind::Star, Mcodekind::Star) => {
+                                    // lasta = vec![ak.get_snode().unwrap()];
+                                    // a = achildren.next();
+                                    // b = bchildren.next();
+                                    panic!("The star modifier is under maintainane");
+                                }
+                                (Mcodekind::Star, _) | (_, Mcodekind::Star) => {
+                                    panic!("Minus and Plus buffers do not have matching stars");
+                                }
+                                _ => {
+                                    panic!(
+                                    "There are plusses in the minus buffer, or minuses in the plus buffer."
+                                );
+                                }
+                            }
+                        }
+                    }
+                    (None, Some(bk)) => match bk.get_snode_ref().unwrap().wrapper.mcodekind {
+                        Mcodekind::Plus => {
+                            pvec.push((*bk.get_snode_ref().unwrap()).clone());
+                            a = None;
+                            b = bchildren.next();
+                        }
+                        _ => {
+                            break;
+                        }
+                    },
+                    (Some(_), None) => {
+                        break;
+                    } //means only minuses are left
+                    (None, None) => {
+                        break;
+                    }
+                }
+            }
+
+            if pvec.len() != 0 {
+                if lasta.is_empty() {
+                    return Err(());
+                }
+                //Plus statements exist after
+                //the context and need to be attached to the
+                //closes context above/before
+                lasta
+                    .into_iter()
+                    .for_each(|x| attach_pluses_back(x, pvec.clone()));
+                // attach_pluses_back(lasta.unwrap().get_last_elem_mut(), pvec);
+                return Ok(vec![]);
+            } else {
+                return Ok(lasta);
+            }
+        }
+
+        let v1 = self.minus.into_preorder_mut();
+        let v2 = self.plus.into_preorder_mut();
+        // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
+        tagplus_aux(v1, v2)
+            .expect("[Error] Error merging plus and minus trees while parsing semantic patch.");
+    }
+
+    pub fn getunusedmetavars(&self, bindings: &Vec<MetaVar>) -> Vec<MetaVar> {
+        let mut unused = vec![];
+        let mut f = |x: &Snode| match &x.wrapper.metavar {
+            MetaVar::NoMeta => {}
+            MetaVar::Exp(info)
+            | MetaVar::Id(info)
+            | MetaVar::Lifetime(info)
+            | MetaVar::Type(info)
+            | MetaVar::Parameter(info)
+            | MetaVar::Adt(_, info) => {
+                if let Some(mvar) = bindings.iter().find(|x| x.getname() == info.0.varname) {
+                    unused.push(mvar.clone());
+                }
+            }
+        };
+
+        collecttree(&self.minus, &mut f);
+        collecttree(&self.plus, &mut f);
+        debugcocci!("Unused Metavars:- {:?}", unused);
+        return unused;
+    }
+
+    pub fn insert_dots(&mut self, dots: &Vec<usize>, pno: usize, mno: usize) {
+        fn aux(node: &mut Snode, dots: &usize, offset: usize) -> bool {
+            eprintln!(
+                "{} {:?} {} {}",
+                &node.getstring().chars().take(80).collect::<String>(),
+                node.wrapper.info.pos_info,
+                dots,
+                offset
+            );
+            let mut toins = None;
+            if node.children.len() == 0 {
+                return false;
+            } else if node.children.len() == 1 {
+                return aux(&mut node.children[0], dots, offset);
+            } else {
+                let clen = node.children.len();
+                for i in 1..clen {
+                    let index = offset + dots + 1;
+                    if index > node.children[i - 1].get_offset() && index < node.children[i].get_offset()
+                    //checks if the dots are present between two children
+                    {
+                        toins = Some(i);
+                        break;
+                    }
+                    // if child.wrapper.info.pos_info.offset == offset + dots + 2 {
+                    //     toins = Some(i);
+                    //     break;
+                    // }
+                    if aux(&mut node.children[i], dots, offset) {
+                        return true;
+                    }
+                }
+                if toins.is_some() {
+                    let index = toins.unwrap();
+                    debugcocci!(
+                        "Inserted Dots before element {}:{:?}",
+                        node.children[index].getstring(),
+                        node.children[index].kinds()
+                    );
+                    node.children
+                        .insert(index, Snode::make_dots(Mcodekind::Context(vec![], vec![])));
+                    return true;
+                } else {
+                    return false;
+                }
+            }
+        }
+
+        for dot in dots {
+            if !aux(&mut self.minus, dot, mno) {
+                panic!("Cannot insert dot at position {dot} and offset {mno} in minus buffer.");
+            }
+            if !aux(&mut self.plus, dot, pno) {
+                panic!("Cannot insert dot at position {dot} and offset {pno} in plus buffer.");
+            }
+        }
+    }
+}
+
+// Gives ((a...b)...c)
+// This is important for process_dots_plus
+fn group_dots(snode: &Snode) -> Snode {
+    if snode.children.is_empty() {
+        return snode.clone();
+    }
+
+    let rchildren = snode.children.iter();
+    let mut nchidlren: Vec<Snode> = vec![];
+    let mut prev: Option<Snode> = None; //unwrap because the list is not empty
+    let mut prev_dot: Option<Snode> = None;
+
+    for child in rchildren {
+        let child = group_dots(child);
+        match (prev_dot.is_some(), prev.is_some(), child.is_dots) {
+            (true, true, true) => {
+                //b  ...       a      ...
+                //  ^prev_dot  ^ prev ^child
+                let mut dots = Snode::make_dots(child.wrapper.mcodekind);
+                dots.children = vec![prev_dot.unwrap()];
+                prev_dot = Some(dots);
+                prev = None;
+            }
+            (true, true, false) => {
+                // ...        b        c
+                // ^prev_dots ^prev    ^child
+                nchidlren.push(prev_dot.unwrap());
+                prev = Some(child);
+                prev_dot = None;
+            }
+            (true, false, true) => {
+                // ... x ...
+                //not possible
+                panic!("Not possible")
+            }
+            (true, false, false) => {
+                // ... x c
+                prev_dot.as_mut().unwrap().children.push(child.clone());
+                prev = Some(child);
+            }
+            (false, true, true) => {
+                //b ...
+                let mut dots = Snode::make_dots(child.wrapper.mcodekind);
+                dots.children = vec![prev.unwrap()];
+                prev = None;
+                prev_dot = Some(dots);
+            }
+            (false, true, false) => {
+                // a b c
+                nchidlren.push(prev.unwrap());
+                prev = Some(child);
+                prev_dot = None;
+            }
+            (false, false, true) => {
+                // x x ...
+                //starts with ...
+                let mut dots = Snode::make_dots(child.wrapper.mcodekind);
+                dots.children = vec![Snode::make_fake()];
+                prev = None;
+                prev_dot = Some(dots);
+            }
+            (false, false, false) => {
+                //x x b
+                //start
+                prev = Some(child);
+                prev_dot = None;
+            }
+        }
+    }
+
+    match (prev_dot.is_some(), prev.is_some()) {
+        (true, true) => {
+            //... a
+            nchidlren.push(prev_dot.unwrap());
+        }
+        (true, false) => {
+            //ends with ...
+            let mut dot = prev_dot.unwrap();
+            dot.children.push(Snode::make_fake());
+            nchidlren.push(dot);
+        }
+        (false, true) => {
+            //a b
+            nchidlren.push(prev.unwrap());
+        }
+        (false, false) => {
+            //x
+            panic!("Not possibe")
+        }
+    }
+
+    let mut snode = snode.clone_without_children();
+    snode.children = nchidlren;
+    return snode;
+}
+
+pub fn handlemods(block: &Vec<&str>) -> (String, String) {
+    let mut plusbuf = String::new();
+    let mut minusbuf = String::new();
+
+    for line in block {
+        if line.starts_with(PLUS_MOD_START) {
+            plusbuf.push_str(line);
+            plusbuf.push('\n');
+
+            minusbuf.push_str(&" ".repeat(line.len())); //to make the indices match up for both the buffers
+            minusbuf.push('\n');
+        } else if line.starts_with(MINUS_MOD_START) {
+            minusbuf.push_str(line);
+            minusbuf.push('\n');
+
+            plusbuf.push_str(&" ".repeat(line.len())); //to make the indices match up for both the buffers
+            plusbuf.push('\n');
+        } else {
+            plusbuf.push_str(line);
+            plusbuf.push('\n');
+
+            minusbuf.push_str(line);
+            minusbuf.push('\n');
+        }
+    }
+    return (plusbuf, minusbuf);
+}
+
+fn process_dots_plus(snode: &mut Snode) {
+    if snode.children.is_empty() {
+        return;
+    }
+
+    fn aux(snode: &mut Snode, pluses: Vec<Snode>) {
+        if snode.is_dots {
+            aux(&mut snode.children[0], pluses);
+        } else {
+            attach_pluses_back(snode, pluses);
+        }
+    }
+
+    if snode.is_dots {
+        if snode.wrapper.mcodekind.has_pluses() {
+            let pluses = snode.wrapper.mcodekind.getpluses();
+            aux(&mut snode.children[0], pluses.0);
+            attach_pluses_front(&mut snode.children[1], pluses.1);
+            // snode.children[1].wrapper.mcodekind.push_pluses_front(pluses.1);
+        }
+    }
+
+    for snode in &mut snode.children {
+        process_dots_plus(snode)
+    }
+}
+
+fn get_body(snode: &mut Snode) {
+    let stmtlist = &mut snode.children[3];
+    stmtlist.children.remove(0);
+    stmtlist.children.remove(stmtlist.children.len() - 1);
+}
+
+fn parse_patch(pbufmod: &str, mbufmod: &str, metavars: &Vec<MetaVar>, hastype: bool) -> Patch {
+    let mut patch = Patch::make_snodes_from_str(&mbufmod, &pbufmod);
+
+    patch.fix_dots();
+    patch.setmetavars(metavars);
+    get_body(&mut patch.minus);
+    get_body(&mut patch.plus);
+    patch.striplet(hastype);
+    patch.tag_plus();
+    // patch.process_dots();
+    patch
+}
+
+// Only for continuous code without
+// disjunctions
+fn wrap_code(
+    currrulename: &str,
+    pbufmod: &str,
+    mbufmod: &str,
+    blanks: usize,
+    istype: bool,
+) -> ((String, usize), (String, usize)) {
+    let mut plusbuf = String::new();
+    let mut minusbuf = String::new();
+    plusbuf.push_str(format!("fn {currrulename}_plus() {{\n").as_str());
+    minusbuf.push_str(format!("fn {currrulename}_minus() {{\n").as_str());
+
+    plusbuf.push_str(&"\n".repeat(blanks));
+    minusbuf.push_str(&"\n".repeat(blanks));
+
+    let mut mno = 14 + currrulename.len() + blanks;
+    let mut pno = 13 + currrulename.len() + blanks;
+
+    if istype {
+        let pbufmod = if pbufmod.trim() != "" {
+            pno += 15;
+            format!("let COCCIVAR: \n{}\n;", pbufmod)
+        } else {
+            String::new()
+        };
+
+        let mbufmod = if mbufmod.trim() != "" {
+            mno += 15;
+            format!("let COCCIVAR: \n{}\n;", mbufmod)
+        } else {
+            String::new()
+        };
+
+        plusbuf.push_str(&pbufmod);
+        minusbuf.push_str(&mbufmod);
+    } else {
+        plusbuf.push_str(pbufmod);
+        minusbuf.push_str(mbufmod);
+    }
+
+    plusbuf.push_str("}");
+    minusbuf.push_str("}");
+
+    ((plusbuf, pno), (minusbuf, mno))
+}
+
+fn buildrule(
+    currrulename: &str,
+    currdepends: Dep,
+    mut metavars: Vec<MetaVar>, //mutable because unused metavars are removed
+    _blanks: usize,
+    mut patch: Vec<DisjElems>,
+    _lastruleline: usize,
+    istype: bool,
+) -> Rule {
+    if patch.len() == 1 && patch[0].is_mod() {
+        let (raw_patch, dots) = patch.remove(0).as_mod();
+        let (plusbuf, minusbuf) = handlemods(&raw_patch.lines().collect_vec());
+
+        let ((plusbuf, pno), (minusbuf, mno)) = wrap_code(currrulename, &plusbuf, &minusbuf, 0, istype);
+
+        eprintln!("minusbuf {minusbuf}");
+        eprintln!("plusbuf {plusbuf}");
+        let mut patch = parse_patch(&plusbuf, &minusbuf, &metavars, istype);
+        worktree(&mut patch.minus, &mut |x| {
+            eprintln!(
+                "{} {:?} {:#?}",
+                x.getstring(),
+                x.kinds(),
+                x.wrapper.info.pos_info.offset
+            );
+        });
+        patch.insert_dots(&dots, pno, mno);
+        // panic!("HAHAHAHAHAHAHA when will it ever reacsh here");
+        let unused_mvars = patch.getunusedmetavars(&metavars);
+        let mut freevars = vec![];
+
+        for metavar in &unused_mvars {
+            eprintln!(
+                "Warning: Unused metavariable {}.{}",
+                metavar.getrulename(),
+                metavar.getname()
+            );
+            if let Some(index) = metavars.iter().position(|x| x.getname() == metavar.getname()) {
+                //All this will be optimised when using hashsets
+                metavars.remove(index);
+            }
+        }
+
+        for metavar in &metavars {
+            if metavar.getrulename() != currrulename {
+                debugcocci!("Freevar found- {:?}", metavar);
+                freevars.push(metavar.clone());
+            }
+        }
+
+        let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false);
+
+        return Rule {
+            name: String::from(currrulename),
+            dependson: currdepends,
+            metavars: metavars,
+            unusedmetavars: unused_mvars,
+            patch: patch,
+            freevars: freevars,
+            usedafter: HashSet::new(),
+            hastype: istype,
+            ctl: ctl,
+        };
+    } else {
+        // Mod mixed with Disj
+
+        todo!()
+    }
+}
+
+/// Gets the stmtlist for the collapsed tree
+fn get_stmtlist<'a>(snode: &'a Snode) -> &'a Snode {
+    &snode.children[3]
 }
 
 fn parse_metavars(
@@ -42,7 +710,7 @@ fn parse_metavars(
                 .expect("Invalid inherited Metavar rule");
             let varname = split[1].trim();
             if let Some(mvar) = rule.metavars.iter().find(|x| x.getname() == varname) {
-                if let Some(minfo) = rule.unusedmetavars.iter().find(|x| x.getname() == varname) {
+                if let Some(_minfo) = rule.unusedmetavars.iter().find(|x| x.getname() == varname) {
                     panic!("Cannot inherit unused metavars")
                 }
                 debugcocci!("Added Metavar {}.{}", mvar.getrulename(), mvar.getname());
@@ -55,12 +723,12 @@ fn parse_metavars(
     }
 
     let mut all_mvars: Vec<MetaVar> = vec![];
-    let mut has_types = false;
+    let mut has_adt_types = false;
 
     for (mtype, mvars) in metavars {
         let ty = MetavarType::build(mtype);
         if ty.is_adt() {
-            has_types = true;
+            has_adt_types = true;
         }
 
         for mvar in mvars {
@@ -80,7 +748,53 @@ fn parse_metavars(
         // }
     }
 
-    (all_mvars, has_types)
+    (all_mvars, has_adt_types)
+}
+
+/// Converts mods to comments to make
+/// it parsable
+fn replace_mods(contents: &str) -> String {
+    let mut new_buf = String::new();
+    for line in contents.lines() {
+        match line.chars().next() {
+            Some('+') => new_buf.push_str(&format!("{}{}{}\n", PLUS_MOD_START, &line[1..], PLUS_MOD_END)),
+            Some('-') => new_buf.push_str(&format!("{}{}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END)),
+            Some('*') => new_buf.push_str(&format!("{}{}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END)),
+            Some(_) => new_buf.push_str(&format!("{line}\n")),
+            None => new_buf.push('\n'),
+        }
+    }
+    return new_buf;
 }
 
 // fn parse_simple(contents: &str) -> Result<Snode, String> {}
+pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
+    let contents = &replace_mods(contents);
+    eprintln!("contents - {}", contents);
+
+    let lexer = CocciLexer::new(contents);
+    let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
+
+    eprintln!("CONTENTS - \n{}", contents);
+    let parsed: Vec<(&str, Vec<(&str, Vec<&str>)>, Vec<DisjElems>, bool, usize)> =
+        smpl_grammar::SPatchParser::new()
+            .parse(contents, lexer)
+            .expect("ERROR HANDLING NOT IMPLEMENTED");
+    eprintln!("parsed - {:?}", parsed);
+
+    let mut rules = vec![];
+    for rule in parsed {
+        let (rulename, metavars, patch, istype, patch_offset) = rule;
+        let (metavars, _hast_adt_types) = parse_metavars(&rules, rulename, &metavars);
+        rules.push(buildrule(
+            rulename,
+            Dep::None,
+            metavars,
+            patch_offset,
+            patch,
+            0,
+            istype,
+        ));
+    }
+    todo!()
+}

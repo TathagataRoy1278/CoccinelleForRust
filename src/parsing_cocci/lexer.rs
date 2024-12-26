@@ -4,7 +4,7 @@ use crate::syntaxerror;
 
 #[derive(Clone, Debug)]
 pub enum Token<'input> {
-    AT, //@
+    AT(usize), //@ (line number)
     COMMA,
     DOT,  //.
     DOTS, //...
@@ -31,6 +31,8 @@ pub struct CocciLexer<'input> {
 
     in_header: usize,
     curr_token: Option<Token<'input>>,
+
+    end_of_stream: bool
 }
 
 impl<'input> CocciLexer<'input> {
@@ -47,6 +49,8 @@ impl<'input> CocciLexer<'input> {
 
             in_header: 4,
             curr_token: None,
+
+            end_of_stream: false
         }
     }
 }
@@ -61,6 +65,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                 self.col += 1;
                 match self.code.next() {
                     Some((bytes, '@')) => {
+                        println!("testing");
                         self.last = bytes + 2;
                         self.in_header -= 1;
                         if self.in_header == 0 {
@@ -71,7 +76,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                             self.line += 1;
                             self.col = 0;
                         }
-                        return Some(Ok(((self.line, self.col), Token::AT, (self.line, self.col))));
+                        return Some(Ok(((self.line, self.col), Token::AT(self.line), (self.line, self.col))));
                     }
                     Some((_, ',')) => {
                         return Some(Ok(((self.line, self.col), Token::COMMA, (self.line, self.col))))
@@ -107,11 +112,10 @@ impl<'input> Iterator for CocciLexer<'input> {
                         if !inword {
                             self.last = bytes;
                             inword = true;
-                            continue;
                         }
 
                         let c = self.stream.as_bytes()[bytes + 1] as char;
-                        if c == ' ' || c == '\t' || c == '@' || c == ';' || c == ',' {
+                        if c == ' ' || c == '\t' || c == '@' || c == ';' || c == ',' || c=='\n' {
                             return Some(Ok((
                                 (self.line, self.col),
                                 Token::WORD(&self.stream[self.last..bytes + 1]),
@@ -136,7 +140,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                     Some(Token::DISJLparen) | Some(Token::DISJRparen) => {
                         self.code.next();
                         self.code.next();
-                        self.col += 2;
+                        self.col = 0;
                         self.curr_token = None;
                         return Some(Ok((
                             (self.line, self.col),
@@ -155,7 +159,8 @@ impl<'input> Iterator for CocciLexer<'input> {
                         self.line += 1;
                         self.col = 0;
 
-                        if bytes + 3 >= self.stream_len {
+                        if bytes + 3 > self.stream_len {
+                            self.end_of_stream = true;
                             return Some(Ok((
                                 (self.line, self.col),
                                 Token::CODE(&self.stream[self.last..]),
@@ -164,19 +169,21 @@ impl<'input> Iterator for CocciLexer<'input> {
                         }
 
                         if &self.stream[bytes..bytes + 3] == "\n(\n" {
+                            let tmp = self.last;
                             self.last = bytes + 3;
                             self.curr_token = Some(Token::DISJLparen);
                             return Some(Ok((
                                 (self.line, self.col),
-                                Token::CODE(&self.stream[self.last..bytes]),
+                                Token::CODE(&self.stream[tmp..bytes]),
                                 (self.line, self.col),
                             )));
-                        } else if &self.stream[bytes..bytes + 3] == "\n(\n" {
+                        } else if &self.stream[bytes..bytes + 3] == "\n)\n" {
+                            let tmp = self.last;
                             self.last = bytes + 3;
                             self.curr_token = Some(Token::DISJRparen);
                             return Some(Ok((
                                 (self.line, self.col),
-                                Token::CODE(&self.stream[self.last..bytes]),
+                                Token::CODE(&self.stream[tmp..bytes]),
                                 (self.line, self.col),
                             )));
                         } else {
@@ -184,7 +191,8 @@ impl<'input> Iterator for CocciLexer<'input> {
                         }
                     }
                     Some((bytes, '.')) => {
-                        if bytes + 3 >= self.stream_len {
+                        if bytes + 3 > self.stream_len {
+                            self.end_of_stream = true;
                             return Some(Ok((
                                 (self.line, self.col),
                                 Token::CODE(&self.stream[self.last..]),
@@ -193,11 +201,12 @@ impl<'input> Iterator for CocciLexer<'input> {
                         }
 
                         if &self.stream[bytes..bytes + 3] == "..." {
+                            let tmp = self.last;
                             self.last = bytes + 3;
                             self.curr_token = Some(Token::DOTS);
                             return Some(Ok((
                                 (self.line, self.col),
-                                Token::CODE(&self.stream[self.last..bytes]),
+                                Token::CODE(&self.stream[tmp..bytes]),
                                 (self.line, self.col),
                             )));
                         } else {
@@ -208,13 +217,13 @@ impl<'input> Iterator for CocciLexer<'input> {
                         continue;
                     }
                     None => {
-                        if self.last != self.stream_len {
+                        if !self.end_of_stream {
                             let ret = Some(Ok((
                                 (self.line, self.col),
                                 Token::CODE(&self.stream[self.last..]),
                                 (self.line, self.col),
                             )));
-                            self.last = self.stream_len;
+                            self.end_of_stream = true;
                             return ret;
                         } else {
                             return None;

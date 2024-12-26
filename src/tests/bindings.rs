@@ -8,7 +8,7 @@ use crate::{
         cocci_vs_rs::{visitrnode_tmp, Looper, MetavarBinding},
         disjunctions::{getdisjunctions, Disjunction},
     },
-    parsing_cocci::{ast0::Snode, parse_cocci::processcocci},
+    parsing_cocci::{ast0::Snode, parse_cocci_new::process_cocci},
     parsing_rs::{ast_rs::Rnode, parse_rs::processrs},
 };
 fn tokenf<'a>(_node1: &'a Snode, _node2: &'a Rnode) -> Vec<MetavarBinding> {
@@ -51,7 +51,7 @@ fn _testfile(cocci: &str, rs: &str, gbindings: Vec<Vec<(&str, &str)>>) {
     //let mut rules = processcocci(contents.as_str());
     //set_logilines(&mut rules);
 
-    let (mut rules, _, _) = processcocci(&patchstring);
+    let (mut rules, _, _) = process_cocci(&patchstring);
     let rcode = processrs(&rustcode).ok().unwrap();
 
     let looper = Looper::new(tokenf);

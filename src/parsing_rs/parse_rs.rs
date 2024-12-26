@@ -6,7 +6,7 @@ use ra_syntax::{SourceFile, SyntaxElement, SyntaxError, SyntaxNode};
 
 use crate::{
     commons::info::{ParseInfo, EDITION},
-    parsing_cocci::{ast0::Snode, parse_cocci::processcocci},
+    parsing_cocci::{ast0::Snode, parse_cocci_new::process_cocci},
     parsing_rs::visitor_ast::work_node,
 };
 
@@ -71,7 +71,7 @@ fn pretty_print_errors(errors: &[SyntaxError], code: &str, lindex: &LineIndex) -
 
 pub fn parse_stmts_snode(contents: &str) -> Vec<Snode> {
     let wrap = format!("@@\n@@\n{}", contents);
-    let rule = processcocci(&wrap).0.remove(0);
+    let rule = process_cocci(&wrap).0.remove(0);
     let mut node = rule.patch.minus;
 
     let node = node

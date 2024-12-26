@@ -1,6 +1,6 @@
 pub type ModType = (String, Vec<usize>); // usize are the indices where there are ellipses
 pub type RuleInfo<'a> = &'a str; //rulename as of now
-pub type RuleType<'a> = (RuleInfo<'a>, Metavars<'a>, Vec<DisjElems>);
+pub type RuleType<'a> = (RuleInfo<'a>, Metavars<'a>, Vec<DisjElems>, bool, usize);
 pub type Metavar<'a> = (&'a str, Vec<&'a str>);
 pub type Metavars<'a> = Vec<Metavar<'a>>;
 
@@ -21,6 +21,26 @@ impl PartialEq for DisjElems {
             (Self::Mod((l00, l01)), Self::Mod((r00, r01))) => l00.trim() == r00.trim() && l01 == r01,
             (Self::DisjBranches(l0), Self::DisjBranches(r0)) => l0 == r0,
             _ => false,
+        }
+    }
+}
+
+impl DisjElems {
+    pub fn is_mod(&self) -> bool {
+        match self {
+            DisjElems::Mod(_) => true,
+            DisjElems::DisjBranches(_vec) => false,
+        }
+    }
+
+    pub fn as_mod(self) -> ModType {
+        assert!(self.is_mod());
+
+        match self {
+            DisjElems::Mod(mods) => {
+                return mods;
+            },
+            DisjElems::DisjBranches(_vec) => panic!("should not be possible")
         }
     }
 }

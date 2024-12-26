@@ -7,7 +7,7 @@ use coccinelleforrust::ctl::ctl_ast::{GenericSubst, GenericWitnessTree};
 use coccinelleforrust::debugcocci;
 use coccinelleforrust::engine::cocci_vs_rs::Environment;
 use coccinelleforrust::engine::ctl_cocci::{BoundValue, CWitnessTree};
-use coccinelleforrust::parsing_cocci::parse_cocci::processcocci;
+use coccinelleforrust::parsing_cocci::parse_cocci_new::process_cocci;
 use coccinelleforrust::parsing_rs::ast_rs::Rcode;
 use coccinelleforrust::parsing_rs::parse_rs::processrs;
 use coccinelleforrust::{
@@ -264,13 +264,13 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
     let patchstring = fs::read_to_string(&args.coccifile).expect("Could not read file.");
 
     //Running this once in to check if the patch is valid
-    let _ = processcocci(&patchstring);
+    let _ = process_cocci(&patchstring);
 
     let transform = |targetpath: &String| {
         if args.verbose {
             eprintln!("Processing {}", targetpath);
         }
-        let (rules, _, hasstars) = processcocci(&patchstring);
+        let (rules, _, hasstars) = process_cocci(&patchstring);
         //Currently have to parse cocci again because Rule has SyntaxNode which which has
         //rowan `NonNull<rowan::cursor::NodeData>` which cannot be shared between threads safely
         // let files_tmp = do_get_files(&args, &args.targetpath, &rules);

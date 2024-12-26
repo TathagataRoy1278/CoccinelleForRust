@@ -813,7 +813,7 @@ fn get_body(snode: &mut Snode) {
 }
 
 /// Turns values from handlemods into a patch object
-fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<MetaVar>, hastype: bool) -> Patch {
+pub fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<MetaVar>, hastype: bool) -> Patch {
     let plusbuf = format!("{}{}", "\n".repeat(llino), plusbuf);
     let minusbuf = format!("{}{}", "\n".repeat(llino), minusbuf);
 
@@ -923,8 +923,6 @@ fn buildrule(
     rule
 }    
 
-/// Does nothing much as of now. Just appends lines inside the rules
-/// while preserving line numbers with new lines
 pub fn handlemods(block: &Vec<&str>) -> Result<(String, String, bool), (usize, String)> {
     let mut plusbuf = String::new();
     let mut minusbuf = String::new();

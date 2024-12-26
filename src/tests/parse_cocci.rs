@@ -25,7 +25,9 @@ fn parse_test1() {
         &[(
             "rule1",
             vec![("expression", vec!["x1"])],
-            vec![DisjElems::Mod(("".to_string(), vec![]))]
+            vec![DisjElems::Mod(("".to_string(), vec![]))],
+            false,
+            3
         )]
     );
 }
@@ -46,7 +48,9 @@ fn parse_test2() {
         &[(
             "",
             vec![],
-            vec![DisjElems::Mod(("e();".to_string(), vec![]))]
+            vec![DisjElems::Mod(("e();".to_string(), vec![]))],
+            false,
+            3
         )]
     );
 }
@@ -67,7 +71,7 @@ fn parse_test3() {
     println!("{:?}", parsed);
     assert_eq!(
         parsed,
-        &[("", vec![], vec![DisjElems::Mod(("e();".to_string(), vec![]))])]
+        &[("", vec![], vec![DisjElems::Mod(("e();".to_string(), vec![]))], false, 3)]
     );
 }
 
@@ -87,6 +91,6 @@ fn parse_test4() {
     println!("{:?}", parsed);
     assert_eq!(
         parsed,
-        &[("", vec![], vec![DisjElems::Mod(("-e();\n+f;".to_string(), vec![]))])]
+        &[("", vec![], vec![DisjElems::Mod(("-e();\n+f;".to_string(), vec![]))], false, 3)]
     );
 }
