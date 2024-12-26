@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 mod parse_cocci;
 mod bindings;
 mod transformationtest;

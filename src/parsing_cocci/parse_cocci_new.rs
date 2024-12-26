@@ -6,7 +6,7 @@ use ra_parser::SyntaxKind;
 use crate::{
     commons::{
         info::{MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START},
-        util::{self, attach_pluses_back, attach_pluses_front, collecttree, worksnode, worktree},
+        util::{self, attach_pluses_back, attach_pluses_front, collecttree, worksnode},
     },
     ctl::{
         ctl_ast::{GenericCtl, GenericSubst},
@@ -634,14 +634,16 @@ fn buildrule(
         eprintln!("minusbuf {minusbuf}");
         eprintln!("plusbuf {plusbuf}");
         let mut patch = parse_patch(&plusbuf, &minusbuf, &metavars, istype);
-        worktree(&mut patch.minus, &mut |x| {
-            eprintln!(
-                "{} {:?} {:#?}",
-                x.getstring(),
-                x.kinds(),
-                x.wrapper.info.pos_info.offset
-            );
-        });
+
+        // worktree(&mut patch.minus, &mut |x| {
+        //     eprintln!(
+        //         "{} {:?} {:#?}",
+        //         x.getstring(),
+        //         x.kinds(),
+        //         x.wrapper.info.pos_info.offset
+        //     );
+        // });
+
         patch.insert_dots(&dots, pno, mno);
         // panic!("HAHAHAHAHAHAHA when will it ever reacsh here");
         let unused_mvars = patch.getunusedmetavars(&metavars);
@@ -780,7 +782,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
         smpl_grammar::SPatchParser::new()
             .parse(contents, lexer)
             .expect("ERROR HANDLING NOT IMPLEMENTED");
-    eprintln!("parsed - {:?}", parsed);
+    // eprintln!("parsed - {:?}", parsed);
 
     let mut rules = vec![];
     for rule in parsed {
