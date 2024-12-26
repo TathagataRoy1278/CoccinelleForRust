@@ -136,8 +136,7 @@ fn parse_test5() {
     let patch = "
     @@
     @@
-    -e();
-    +f;
+    -e(); ... +f;
     ";
 
     let parsed = parse!(patch);
@@ -148,7 +147,7 @@ fn parse_test5() {
         (
             "",
             Vec::<Metavar>::new(),
-            vec![DisjElems::Mod(("-e();\n    +f;".to_string(), vec![]))]
+            vec![DisjElems::Mod(("-e();   +f;".to_string(), vec![6]))]
         )
     );
 }

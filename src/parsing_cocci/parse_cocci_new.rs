@@ -555,16 +555,25 @@ fn get_body(snode: &mut Snode) {
     stmtlist.children.remove(stmtlist.children.len() - 1);
 }
 
-fn parse_patch(pbufmod: &str, mbufmod: &str, metavars: &Vec<MetaVar>, hastype: bool) -> Patch {
+fn parse_patch(
+    pbufmod: &str,
+    mbufmod: &str,
+    metavars: &Vec<MetaVar>,
+    hastype: bool,
+    dots: Vec<usize>,
+    pno: usize,
+    mno: usize,
+) -> Patch {
     let mut patch = Patch::make_snodes_from_str(&mbufmod, &pbufmod);
 
     patch.fix_dots();
     patch.setmetavars(metavars);
-    get_body(&mut patch.minus);
-    get_body(&mut patch.plus);
+    patch.insert_dots(&dots, pno, mno);
     patch.striplet(hastype);
     patch.tag_plus();
-    // patch.process_dots();
+    patch.process_dots();
+    get_body(&mut patch.plus);
+    get_body(&mut patch.minus);
     patch
 }
 
@@ -633,7 +642,7 @@ fn buildrule(
 
         eprintln!("minusbuf {minusbuf}");
         eprintln!("plusbuf {plusbuf}");
-        let mut patch = parse_patch(&plusbuf, &minusbuf, &metavars, istype);
+        let patch = parse_patch(&plusbuf, &minusbuf, &metavars, istype, dots, pno, mno);
 
         // worktree(&mut patch.minus, &mut |x| {
         //     eprintln!(
@@ -644,7 +653,7 @@ fn buildrule(
         //     );
         // });
 
-        patch.insert_dots(&dots, pno, mno);
+        // patch.insert_dots(&dots, pno, mno);
         // panic!("HAHAHAHAHAHAHA when will it ever reacsh here");
         let unused_mvars = patch.getunusedmetavars(&metavars);
         let mut freevars = vec![];
@@ -785,6 +794,8 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     // eprintln!("parsed - {:?}", parsed);
 
     let mut rules = vec![];
+    let mut hastypes = false;
+
     for rule in parsed {
         let (rulename, metavars, patch, istype, patch_offset) = rule;
         let (metavars, _hast_adt_types) = parse_metavars(&rules, rulename, &metavars);
@@ -797,6 +808,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
             0,
             istype,
         ));
+        hastypes |= istype;
     }
-    todo!()
+    (rules, false, hastypes)
 }
