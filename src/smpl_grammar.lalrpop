@@ -9,15 +9,15 @@ pub SPatch: Vec<RuleType<'input>> = {
 }
 
 Rule: RuleType<'input> = {
-    AT <r:WORD> AT <h:Header> AT <lno:AT> => (r, h, vec![], false, lno+1),
-    AT <r:WORD> AT <h:Header> AT <lno:AT> <d:Glob> => (r, h, d, false, lno+1),
-    AT AT <h:Header> AT <lno:AT> => ("", h, vec![], false, lno+1),
-    AT AT <h:Header> AT <lno:AT> <d:Glob> => ("", h, d, false, lno+1),
+    AT <r:WORD> AT <h:Header> AT <lno:AT> => (r, h, (None, vec![]), false, lno+1),
+    AT <r:WORD> AT <h:Header> AT <lno:AT> <d:Glob> => (r, h, (None, d), false, lno+1),
+    AT AT <h:Header> AT <lno:AT> => ("", h, (None, vec![]), false, lno+1),
+    AT AT <h:Header> AT <lno:AT> <d:Glob> => ("", h, (None, d), false, lno+1),
 
-    AT <r:WORD> AT AT <lno:AT> => (r, vec![], vec![], false, lno+1),
-    AT <r:WORD> AT AT <lno:AT> <d:Glob> => (r, vec![], d, false, lno+1),
-    AT AT AT <lno:AT> => ("", vec![], vec![], false, lno+1),
-    AT AT AT <lno:AT> <d:Glob> => ("", vec![], d, false, lno+1),
+    AT <r:WORD> AT AT <lno:AT> => (r, vec![], (None, vec![]), false, lno+1),
+    AT <r:WORD> AT AT <lno:AT> <d:Glob> => (r, vec![], (None, d), false, lno+1),
+    AT AT AT <lno:AT> => ("", vec![], (None, vec![]), false, lno+1),
+    AT AT AT <lno:AT> <d:Glob> => ("", vec![], (None, d), false, lno+1),
 }
 
 Header = {
@@ -38,19 +38,19 @@ MetavarDef: Vec<&'input str> = {
     <mut defs:MetavarDef> COMMA <ident:WORD> => { defs.push(ident); defs }
 }
 
-DisjBranches: Vec<DisjElems> = {
-    <d1: Glob> PIPE <d2:Glob> => vec![DisjElems::DisjBranches(d1), DisjElems::DisjBranches(d2)],
-    <mut d:DisjBranches> PIPE <m:Glob> => {d.push(DisjElems::DisjBranches(m)); d}
+DisjBranches: Vec<DisjBranch> = {
+    <d1: Glob> PIPE <d2:Glob> => vec![(None, d1), (None, d2)],
+    <mut d:DisjBranches> PIPE <m:Glob> => {d.push((None, m)); d}
 }
 
-Disji: DisjElems = {
-    DISJ_LPAREN <db:DisjBranches> DISJ_RPAREN => DisjElems::DisjBranches(db),
+Disji: DisjElem = {
+    DISJ_LPAREN <db:DisjBranches> DISJ_RPAREN => DisjElem::Disj(None, db),
 }
 
-Glob: Vec<DisjElems> = {
+Glob: Vec<DisjElem> = {
     Disji => vec![<>],
-    Mods => vec![ DisjElems::Mod(<>) ],
-    <m:Mods> <disj:Disji> <g:Glob> => { let mut tmp = vec![DisjElems::Mod(m), disj]; tmp.extend(g); tmp },
+    Mods => vec![ DisjElem::Mod(<>) ],
+    <m:Mods> <disj:Disji> <g:Glob> => { let mut tmp = vec![DisjElem::Mod(m), disj]; tmp.extend(g); tmp },
     <disj:Disji> <mut g:Glob> => { g.insert(0, disj); g }
 }
 

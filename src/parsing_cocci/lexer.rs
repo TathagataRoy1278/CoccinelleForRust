@@ -137,14 +137,22 @@ impl<'input> Iterator for CocciLexer<'input> {
                         self.curr_token = None;
                         return Some(Ok(((self.line, self.col), Token::DOTS, (self.line, self.col))));
                     }
+                    Some(Token::PIPE) => {
+                        self.code.next();
+                        self.code.next();
+                        self.col += 2;
+                        self.curr_token = None;
+                        return Some(Ok(((self.line, self.col), Token::PIPE, (self.line, self.col))));
+                    }
                     Some(Token::DISJLparen) | Some(Token::DISJRparen) => {
                         self.code.next();
                         self.code.next();
                         self.col = 0;
+                        let tmp = self.curr_token.as_ref().unwrap().clone();
                         self.curr_token = None;
                         return Some(Ok((
                             (self.line, self.col),
-                            self.curr_token.as_ref().unwrap().clone(),
+                            tmp,
                             (self.line, self.col),
                         )));
                     }
@@ -181,6 +189,15 @@ impl<'input> Iterator for CocciLexer<'input> {
                             let tmp = self.last;
                             self.last = bytes + 3;
                             self.curr_token = Some(Token::DISJRparen);
+                            return Some(Ok((
+                                (self.line, self.col),
+                                Token::CODE(&self.stream[tmp..bytes]),
+                                (self.line, self.col),
+                            )));
+                        }else if &self.stream[bytes..bytes + 3] == "\n|\n" {
+                            let tmp = self.last;
+                            self.last = bytes + 3;
+                            self.curr_token = Some(Token::PIPE);
                             return Some(Ok((
                                 (self.line, self.col),
                                 Token::CODE(&self.stream[tmp..bytes]),

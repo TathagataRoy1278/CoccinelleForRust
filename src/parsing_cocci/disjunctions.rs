@@ -11,7 +11,10 @@ use crate::{
     parsing_cocci::ast0::{wrap_root, PositionInfo, Snode},
 };
 
-use super::parse_cocci_new::Patch;
+use super::{
+    parse_cocci_new::Patch,
+    smpl_grammar::{DisjBranch, DisjElem},
+};
 
 type Tag = SyntaxKind;
 pub type DisjId = (usize, usize); //disj number, branch number
@@ -27,7 +30,7 @@ fn is_overlap(r1: DisjRange, r2: DisjRange) -> bool {
     (r1.0 <= r2.1) && (r2.0 <= r1.1)
 }
 
-pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
+pub fn process_disjs_old(mut p: Patch, _has_type: bool) -> Patch {
     fn extract_braches(node: &Snode, info: DisjRange) -> Vec<Snode> {
         //this node is one of the possible branches
         let mut ret = vec![];
@@ -268,7 +271,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                     // or node may be fully inside the disj
                     if info == pos {
                         //exact
-                        (start, end) = (Some(ind), Some(ind+1));
+                        (start, end) = (Some(ind), Some(ind + 1));
                         break;
                     } else if range_in(info, pos) {
                         // inside
@@ -293,7 +296,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                             start = Some(ind)
                         } else {
                             // ind + 1 because we want this included too
-                            end = Some(ind+1)
+                            end = Some(ind + 1)
                         }
                         // }
                     }
@@ -304,10 +307,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                     node.children[start.unwrap()].wrapper.info.pos_info.cstart,
                     node.children[end.unwrap()].wrapper.info.pos_info.cend,
                 );
-                let disj_children = node
-                    .children
-                    .drain(start.unwrap()..end.unwrap())
-                    .collect_vec();
+                let disj_children = node.children.drain(start.unwrap()..end.unwrap()).collect_vec();
                 let mut disj_branch = Snode::make_fake();
                 disj_branch.wrapper.info.pos_info = PositionInfo::new(0, 0, 0, 0, 0, new_pos.0, new_pos.1, 0);
                 disj_branch.children = disj_children;
@@ -368,7 +368,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
         return (main_node, maininfo);
     }
 
-    fn expand_disj(
+    fn expand_disj_old(
         node: &mut Snode,
         dno: &mut usize,
         mod_to_collect: Modkind,
@@ -388,9 +388,8 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                 .iter_mut()
                 .enumerate()
                 .flat_map(|(bno, branch)| {
-                    let mut bs = expand_disj(branch, dno, mod_to_collect);
+                    let mut bs = expand_disj_old(branch, dno, mod_to_collect);
                     bs.iter_mut().for_each(|(st, infos, _modinfos)| {
-                        if st.is_empty() {}
                         *st = String::from(st.trim());
                         // eprintln!("corrected to {:?}", st);
                         infos.insert(0, ((adno, bno), (0, 0 + st.len())))
@@ -403,7 +402,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
                 vec![(String::new(), vec![], vec![])],
                 |acc: Vec<(String, Vec<Dinfo>, Vec<ModRange>)>, node| {
                     let mut new = vec![];
-                    let new_bs = expand_disj(node, dno, mod_to_collect);
+                    let new_bs = expand_disj_old(node, dno, mod_to_collect);
                     //for no disjunctions new_bs will be one element
 
                     for (st, ins, modinf) in acc {
@@ -577,7 +576,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
     //to be parsed
     // eprintln!("After visiting");
     // self.minus.print_tree();
-    let bs = expand_disj(&mut p.minus, &mut 0, Modkind::Minus);
+    let bs = expand_disj_old(&mut p.minus, &mut 0, Modkind::Minus);
     eprintln!("{:?}", bs);
     let expanded = bs
         .into_iter()
@@ -600,7 +599,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
 
     p.plus = resolve_inner_disjs(p.plus);
     p.plus = visitor(p.plus);
-    let bs = expand_disj(&mut p.plus, &mut 0, Modkind::Plus);
+    let bs = expand_disj_old(&mut p.plus, &mut 0, Modkind::Plus);
     // eprintln!("{:?}", bs);
     let expanded = bs
         .into_iter()
@@ -623,7 +622,7 @@ pub fn process_disjs(mut p: Patch, _has_type: bool) -> Patch {
 }
 
 #[allow(dead_code)]
-fn print_disj(snode: &Snode, disj_info: Vec<Dinfo>) {
+pub fn print_disj(snode: &Snode, disj_info: Vec<Dinfo>) {
     for ins in disj_info.iter().map(|(_, x)| x).collect_vec() {
         let pinfo = &snode.wrapper.info.pos_info;
         if range_in(*ins, (pinfo.cstart, pinfo.cend)) {
@@ -636,4 +635,292 @@ fn print_disj(snode: &Snode, disj_info: Vec<Dinfo>) {
         .children
         .iter()
         .for_each(|x| print_disj(x, disj_info.clone()));
+}
+
+// In the very first call, a single DisjBranch is present. It has a
+// Vec<DisjElem> present inside it which is passed to this funcion
+pub fn expand_disj((bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(String, Vec<Dinfo>, Vec<usize>)> {
+    node.iter_mut()
+        .fold(vec![(String::new(), vec![], vec![])], |acc, node| {
+            let mut new = vec![];
+
+            let new_bs = if node.is_mod() {
+                let (s, dots) = node.as_mod();
+                vec![(s, vec![], dots)]
+            } else {
+                split_disj(node, dno)
+            };
+
+            for (st, ins, dotinf) in acc {
+                for (new_b, new_ins, new_dots) in new_bs.iter() {
+                    let mut new_ins = new_ins.clone();
+                    let mut new_dots = new_dots.clone();
+
+                    let offset = if st.is_empty() { 0 } else { 1 };
+
+                    new_ins.iter_mut().for_each(|(_, (ins1, ins2))| {
+                        *ins1 = *ins1 + st.len() + offset; //
+                        *ins2 = *ins2 + st.len() + offset; // Plus offset for the space character added in
+                                                           // in the next lines
+                    });
+
+                    new_dots.iter_mut().for_each(|ins| {
+                        *ins = *ins + st.len() + offset; // Plus offset for the space character added in
+                                                         // in the next lines
+                    });
+
+                    let (mut sti, mut ins, mut dotinf) = (st.clone(), ins.clone(), dotinf.clone());
+
+                    if !sti.is_empty() {
+                        sti.push('\n');
+                    }
+
+                    sti.push_str(new_b);
+                    ins.extend(new_ins);
+                    dotinf.extend(new_dots);
+
+                    new.push((sti, ins, dotinf));
+                }
+            }
+            eprintln!("HEROOOOOOOOOOOOOOOOOO {:?}", new);
+            return new;
+        })
+}
+
+fn split_disj(node: &mut DisjElem, dno: &mut usize) -> Vec<(String, Vec<Dinfo>, Vec<usize>)> {
+    assert!(node.is_disj());
+    let adno = *dno;
+    *dno = *dno + 1;
+
+    node.set_dno(adno);
+
+    let branches = node.as_disj_mut();
+    return branches
+        .iter_mut()
+        .enumerate()
+        .flat_map(|(bno, mut branch)| {
+            let mut bs = expand_disj(&mut branch, dno);
+            bs.iter_mut().for_each(|(st, infos, dots)| {
+                // *st =
+                infos.insert(0, ((adno, bno), (0, 0 + st.len())));
+            });
+            return bs;
+        })
+        .collect_vec();
+}
+
+fn extract_disj_mut(node: &mut Snode, id: usize) -> Option<&mut Snode> {
+    for child in &mut node.children {
+        if child.is_disj && child.wrapper.disj_id.unwrap() == id {
+            return Some(child);
+        } else {
+            match extract_disj_mut(child, id) {
+                Some(child) => return Some(child),
+                None => continue,
+            }
+        }
+    }
+    None
+}
+
+fn extract_braches(node: &Snode, info: DisjRange) -> Vec<Snode> {
+    //this node is one of the possible branches
+    let mut ret = vec![];
+    for child in &node.children {
+        let pos = child.wrapper.info.get_pos_tuple();
+        if !is_overlap(info, pos) {
+            continue;
+        }
+        // There is overlap
+        // disj maybe fully inside this node
+        // or exactly or the node may be fully
+        // inside disj. This is because it is assumed
+        // that partial overlap cannot happen in case
+        // of a disjunction and any node.
+        //
+        // For example, let (a = 23; let) s= 20;
+        //             |-----------|
+        //                  |-----------|
+        // is not allowed
+        // but
+        // let (a = 23;) let s = 10;
+        // |-----------|
+        //     |-------|
+        // is valid
+        if info == pos {
+            //exact
+            ret = vec![child.clone()];
+            break;
+        } else if range_in(info, pos) {
+            // inside
+            ret = extract_braches(child, info);
+            break;
+        } else {
+            // other inside
+            ret.push(child.clone());
+        }
+    }
+    return ret;
+}
+
+fn merge_snodes(
+    (mut main_node, mut maininfo): (Snode, Vec<((usize, Vec<usize>), DisjRange)>),
+    (tmd, tmi): (Snode, Vec<Dinfo>),
+) -> (Snode, Vec<((usize, Vec<usize>), DisjRange)>) {
+    // Vec<Dinfo> of mainnode must be sorted
+    for (did, _inds) in maininfo.iter_mut() {
+        let ((_tid, bno), tminfo) = match tmi.iter().position(|(x, _)| x.0 == did.0) {
+            Some(ii) => tmi[ii],
+            None => continue,
+        };
+        if did.1.contains(&bno) {
+            // eprintln!("skipped");
+            continue;
+        }
+
+        let mdisj =
+            extract_disj_mut(&mut main_node, did.0).expect("Disjunction cannot be found while merging");
+        let parsed_nodes2 = extract_braches(&tmd, tminfo);
+        let mut branch2 = Snode::make_fake();
+        branch2.children = parsed_nodes2;
+        mdisj.children.push(branch2);
+        did.1.push(bno);
+    }
+    return (main_node, maininfo);
+}
+
+pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
+    eprintln!("{:?}", expanded);
+    let sort_f = |(_, range1): &Dinfo, (_, range2): &Dinfo| match is_overlap(*range1, *range2) {
+        true => match range_in(*range1, *range2) {
+            true => std::cmp::Ordering::Less,
+            false => std::cmp::Ordering::Greater,
+        },
+        false => {
+            if range1.1 < range2.0 {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            }
+        }
+    };
+    expanded.get_mut(0).unwrap().1.sort_by(sort_f);
+
+    let (mut main_node, maininfo) = expanded.remove(0);
+
+    for (did, inds) in &maininfo {
+        fn to_disj(node: &mut Snode, (did, info): (DisjId, DisjRange)) {
+            eprintln!("{:?} {:?}", node, info);
+            let is_empty_branch = info.0 == info.1;
+
+            //converts the node snode into
+            let (mut start, mut end) = if is_empty_branch {
+                (Some(0), Some(0))
+            } else {
+                (None, None)
+            };
+
+            for (ind, child) in node.children.iter_mut().enumerate() {
+                let pos = child.wrapper.info.get_pos_tuple();
+                eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
+                if !is_overlap(info, pos) && !is_empty_branch {
+                    continue;
+                }
+                // There is overlap
+                // disj maybe fully inside this node
+                // or node may be fully inside the disj
+                if info == pos {
+                    //exact
+                    (start, end) = (Some(ind), Some(ind + 1));
+                    break;
+                } else if range_in(info, pos) {
+                    // inside
+                    if child.children.is_empty() && is_empty_branch {
+                        start = Some(ind);
+                        end = Some(ind);
+                        break;
+                    } else {
+                        to_disj(child, (did, info));
+                        return;
+                    }
+                } else {
+                    // // if there is an empty branch which is not in any range
+                    // // and not exact
+                    // if is_empty_branch {
+                    //     if info.0 > pos.0 {
+                    //         start = Some(ind + 1);
+                    //         end = Some(ind + 1);
+                    //     }
+                    // } else {
+                    if start.is_none() {
+                        start = Some(ind)
+                    } else {
+                        // ind + 1 because we want this included too
+                        end = Some(ind + 1)
+                    }
+                    // }
+                }
+            }
+            // eprintln!("{:?}, {:?}", start, end);
+
+            let new_pos = (
+                node.children[start.unwrap()].wrapper.info.pos_info.cstart,
+                node.children[end.unwrap()].wrapper.info.pos_info.cend,
+            );
+            let disj_children = node.children.drain(start.unwrap()..end.unwrap()).collect_vec();
+            let mut disj_branch = Snode::make_fake();
+            disj_branch.wrapper.info.pos_info = PositionInfo::new(0, 0, 0, 0, 0, new_pos.0, new_pos.1, 0);
+            disj_branch.children = disj_children;
+
+            let mut disj = Snode::make_disj(vec![disj_branch]);
+            disj.wrapper.disj_id = Some(did.0);
+
+            node.children.insert(start.unwrap(), disj);
+        }
+        to_disj(&mut main_node, (*did, *inds));
+    }
+
+    let maininfo = maininfo
+        .into_iter()
+        .map(|((x, y), z)| ((x, vec![y]), z))
+        .collect_vec();
+    let mut m = (main_node, maininfo);
+    // main node is now well formed.
+
+    for (ex_branch, ex_info) in expanded {
+        // eprintln!(
+        //     "MUT - {}:{:?}\nMMM - {}:{:?}",
+        //     m.0.getstring(),
+        //     m.1,
+        //     ex_branch.getstring(),
+        //     ex_info
+        // );
+        m = merge_snodes(m, (ex_branch, ex_info));
+    }
+
+    // m.0.print_tree_kinds();
+    m.0
+}
+
+pub fn process_disjs(mut branch: DisjBranch) -> Snode {
+    let bs = expand_disj(&mut branch, &mut 0);
+    eprintln!("bs - {:#?}", bs);
+    let expanded = bs
+        .into_iter()
+        .map(|(b, inf, mod_inds)| {
+            let snode = wrap_root(&b)
+                .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
+            // let mut make_token_minus = |snode: &mut Snode| {
+            //     if mod_inds.contains(&snode.get_pos()) {
+            //         snode.wrapper.setmodkind(Modkind::Minus);
+            //     }
+            // };
+            // worktree(&mut snode, &mut make_token_minus);
+            (snode, inf)
+        })
+        .collect_vec();
+    eprintln!("{:#?}", expanded);
+    panic!("haha it stops here");
+    let snode = resolve_snodes(expanded);
+    return snode;
 }

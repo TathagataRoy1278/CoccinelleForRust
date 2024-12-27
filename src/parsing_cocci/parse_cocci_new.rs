@@ -17,14 +17,16 @@ use crate::{
     engine::ctl_cocci::{BoundValue, Predicate},
     parsing_cocci::{
         ast0::{wrap_root, Mcodekind, SnodeMutRef},
+        disjunctions::{expand_disj, print_disj, process_disjs, resolve_snodes},
         lexer::CocciLexer,
+        smpl_grammar::DisjBranch,
     },
     smpl_grammar,
 };
 
 use super::{
     ast0::{MetaVar, MetavarName, MetavarType, Snode},
-    smpl_grammar::DisjElems,
+    smpl_grammar::DisjElem,
 };
 
 #[derive(Clone)]
@@ -132,7 +134,7 @@ impl Patch {
     }
 
     pub fn process_disjs(self, _has_type: bool) -> Self {
-        super::disjunctions::process_disjs(self, _has_type)
+        super::disjunctions::process_disjs_old(self, _has_type)
     }
 
     //remove let from around the type
@@ -579,22 +581,12 @@ fn parse_patch(
 
 // Only for continuous code without
 // disjunctions
-fn wrap_code(
-    currrulename: &str,
-    pbufmod: &str,
-    mbufmod: &str,
-    blanks: usize,
-    istype: bool,
-) -> ((String, usize), (String, usize)) {
+fn wrap_code(currrulename: &str, pbufmod: &str, blanks: usize, istype: bool) -> (String, usize) {
     let mut plusbuf = String::new();
-    let mut minusbuf = String::new();
     plusbuf.push_str(format!("fn {currrulename}_plus() {{\n").as_str());
-    minusbuf.push_str(format!("fn {currrulename}_minus() {{\n").as_str());
 
     plusbuf.push_str(&"\n".repeat(blanks));
-    minusbuf.push_str(&"\n".repeat(blanks));
 
-    let mut mno = 14 + currrulename.len() + blanks;
     let mut pno = 13 + currrulename.len() + blanks;
 
     if istype {
@@ -605,24 +597,18 @@ fn wrap_code(
             String::new()
         };
 
-        let mbufmod = if mbufmod.trim() != "" {
-            mno += 15;
-            format!("let COCCIVAR: \n{}\n;", mbufmod)
-        } else {
-            String::new()
-        };
-
         plusbuf.push_str(&pbufmod);
-        minusbuf.push_str(&mbufmod);
     } else {
         plusbuf.push_str(pbufmod);
-        minusbuf.push_str(mbufmod);
     }
 
     plusbuf.push_str("}");
-    minusbuf.push_str("}");
 
-    ((plusbuf, pno), (minusbuf, mno))
+    (plusbuf, pno)
+}
+
+fn set_modkinds(node: &mut Snode) {
+    // fn aux(node: &mut Snode,)
 }
 
 fn buildrule(
@@ -630,15 +616,16 @@ fn buildrule(
     currdepends: Dep,
     mut metavars: Vec<MetaVar>, //mutable because unused metavars are removed
     _blanks: usize,
-    mut patch: Vec<DisjElems>,
+    mut patch: Vec<DisjElem>,
     _lastruleline: usize,
     istype: bool,
 ) -> Rule {
     if patch.len() == 1 && patch[0].is_mod() {
-        let (raw_patch, dots) = patch.remove(0).as_mod();
+        let (raw_patch, dots) = patch.remove(0).into_mod();
         let (plusbuf, minusbuf) = handlemods(&raw_patch.lines().collect_vec());
 
-        let ((plusbuf, pno), (minusbuf, mno)) = wrap_code(currrulename, &plusbuf, &minusbuf, 0, istype);
+        let (plusbuf, pno) = wrap_code(currrulename, &plusbuf, 0, istype);
+        let (minusbuf, mno) = wrap_code(currrulename, &minusbuf, 0, istype);
 
         eprintln!("minusbuf {minusbuf}");
         eprintln!("plusbuf {plusbuf}");
@@ -692,9 +679,39 @@ fn buildrule(
         };
     } else {
         // Mod mixed with Disj
+        let mut bs = expand_disj(&mut (None, patch), &mut 0);
+        // let mut bnos = vec![];
+        bs.iter_mut().for_each(|(code, dinfo, dotsinfo)| {
+            let (buf, bno) = wrap_code(currrulename, &code, 0, istype);
+            *code = buf;
+            dinfo.iter_mut().for_each(|(_, (s, e))| {
+                *s = *s + bno;
+                *e = *e + bno;
+            });
+            eprintln!("code - {}", code);
+            // bnos.push(bno);
+            // buf
+        });
+        eprintln!("ex[pndec - {:?}", bs);
+        let expanded = bs
+            .into_iter()
+            .map(|(b, inf, mod_inds)| {
+                let snode = wrap_root(&b)
+                    .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
+                // let mut make_token_minus = |snode: &mut Snode| {
+                //     if mod_inds.contains(&snode.get_pos()) {
+                //         snode.wrapper.setmodkind(Modkind::Minus);
+                //     }
+                // };
+                // worktree(&mut snode, &mut make_token_minus);
+                (snode, inf)
+            })
+            .collect_vec();
 
-        todo!()
+        let snodes = resolve_snodes(expanded);
+        
     }
+    todo!()
 }
 
 /// Gets the stmtlist for the collapsed tree
@@ -787,7 +804,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
 
     eprintln!("CONTENTS - \n{}", contents);
-    let parsed: Vec<(&str, Vec<(&str, Vec<&str>)>, Vec<DisjElems>, bool, usize)> =
+    let parsed: Vec<(&str, Vec<(&str, Vec<&str>)>, DisjBranch, bool, usize)> =
         smpl_grammar::SPatchParser::new()
             .parse(contents, lexer)
             .expect("ERROR HANDLING NOT IMPLEMENTED");
@@ -804,7 +821,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
             Dep::None,
             metavars,
             patch_offset,
-            patch,
+            patch.1,
             0,
             istype,
         ));
