@@ -40,8 +40,6 @@ impl Debug for SyntaxErrInfo {
     }
 }
 
-
-
 #[derive(PartialEq, Eq)]
 pub(crate) enum SnodeMutRef<'a> {
     Snode(&'a mut Snode),
@@ -145,7 +143,6 @@ impl<'a> Snode {
     pub fn get_offset(&self) -> usize {
         return self.wrapper.info.pos_info.offset;
     }
-
 
     pub fn attach_wspaces_back(&mut self, wspaces: String) {
         fn aux(node: &mut Snode, wspaces: String) {
@@ -347,27 +344,31 @@ impl<'a> Snode {
     fn print_tree_kind_aux(&self, pref: &String) {
         if self.is_disj {
             println!(
-                "{}{}, {:?}: {:?}",
-                pref, "DISJUNCTION", self.wrapper.mcodekind, self.wrapper.metavar
+                "{}{}, {:?}: {:?} WS-{:?}",
+                pref,
+                "DISJUNCTION",
+                self.wrapper.mcodekind,
+                self.wrapper.metavar,
+                self.wrapper.wspaces_before
             );
-        }
-        else if self.is_dots {
+        } else if self.is_dots {
             println!(
-                "{}DOTS, {:?}: {:?}",
-                pref, self.wrapper.mcodekind, self.wrapper.metavar
+                "{}DOTS, {:?}: {:?} WS-{:?}",
+                pref, self.wrapper.mcodekind, self.wrapper.metavar, self.wrapper.wspaces_before
             );
         } else if self.is_fake {
             println!(
-                "{}FAKE, {:?}: {:?}",
-                pref, self.wrapper.mcodekind, self.wrapper.metavar
+                "{}FAKE, {:?}: {:?} WS-{:?}",
+                pref, self.wrapper.mcodekind, self.wrapper.metavar, self.wrapper.wspaces_before
             );
         } else {
             println!(
-                "{}{:?}, {:?}: {:?}",
+                "{}{:?}, {:?}: {:?} WS-{:?}",
                 pref,
                 self.kinds(),
                 self.wrapper.mcodekind,
-                self.wrapper.metavar
+                self.wrapper.metavar,
+                self.wrapper.wspaces_before
             );
         }
 

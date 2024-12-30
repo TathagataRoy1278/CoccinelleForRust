@@ -194,6 +194,7 @@ pub fn work_node<'a>(
                                     wc.wrapper.setmodkind(modkind);
                                     children.push(wc);
                                     modkind = Modkind::Context;
+                                    whitespace.push_str(&child.to_string());
                                 } else {
                                     // Comment by user
                                     whitespace.push_str(&child.to_string());

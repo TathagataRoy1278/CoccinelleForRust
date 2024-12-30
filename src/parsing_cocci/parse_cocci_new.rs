@@ -17,7 +17,7 @@ use crate::{
     engine::ctl_cocci::{BoundValue, Predicate},
     parsing_cocci::{
         ast0::{wrap_root, Mcodekind, SnodeMutRef},
-        disjunctions::{expand_disj, print_disj, process_disjs, resolve_snodes},
+        disjunctions::{expand_disj, print_disj, resolve_snodes},
         lexer::CocciLexer,
         smpl_grammar::DisjBranch,
     },
@@ -55,6 +55,53 @@ pub struct Rule {
 #[derive(Clone)]
 pub enum Dep {
     None,
+}
+
+fn insert_dots(node: &mut Snode, dots: &usize, offset: usize) -> bool {
+    eprintln!(
+        "{} {:?} {} {}",
+        &node.getstring().chars().take(80).collect::<String>(),
+        node.wrapper.info.pos_info,
+        dots,
+        offset
+    );
+    let mut toins = None;
+    if node.children.len() == 0 {
+        return false;
+    } else if node.children.len() == 1 {
+        return insert_dots(&mut node.children[0], dots, offset);
+    } else {
+        let clen = node.children.len();
+        for i in 1..clen {
+            let index = offset + dots + 1;
+            if index > node.children[i - 1].get_offset() && index < node.children[i].get_offset()
+            //checks if the dots are present between two children
+            {
+                toins = Some(i);
+                break;
+            }
+            // if child.wrapper.info.pos_info.offset == offset + dots + 2 {
+            //     toins = Some(i);
+            //     break;
+            // }
+            if insert_dots(&mut node.children[i], dots, offset) {
+                return true;
+            }
+        }
+        if toins.is_some() {
+            let index = toins.unwrap();
+            debugcocci!(
+                "Inserted Dots before element {}:{:?}",
+                node.children[index].getstring(),
+                node.children[index].kinds()
+            );
+            node.children
+                .insert(index, Snode::make_dots(Mcodekind::Context(vec![], vec![])));
+            return true;
+        } else {
+            return false;
+        }
+    }
 }
 
 impl Patch {
@@ -133,9 +180,9 @@ impl Patch {
         process_dots_plus(&mut self.minus);
     }
 
-    pub fn process_disjs(self, _has_type: bool) -> Self {
-        super::disjunctions::process_disjs_old(self, _has_type)
-    }
+    // pub fn process_disjs(self, _has_type: bool) -> Self {
+    //     super::disjunctions::process_disjs_old(self, _has_type)
+    // }
 
     //remove let from around the type
     pub fn striplet(&mut self, hastype: bool) {
@@ -342,58 +389,11 @@ impl Patch {
     }
 
     pub fn insert_dots(&mut self, dots: &Vec<usize>, pno: usize, mno: usize) {
-        fn aux(node: &mut Snode, dots: &usize, offset: usize) -> bool {
-            eprintln!(
-                "{} {:?} {} {}",
-                &node.getstring().chars().take(80).collect::<String>(),
-                node.wrapper.info.pos_info,
-                dots,
-                offset
-            );
-            let mut toins = None;
-            if node.children.len() == 0 {
-                return false;
-            } else if node.children.len() == 1 {
-                return aux(&mut node.children[0], dots, offset);
-            } else {
-                let clen = node.children.len();
-                for i in 1..clen {
-                    let index = offset + dots + 1;
-                    if index > node.children[i - 1].get_offset() && index < node.children[i].get_offset()
-                    //checks if the dots are present between two children
-                    {
-                        toins = Some(i);
-                        break;
-                    }
-                    // if child.wrapper.info.pos_info.offset == offset + dots + 2 {
-                    //     toins = Some(i);
-                    //     break;
-                    // }
-                    if aux(&mut node.children[i], dots, offset) {
-                        return true;
-                    }
-                }
-                if toins.is_some() {
-                    let index = toins.unwrap();
-                    debugcocci!(
-                        "Inserted Dots before element {}:{:?}",
-                        node.children[index].getstring(),
-                        node.children[index].kinds()
-                    );
-                    node.children
-                        .insert(index, Snode::make_dots(Mcodekind::Context(vec![], vec![])));
-                    return true;
-                } else {
-                    return false;
-                }
-            }
-        }
-
         for dot in dots {
-            if !aux(&mut self.minus, dot, mno) {
+            if !insert_dots(&mut self.minus, dot, mno) {
                 panic!("Cannot insert dot at position {dot} and offset {mno} in minus buffer.");
             }
-            if !aux(&mut self.plus, dot, pno) {
+            if !insert_dots(&mut self.plus, dot, pno) {
                 panic!("Cannot insert dot at position {dot} and offset {pno} in plus buffer.");
             }
         }
@@ -557,6 +557,19 @@ fn get_body(snode: &mut Snode) {
     stmtlist.children.remove(stmtlist.children.len() - 1);
 }
 
+fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, hastype: bool) -> Patch {
+    let mut patch = Patch {
+        plus: pnode,
+        minus: mnode,
+    };
+
+    patch.setmetavars(metavars);
+    patch.striplet(hastype);
+    patch.tag_plus();
+    get_body(&mut patch.plus);
+    get_body(&mut patch.minus);
+    patch
+}
 fn parse_patch(
     pbufmod: &str,
     mbufmod: &str,
@@ -565,29 +578,34 @@ fn parse_patch(
     dots: Vec<usize>,
     pno: usize,
     mno: usize,
+    has_disjs: bool,
 ) -> Patch {
-    let mut patch = Patch::make_snodes_from_str(&mbufmod, &pbufmod);
+    if !has_disjs {
+        let mut patch = Patch::make_snodes_from_str(&mbufmod, &pbufmod);
 
-    patch.fix_dots();
-    patch.setmetavars(metavars);
-    patch.insert_dots(&dots, pno, mno);
-    patch.striplet(hastype);
-    patch.tag_plus();
-    patch.process_dots();
-    get_body(&mut patch.plus);
-    get_body(&mut patch.minus);
-    patch
+        patch.fix_dots();
+        patch.setmetavars(metavars);
+        patch.insert_dots(&dots, pno, mno);
+        patch.striplet(hastype);
+        patch.tag_plus();
+        patch.process_dots();
+        get_body(&mut patch.plus);
+        get_body(&mut patch.minus);
+        patch
+    } else {
+        todo!()
+    }
 }
 
 // Only for continuous code without
 // disjunctions
-fn wrap_code(currrulename: &str, pbufmod: &str, blanks: usize, istype: bool) -> (String, usize) {
+fn wrap_code(currrulename: &str, pbufmod: &str, blanks: usize, istype: bool, suf: &str) -> (String, usize) {
     let mut plusbuf = String::new();
-    plusbuf.push_str(format!("fn {currrulename}_plus() {{\n").as_str());
+    plusbuf.push_str(format!("fn {currrulename}_{suf}() {{\n").as_str());
 
     plusbuf.push_str(&"\n".repeat(blanks));
 
-    let mut pno = 13 + currrulename.len() + blanks;
+    let mut pno = 9 + suf.len() + currrulename.len() + blanks;
 
     if istype {
         let pbufmod = if pbufmod.trim() != "" {
@@ -616,20 +634,24 @@ fn buildrule(
     currdepends: Dep,
     mut metavars: Vec<MetaVar>, //mutable because unused metavars are removed
     _blanks: usize,
-    mut patch: Vec<DisjElem>,
+    mut p_patch: Vec<DisjElem>,
+    mut n_patch: Vec<DisjElem>,
     _lastruleline: usize,
     istype: bool,
 ) -> Rule {
-    if patch.len() == 1 && patch[0].is_mod() {
-        let (raw_patch, dots) = patch.remove(0).into_mod();
-        let (plusbuf, minusbuf) = handlemods(&raw_patch.lines().collect_vec());
+    // we can check either ppatch or npatch
+    // They should have a simillar structureS
+    let patch = if p_patch.len() == 1 && p_patch[0].is_mod() {
+        let (plusbuf, pdots) = p_patch.remove(0).into_mod();
+        let (minusbuf, ndots) = n_patch.remove(0).into_mod();
+        assert_eq!(pdots, ndots);
 
-        let (plusbuf, pno) = wrap_code(currrulename, &plusbuf, 0, istype);
-        let (minusbuf, mno) = wrap_code(currrulename, &minusbuf, 0, istype);
+        let (plusbuf, pno) = wrap_code(currrulename, &plusbuf, 0, istype, "plus");
+    let (minusbuf, mno) = wrap_code(currrulename, &minusbuf, 0, istype, "minus");
 
         eprintln!("minusbuf {minusbuf}");
         eprintln!("plusbuf {plusbuf}");
-        let patch = parse_patch(&plusbuf, &minusbuf, &metavars, istype, dots, pno, mno);
+        parse_patch(&plusbuf, &minusbuf, &metavars, istype, pdots, pno, mno, false)
 
         // worktree(&mut patch.minus, &mut |x| {
         //     eprintln!(
@@ -639,79 +661,131 @@ fn buildrule(
         //         x.wrapper.info.pos_info.offset
         //     );
         // });
-
-        // patch.insert_dots(&dots, pno, mno);
-        // panic!("HAHAHAHAHAHAHA when will it ever reacsh here");
-        let unused_mvars = patch.getunusedmetavars(&metavars);
-        let mut freevars = vec![];
-
-        for metavar in &unused_mvars {
-            eprintln!(
-                "Warning: Unused metavariable {}.{}",
-                metavar.getrulename(),
-                metavar.getname()
-            );
-            if let Some(index) = metavars.iter().position(|x| x.getname() == metavar.getname()) {
-                //All this will be optimised when using hashsets
-                metavars.remove(index);
-            }
-        }
-
-        for metavar in &metavars {
-            if metavar.getrulename() != currrulename {
-                debugcocci!("Freevar found- {:?}", metavar);
-                freevars.push(metavar.clone());
-            }
-        }
-
-        let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false);
-
-        return Rule {
-            name: String::from(currrulename),
-            dependson: currdepends,
-            metavars: metavars,
-            unusedmetavars: unused_mvars,
-            patch: patch,
-            freevars: freevars,
-            usedafter: HashSet::new(),
-            hastype: istype,
-            ctl: ctl,
-        };
     } else {
         // Mod mixed with Disj
-        let mut bs = expand_disj(&mut (None, patch), &mut 0);
-        // let mut bnos = vec![];
-        bs.iter_mut().for_each(|(code, dinfo, dotsinfo)| {
-            let (buf, bno) = wrap_code(currrulename, &code, 0, istype);
-            *code = buf;
-            dinfo.iter_mut().for_each(|(_, (s, e))| {
-                *s = *s + bno;
-                *e = *e + bno;
-            });
-            eprintln!("code - {}", code);
-            // bnos.push(bno);
-            // buf
-        });
-        eprintln!("ex[pndec - {:?}", bs);
-        let expanded = bs
+
+        // Here I have expanded the single Disjuntion Branch into a list of
+        // Strings along with some disjunction information and others which can
+        // be parsed by RA. These strings already have their mod operator converted
+        // to comments. So when we call wrap_root, the mods will be assigned.
+        // But here the mods still havent been distinguished. We dont have the plus/minus
+        // snodes yet.
+        let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
+        let p_snodes = expanded
             .into_iter()
-            .map(|(b, inf, mod_inds)| {
-                let snode = wrap_root(&b)
+            .map(|(raw, mut dinfo, dots)| {
+                let (wrapped, ono) = wrap_code(currrulename, &raw, 0, istype, "plus");
+                let mut snode = wrap_root(&wrapped)
                     .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
-                // let mut make_token_minus = |snode: &mut Snode| {
-                //     if mod_inds.contains(&snode.get_pos()) {
-                //         snode.wrapper.setmodkind(Modkind::Minus);
-                //     }
-                // };
-                // worktree(&mut snode, &mut make_token_minus);
-                (snode, inf)
+                dots.iter().for_each(|d| {
+                    insert_dots(&mut snode, d, ono);
+                });
+                dinfo.iter_mut().for_each(|x| {
+                    let a = &mut x.1;
+                    a.0 = a.0 + ono;
+                    a.1 = a.1 + ono;
+                });
+                (snode, dinfo)
             })
             .collect_vec();
+        let psnode = resolve_snodes(p_snodes);
 
-        let snodes = resolve_snodes(expanded);
-        
+        let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
+        let n_snodes = expanded
+            .into_iter()
+            .map(|(raw, mut dinfo, dots)| {
+                let (wrapped, ono) = wrap_code(currrulename, &raw, 0, istype, "minus");
+                let mut snode = wrap_root(&wrapped)
+                    .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
+                dots.iter().for_each(|d| {
+                    insert_dots(&mut snode, d, ono);
+                });
+                dinfo.iter_mut().for_each(|x| {
+                    let a = &mut x.1;
+                    a.0 = a.0 + ono;
+                    a.1 = a.1 + ono;
+                });
+                (snode, dinfo)
+            })
+            .collect_vec();
+        let nsnode = resolve_snodes(n_snodes);
+        nsnode.print_tree_kinds();
+        psnode.print_tree_kinds();
+
+        parse_patch_from_snode(psnode, nsnode, &metavars, istype)
+        // let (plusbuf, minusbuf) = handlemods(&raw_patch.lines().collect_vec());0
+
+        // let (plusbuf, pno) = wrap_code(currrulename, &plusbuf, 0, istype);
+        // let (minusbuf, mno) = wrap_code(currrulename, &minusbuf, 0, istype);
+
+        // let mut bs = expand_disj(&mut (None, patch), &mut 0);
+        // // let mut bnos = vec![];
+        // bs.iter_mut().for_each(|(code, dinfo, dotsinfo)| {
+        //     let (buf, bno) = wrap_code(currrulename, &code, 0, istype);
+        //     *code = buf;
+        //     dinfo.iter_mut().for_each(|(_, (s, e))| {
+        //         *s = *s + bno;
+        //         *e = *e + bno;
+        //     });
+        //     eprintln!("code - {}", code);
+        //     // bnos.push(bno);
+        //     // buf
+        // });
+        // eprintln!("ex[pndec - {:?}", bs);
+        // let expanded = bs
+        //     .into_iter()
+        //     .map(|(b, inf, mod_inds)| {
+        //         let snode = wrap_root(&b)
+        //             .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
+        //         // let mut make_token_minus = |snode: &mut Snode| {
+        //         //     if mod_inds.contains(&snode.get_pos()) {
+        //         //         snode.wrapper.setmodkind(Modkind::Minus);
+        //         //     }
+        //         // };
+        //         // worktree(&mut snode, &mut make_token_minus);
+        //         (snode, inf)
+        //     })
+        //     .collect_vec();
+
+        // let snodes = resolve_snodes(expanded);
+    };
+
+    eprintln!("assimilated node - {}", patch.minus.getstring());
+    let unused_mvars = patch.getunusedmetavars(&metavars);
+    let mut freevars = vec![];
+
+    for metavar in &unused_mvars {
+        eprintln!(
+            "Warning: Unused metavariable {}.{}",
+            metavar.getrulename(),
+            metavar.getname()
+        );
+        if let Some(index) = metavars.iter().position(|x| x.getname() == metavar.getname()) {
+            //All this will be optimised when using hashsets
+            metavars.remove(index);
+        }
     }
-    todo!()
+
+    for metavar in &metavars {
+        if metavar.getrulename() != currrulename {
+            debugcocci!("Freevar found- {:?}", metavar);
+            freevars.push(metavar.clone());
+        }
+    }
+
+    let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false);
+
+    return Rule {
+        name: String::from(currrulename),
+        dependson: currdepends,
+        metavars: metavars,
+        unusedmetavars: unused_mvars,
+        patch: patch,
+        freevars: freevars,
+        usedafter: HashSet::new(),
+        hastype: istype,
+        ctl: ctl,
+    };
 }
 
 /// Gets the stmtlist for the collapsed tree
@@ -798,34 +872,50 @@ fn replace_mods(contents: &str) -> String {
 // fn parse_simple(contents: &str) -> Result<Snode, String> {}
 pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     let contents = &replace_mods(contents);
-    eprintln!("contents - {}", contents);
+    let (plusbuf, minusbuf) = handlemods(&contents.lines().collect_vec());
 
-    let lexer = CocciLexer::new(contents);
+    eprintln!("plsbuf - {}\n minusbuf - {}", plusbuf, minusbuf);
+    let lexer = CocciLexer::new(&plusbuf);
     let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
 
-    eprintln!("CONTENTS - \n{}", contents);
-    let parsed: Vec<(&str, Vec<(&str, Vec<&str>)>, DisjBranch, bool, usize)> =
-        smpl_grammar::SPatchParser::new()
-            .parse(contents, lexer)
-            .expect("ERROR HANDLING NOT IMPLEMENTED");
-    // eprintln!("parsed - {:?}", parsed);
+    let mut prules = smpl_grammar::SPatchParser::new()
+        .parse(&plusbuf, lexer)
+        .expect("ERROR HANDLING NOT IMPLEMENTED");
+
+    let lexer = CocciLexer::new(&minusbuf);
+    let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
+
+    let mut nrules = smpl_grammar::SPatchParser::new()
+        .parse(&minusbuf, lexer)
+        .expect("ERROR HANDLING NOT IMPLEMENTED");
+
+    assert_eq!(prules.len(), nrules.len());
 
     let mut rules = vec![];
     let mut hastypes = false;
 
-    for rule in parsed {
-        let (rulename, metavars, patch, istype, patch_offset) = rule;
+    for i in 0..prules.len() {
+        let prule = prules.remove(i);
+        let nrule = nrules.remove(i);
+
+        // Some extra work is done as the header is parsed twice
+        // Blame my shortsightedness ugh
+        let (rulename, metavars, p_patch, istype, patch_offset) = prule;
+        let (rulename, metavars, n_patch, istype, patch_offset) = nrule;
+
+        //For a given rule this should be the same
         let (metavars, _hast_adt_types) = parse_metavars(&rules, rulename, &metavars);
+
         rules.push(buildrule(
             rulename,
             Dep::None,
             metavars,
             patch_offset,
-            patch.1,
+            p_patch.1,
+            n_patch.1,
             0,
             istype,
         ));
-        hastypes |= istype;
     }
     (rules, false, hastypes)
 }
