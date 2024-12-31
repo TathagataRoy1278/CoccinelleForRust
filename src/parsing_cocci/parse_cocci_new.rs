@@ -6,9 +6,7 @@ use ra_parser::SyntaxKind;
 use crate::{
     commons::{
         info::{Modkind, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START},
-        util::{
-            self, attach_pluses_back, attach_pluses_front, collecttree, range_in, worksnode,
-        },
+        util::{self, attach_pluses_back, attach_pluses_front, collecttree, range_in, worksnode},
     },
     ctl::{
         ctl_ast::{GenericCtl, GenericSubst},
@@ -720,15 +718,16 @@ fn buildrule(
                     insert_dots(&mut snode, d, 0);
                 });
                 set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
+                eprintln!("expanded - {} {:?}", snode.getstring(), oinfo.dinfo);
                 (snode, oinfo.dinfo)
             })
             .collect_vec();
-        let nsnode = resolve_snodes(n_snodes);
 
+        let nsnode = resolve_snodes(n_snodes);
         parse_patch_from_snode(psnode, nsnode, &metavars, istype)
     };
 
-    // eprintln!("assimilated node - {}", patch.minus.getstring());
+    eprintln!("assimilated node - {}", patch.minus.getstring());
     // patch.minus.print_tree_kinds();
     let unused_mvars = patch.getunusedmetavars(&metavars);
     let mut freevars = vec![];
@@ -855,7 +854,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
 
     // eprintln!("plsbuf - {}\n minusbuf - {}", plusbuf, minusbuf);
     let lexer = CocciLexer::new(&plusbuf);
-    let lexer = lexer.inspect(|x|  eprintln!("{:?}", x));
+    let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
 
     let mut prules = smpl_grammar::SPatchParser::new()
         .parse(&plusbuf, lexer)

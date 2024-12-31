@@ -168,9 +168,9 @@ pub fn expand_disj((_bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(Stri
 
             let new_bs = if node.is_mod() {
                 let (m, dots) = node.as_mod();
-                if !dots.is_empty() {
-                    eprintln!("dots {:?}", dots);
-                }
+                // if !dots.is_empty() {
+                    // eprintln!("dots {:?}", dots);
+                // }
                 let (t1, minuses, pluses, dots) = clean_mods(&m, dots);
                 let s = t1;
                 let oinfo = OInfo::new(vec![], minuses, pluses, dots);
@@ -320,7 +320,7 @@ fn merge_snodes(
 }
 
 pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
-    // eprintln!("{:?}", expanded);
+    // eprintln!("INFO {:?}", expanded);
     let sort_f = |(_, range1): &Dinfo, (_, range2): &Dinfo| match is_overlap(*range1, *range2) {
         true => match range_in(*range1, *range2) {
             true => std::cmp::Ordering::Less,
@@ -334,6 +334,14 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
             }
         }
     };
+
+    expanded.sort_by(|x, y| {
+        match y.1.len() < x.1.len() {
+            true => Ordering::Greater,
+            false => Ordering::Less
+        }
+    });
+
     expanded.get_mut(0).unwrap().1.sort_by(sort_f);
 
     let (mut main_node, maininfo) = expanded.remove(0);
@@ -349,7 +357,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
             for (ind, child) in node.children.iter_mut().enumerate() {
                 let pos = child.wrapper.info.get_pos_tuple();
 
-                eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
+                // eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
                 if !is_overlap(info, pos) {
                     continue;
                 }
@@ -441,11 +449,12 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
         .into_iter()
         .map(|((x, y), z)| ((x, vec![y]), z))
         .collect_vec();
+    // eprintln!("Mainnode - {}", main_node.getstring());
     let mut m = (main_node, maininfo);
     // main node is now well formed.
 
     for (ex_branch, ex_info) in expanded {
-        // // eprintln!(
+        // eprintln!(
         //     "MUT - {}:{:?}\nMMM - {}:{:?}",
         //     m.0.getstring(),
         //     m.1,
@@ -454,6 +463,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
         // );
         m = merge_snodes(m, (ex_branch, ex_info));
     }
+    // eprintln!("FIlneal - {}", m.0.getstring());
 
     // m.0.print_tree_kinds();
     m.0

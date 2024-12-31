@@ -65,7 +65,6 @@ impl<'input> Iterator for CocciLexer<'input> {
                 self.col += 1;
                 match self.code.next() {
                     Some((bytes, '@')) => {
-                        println!("testing");
                         self.last = bytes + 2;
                         self.in_header -= 1;
                         if self.in_header == 0 {
