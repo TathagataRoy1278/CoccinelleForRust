@@ -224,7 +224,7 @@ impl<'a> Rnode {
     }
 
     pub fn getstring(&self) -> String {
-        // eprintln!("{:?} {:?}\n", self.kind(), self.wrapper.plussed);
+        // // eprintln!("{:?} {:?}\n", self.kind(), self.wrapper.plussed);
         let mut data = String::new();
 
         //pluses before current node
@@ -284,13 +284,13 @@ impl<'a> Rnode {
                 data.push_str(dat.trim());
                 data.push(' '); //THis is imp
             }
-            // eprintln!("{:?}, {:?}", data, self.totoken());
+            // // eprintln!("{:?}, {:?}", data, self.totoken());
             // data = remexspaces(data);
         }
 
         // Spaces before curent node
         if !self.wrapper.isremoved {
-            //eprintln!("{:?} \"{}\"", data, self.wrapper.wspaces.0);
+            //// eprintln!("{:?} \"{}\"", data, self.wrapper.wspaces.0);
             data.push_str(&format!("{}", self.wrapper.wspaces.0));
             // data.push_str(&format!("{}", self.wrapper.wspaces.0));
         }
@@ -306,7 +306,7 @@ impl<'a> Rnode {
 
         // Spaces after node
         if !self.wrapper.isremoved {
-            //eprintln!("{:?} \"{}\"", data, self.wrapper.wspaces.1 );
+            //// eprintln!("{:?} \"{}\"", data, self.wrapper.wspaces.1 );
             data.push_str(&format!("{}", self.wrapper.wspaces.1));
         }
 
@@ -471,7 +471,7 @@ impl<'a> Rnode {
     pub fn get_spaces_right(&self) -> String {
         let len = self.children.len();
         if len == 0 {
-            //eprintln!("{} RIGHT \"{}\"", node.getunformatted(), estring);
+            //// eprintln!("{} RIGHT \"{}\"", node.getunformatted(), estring);
             return self.wrapper.wspaces.1.clone();
         } else {
             //println!("deeper to {:?}", node.children[len - 1].kind());

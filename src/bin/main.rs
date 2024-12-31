@@ -55,8 +55,8 @@ fn init_logger(args: &CoccinelleForRust) {
 
 pub fn adjustformat(node1: &mut Rnode, node2: &Rnode, mut line: Option<usize>) -> Option<usize> {
     // if line.is_some() {
-    // eprintln!("{:?}", line);
-    // eprintln!("{} here", node1.getunformatted());
+    // // eprintln!("{:?}", line);
+    // // eprintln!("{} here", node1.getunformatted());
     // }
 
     if node1.wrapper.wspaces.0.contains("/*COCCIVAR*/") {
@@ -67,7 +67,7 @@ pub fn adjustformat(node1: &mut Rnode, node2: &Rnode, mut line: Option<usize>) -
     let mut preva = None;
     for (childa, childb) in izip!(&mut node1.children, &node2.children) {
         line.map(|sline| {
-            //eprintln!("{}, {:?}=={:?}", sline, childa.getunformatted(), childb.getunformatted());
+            //// eprintln!("{}, {:?}=={:?}", sline, childa.getunformatted(), childb.getunformatted());
             if childa.wrapper.info.eline == sline {
                 childa.wrapper.wspaces = childb.wrapper.wspaces.clone();
             }
@@ -109,7 +109,7 @@ fn getformattedfile(
     transformedcode: &mut Rcode,
     targetpath: &str,
 ) -> (String, String) {
-    //eprintln!("Dealing with - {}", targetpath);
+    //// eprintln!("Dealing with - {}", targetpath);
 
     let tp = std::path::Path::new(targetpath);
     let parent = tp.parent().unwrap_or(std::path::Path::new("/tmp"));
@@ -192,7 +192,7 @@ fn getformattedfile(
         //}
 
         //if fcommand.spawn().expect("rustfmt failed").wait().is_err() {
-        //  eprintln!("Formatting failed.");
+        //  // eprintln!("Formatting failed.");
         //}
         let formattednode = match processrs(&fs::read_to_string(&randrustfile).expect("Could not read")) {
             Ok(rnode) => rnode,
@@ -203,7 +203,7 @@ fn getformattedfile(
         //let formattednode =
         //  processrs(&fs::read_to_string(&randrustfile).expect("Could not read")).unwrap();
 
-        // eprintln!("Formatted - {}", formattednode.getunformatted());
+        // // eprintln!("Formatted - {}", formattednode.getunformatted());
         transformedcode.0.iter_mut().enumerate().for_each(|(i, rnode)| {
             adjustformat(rnode, &formattednode.0[i], None);
         });
@@ -274,7 +274,7 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
         //Currently have to parse cocci again because Rule has SyntaxNode which which has
         //rowan `NonNull<rowan::cursor::NodeData>` which cannot be shared between threads safely
         // let files_tmp = do_get_files(&args, &args.targetpath, &rules);
-        // eprintln!("{:?}", files_tmp);
+        // // eprintln!("{:?}", files_tmp);
         // rules[0].patch.minus.print_tree();
         let rcode =
             fs::read_to_string(&targetpath).expect(&format!("{} {}", "Could not read file", targetpath));
@@ -545,7 +545,7 @@ fn _run_test(_args: &CoccinelleForRust) {
     // let contents = fs::read_to_string(&args.coccifile).unwrap();
     // let mut snodes = getstmtlist(&processcocci(&contents).0.remove(0).patch.minus).clone().children;
     // let st = snodes.clone();
-    // // eprintln!("{:?}", snode.kind());
+    // // // eprintln!("{:?}", snode.kind());
     // let s1 = snodes.remove(0);
     // let s2 = s1.clone();
     // // let s2 = snodes.remove(0);
@@ -570,7 +570,7 @@ fn _run_test(_args: &CoccinelleForRust) {
 
     // // let f1 = GenericCtl::And(Strict, (Box::new(p1.clone()), Box::new(p2.clone())));
     // let yy1 = if s1.wrapper.is_modded {
-    //     eprintln!("modif");
+    //     // eprintln!("modif");
     //     p1_modif.clone()
     // } else {
     //     p1_modif.clone()
@@ -598,7 +598,7 @@ fn _run_test(_args: &CoccinelleForRust) {
 
     // if args.show_ctl {
     //     let a = make_ctl_simple(st);
-    //     eprintln!("CTL - {}", a);
+    //     // eprintln!("CTL - {}", a);
     // }
     // // make_graphviz(&flow, "/home/troy/tmp/tmp.gviz");
     // // flow.nodes().iter().for_each(|x| {
@@ -613,26 +613,26 @@ fn _run_test(_args: &CoccinelleForRust) {
     // //         eprint!("{} - DummyNode", x.0);
     // //     }
 
-    // //     eprintln!(" : succs - {:?} | preds - {:?}", flow.successors(*x), flow.predecessors(*x));
+    // //     // eprintln!(" : succs - {:?} | preds - {:?}", flow.successors(*x), flow.predecessors(*x));
     // // });
 
     // let res = processctl(&t4, &flow, &vec![]);
     // if res.len() > 0 {
     //     res.iter().for_each(|(x, _, witf)| {
     //         if flow.node(*x).data().is_dummy() {
-    //             eprintln!("{} -> dummy", x.to_usize());
+    //             // eprintln!("{} -> dummy", x.to_usize());
     //             return;
     //         }
-    //         eprintln!("witf - {:?}", witf);
-    //         eprintln!("{} -> {}", x.to_usize(), flow.node(*x).data().rnode().getstring())
+    //         // eprintln!("witf - {:?}", witf);
+    //         // eprintln!("{} -> {}", x.to_usize(), flow.node(*x).data().rnode().getstring())
     //     });
     // }
     // let trees = res.into_iter().map(|(_, _, wit)| wit).collect_vec();
     // transform(trees, &mut rnodes[0]);
-    // // eprintln!("transformed - {}", rnodes[0].getstring());
+    // // // eprintln!("transformed - {}", rnodes[0].getstring());
     // showdiff(args, &mut rnodes[0], &args.targetpath, false);
     // // let _ = res.iter().map(|(x, _, _)| {
-    // //     eprintln!("{} -> {:?}", x.to_usize(), flow.node(*x).data().rnode().getstring());
+    // //     // eprintln!("{} -> {:?}", x.to_usize(), flow.node(*x).data().rnode().getstring());
     // // });
 }
 
@@ -659,23 +659,23 @@ fn _run_test(_args: &CoccinelleForRust) {
 //     }
 
 //     if args.show_ctl {
-//         eprintln!("CTL - {}", a);
+//         // eprintln!("CTL - {}", a);
 //     }
 
 //     let mut trees = vec![];
 //     for flow in flows.iter() {
 //         let res = processctl(&a, flow, &vec![]);
-//         eprintln!("Churno - {:?}", res);
+//         // eprintln!("Churno - {:?}", res);
 //         trees.push(res.into_iter().map(|(_, _, tree)| tree).collect_vec());
 //     }
 
 //     for (i, tree) in trees.iter().enumerate() {
-//         eprintln!("TREE - {:#?}", tree);
+//         // eprintln!("TREE - {:#?}", tree);
 //         transform(tree, &mut rnodes[i][0]);
 //     }
 
 //     for rnode in rnodes {
-//         eprintln!("{}", rnode[0].getstring());
+//         // eprintln!("{}", rnode[0].getstring());
 //     }
 //     // make_graphviz(&flow, "/home/troy/tmp/tmp.gviz");
 // }

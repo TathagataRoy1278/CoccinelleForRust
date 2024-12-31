@@ -7,7 +7,7 @@ use crate::{
     commons::{
         info::{Modkind, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START},
         util::{
-            self, attach_pluses_back, attach_pluses_front, collecttree, range_in, worksnode, worksnode_pure,
+            self, attach_pluses_back, attach_pluses_front, collecttree, range_in, worksnode,
         },
     },
     ctl::{
@@ -19,9 +19,8 @@ use crate::{
     engine::ctl_cocci::{BoundValue, Predicate},
     parsing_cocci::{
         ast0::{wrap_root, Mcodekind, SnodeMutRef},
-        disjunctions::{expand_disj, print_disj, resolve_snodes},
+        disjunctions::{expand_disj, resolve_snodes},
         lexer::CocciLexer,
-        smpl_grammar::DisjBranch,
     },
     smpl_grammar,
 };
@@ -61,13 +60,13 @@ pub enum Dep {
 }
 
 fn insert_dots(node: &mut Snode, dots: &usize, offset: usize) -> bool {
-    eprintln!(
-        "{} {:?} {} {}",
-        &node.getstring().chars().take(80).collect::<String>(),
-        node.wrapper.info.pos_info,
-        dots,
-        offset
-    );
+    // eprintln!(
+    //     "{} {:?} {} {}",
+    //     &node.getstring().chars().take(80).collect::<String>(),
+    //     node.wrapper.info.pos_info,
+    //     dots,
+    //     offset
+    // );
     let mut toins = None;
     if node.children.len() == 0 {
         return false;
@@ -228,7 +227,7 @@ impl Patch {
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
-                // eprintln!("{:?} {:?}", a, b);
+                // // eprintln!("{:?} {:?}", a, b);
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
                         if ak.is_disj() || bk.is_disj() {
@@ -262,7 +261,7 @@ impl Patch {
                                 (Mcodekind::Minus(_), _) => {
                                     //minus code
                                     //with any thing other than a plus
-                                    // eprintln!("Comes with {:?}", pvec);
+                                    // // eprintln!("Comes with {:?}", pvec);
 
                                     // pvec should be empty. because if plus is persent
                                     // before minus the minus is consumed before
@@ -364,7 +363,7 @@ impl Patch {
 
         let v1 = self.minus.into_preorder_mut();
         let v2 = self.plus.into_preorder_mut();
-        // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
+        // // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
         tagplus_aux(v1, v2)
             .expect("[Error] Error merging plus and minus trees while parsing semantic patch.");
     }
@@ -574,7 +573,7 @@ fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, h
     patch.setmetavars(metavars);
     patch.striplet(hastype);
     patch.tag_plus();
-    eprintln!("Before dots grouping");
+    // eprintln!("Before dots grouping");
     patch.minus.print_tree_kinds();
     patch.process_dots();
     get_body(&mut patch.plus);
@@ -672,12 +671,12 @@ fn buildrule(
         let (plusbuf, pno) = wrap_code(currrulename, &plusbuf, 0, istype, "plus");
         let (minusbuf, mno) = wrap_code(currrulename, &minusbuf, 0, istype, "minus");
 
-        eprintln!("minusbuf {minusbuf}");
-        eprintln!("plusbuf {plusbuf}");
+        // eprintln!("minusbuf {minusbuf}");
+        // eprintln!("plusbuf {plusbuf}");
         parse_patch(&plusbuf, &minusbuf, &metavars, istype, pdots, pno, mno, false)
 
         // worktree(&mut patch.minus, &mut |x| {
-        //     eprintln!(
+        //     // eprintln!(
         //         "{} {:?} {:#?}",
         //         x.getstring(),
         //         x.kinds(),
@@ -718,7 +717,7 @@ fn buildrule(
                     .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
                 oinfo.update_all(ono, 0);
                 oinfo.dots.iter().for_each(|d| {
-                    eprintln!("sots - {}", d);
+                    // eprintln!("sots - {}", d);
                     insert_dots(&mut snode, d, 0);
                 });
                 set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
@@ -855,9 +854,9 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     let contents = &replace_mods(contents);
     let (plusbuf, minusbuf) = handlemods(&contents.lines().collect_vec());
 
-    eprintln!("plsbuf - {}\n minusbuf - {}", plusbuf, minusbuf);
+    // eprintln!("plsbuf - {}\n minusbuf - {}", plusbuf, minusbuf);
     let lexer = CocciLexer::new(&plusbuf);
-    let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
+    let lexer = lexer.inspect(|x|  eprintln!("{:?}", x));
 
     let mut prules = smpl_grammar::SPatchParser::new()
         .parse(&plusbuf, lexer)

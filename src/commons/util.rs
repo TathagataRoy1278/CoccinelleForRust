@@ -356,11 +356,11 @@ pub fn get_pluses_back(node: &Snode) -> Vec<Snode> {
                 return a.clone();
             }
             Mcodekind::Context(_, a) => {
-                // eprintln!("{:?}", a);
+                // // eprintln!("{:?}", a);
                 return a.clone();
             }
             _ => {
-                // eprintln!("does come?");
+                // // eprintln!("does come?");
                 return vec![];
             }
         }
@@ -456,7 +456,7 @@ pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
 pub fn attach_spaces_left(node: &mut Rnode, mut estring: String) {
     let len = node.children.len();
     if len == 0 {
-        //eprintln!("{} LEFT \"{}\"", node.getunformatted(), estring);
+        //// eprintln!("{} LEFT \"{}\"", node.getunformatted(), estring);
         estring.push_str(&node.wrapper.wspaces.0);
         node.wrapper.wspaces.0 = estring;
     } else {
@@ -468,7 +468,7 @@ pub fn attach_spaces_left(node: &mut Rnode, mut estring: String) {
 pub fn attach_spaces_right(node: &mut Rnode, estring: String) {
     let len = node.children.len();
     if len == 0 {
-        //eprintln!("{} RIGHT \"{}\"", node.getunformatted(), estring);
+        //// eprintln!("{} RIGHT \"{}\"", node.getunformatted(), estring);
         node.wrapper.wspaces.1 = estring;
     } else {
         //println!("deeper to {:?}", node.children[len - 1].kind());

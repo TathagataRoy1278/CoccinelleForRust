@@ -288,14 +288,14 @@ fn labels_for_ctl<'a>() -> fn(
                         let rnode = flow.node(*node).data().rnode().unwrap();
                         let env = match_nodes(snode, rnode, &vec![]);
                         if !env.failed {
-                            // eprintln!(
+                            // // eprintln!(
                             //     "{}:{:?} matches {}:{:?}",
                             //     snode.getstring(),
                             //     snode.kind(),
                             //     rnode.getstring(),
                             //     rnode.kind()
                             // );
-                            // eprintln!("NI - {:?};Mods - {:?}", *node, env.modifiers);
+                            // // eprintln!("NI - {:?};Mods - {:?}", *node, env.modifiers);
                             // if snode
                             let mut t = vec![];
                             if modif.ismodif() {
@@ -326,7 +326,7 @@ fn labels_for_ctl<'a>() -> fn(
                 })
             }
             Predicate::Kind(kinds, pim) => {
-                // eprintln!("krodher agun {:?}", kind);
+                // // eprintln!("krodher agun {:?}", kind);
                 flow.nodes().iter().fold(LinkedList::new(), |mut prev, node| {
                     if flow.node(*node).data().is_dummy() {
                         prev

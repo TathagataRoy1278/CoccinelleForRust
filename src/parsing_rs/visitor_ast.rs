@@ -30,7 +30,7 @@ fn ttree_to_expr_list(tt: String) -> Option<Vec<Rnode>> {
     };
 
     // rnode.0[0].print_tree();
-    // eprintln!("{:?}", rnode.0[0].children);
+    // // eprintln!("{:?}", rnode.0[0].children);
     let mut args = rnode.0[0] //fn
         .children[3] //blockexpr
         .children[1] //stmtlist
@@ -119,7 +119,7 @@ pub fn work_node<'a>(
                                     estrings =
                                         estrings.split("/*COCCIVAR*/").collect_vec()[0].to_string();
                                 }
-                                //eprintln!("{} RIGHT \"{}\"", children.last_mut().unwrap().getunformatted(), estrings);
+                                //// eprintln!("{} RIGHT \"{}\"", children.last_mut().unwrap().getunformatted(), estrings);
                                 attach_spaces_right(children.last_mut().unwrap(), estrings);
                             } else {
                                 attach_spaces_left(&mut newnode, estrings);
@@ -130,7 +130,7 @@ pub fn work_node<'a>(
                     }
                 }
                 if !estrings.is_empty() {
-                    //eprintln!("{} thisRIGHT \"{}\"", children.last_mut().unwrap().getunformatted(), estrings);
+                    //// eprintln!("{} thisRIGHT \"{}\"", children.last_mut().unwrap().getunformatted(), estrings);
                     attach_spaces_right(children.last_mut().unwrap(), estrings);
                 }
             }

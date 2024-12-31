@@ -105,9 +105,9 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
             let a2 = aux!(&dots.children[1], attach_end, false, ln); // }
             let tmp = AND!(Box::new(CTL::Pred(Predicate::AfterNode)), AX!(a2)); // After & AX(})
             let tmp = EX![tmp]; // Ex (After & AX (}))
-                                // eprintln!("ln - {}", ln);
+                                // // eprintln!("ln - {}", ln);
             let a1 = aux!(&dots.children[0], None, pim, ln);
-            // eprintln!("ln2 - {}", ln);
+            // // eprintln!("ln2 - {}", ln);
             let a1 = AND!(a1, tmp);
             return Box::new(CTL::Exists(
                 false,
@@ -374,7 +374,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
             }
             ctl
         } else if snode.children.len() == 1 {
-            // eprintln!("{:?}:{:?}", snode.children, snode.children[0].kinds());
+            // // eprintln!("{:?}:{:?}", snode.children, snode.children[0].kinds());
 
             // No specific checks like for IF ann Binexpr have been put here
             // because only artifical nodes like fake and dots can be single
@@ -561,7 +561,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
         }
     }
 
-    // eprintln!("{}", snode.getstring());
+    // // eprintln!("{}", snode.getstring());
     // snode.print_tree();
     let ctl = aux!(snode, None, false, &mut 0);
     match *ctl {

@@ -95,11 +95,11 @@ pub fn transform(node: &mut Rnode, env: &Environment) {
             }
         }
         for (pluspos, isbef, pluses) in env.modifiers.pluses.clone() {
-            // eprintln!("Pluses - {:?} {:?} {:?}", pluspos, isbef, pluses);
+            // // eprintln!("Pluses - {:?} {:?} {:?}", pluspos, isbef, pluses);
             if pos.0 == pluspos && x.children.len() == 0 && isbef {
                 x.wrapper.plussed.0 = snodetornode(pluses, env);
-                // eprintln!("TESTIG bef {}", x.totoken());
-                // eprintln!("======================== {:?}", x);
+                // // eprintln!("TESTIG bef {}", x.totoken());
+                // // eprintln!("======================== {:?}", x);
             } else if pos.1 == pluspos && x.children.len() == 0 && !isbef {
                 x.wrapper.plussed.1 = snodetornode(pluses, env);
                 // println!("TESTIG aft {}", x.totoken());
@@ -249,9 +249,9 @@ pub fn transformfile(
 
 fn _display(pad: String, wit: CWitnessTree) {
     match wit {
-        GenericWitnessTree::Wit(state, subs, _, witforest) => {
-            eprintln!("{}{:?}", pad, state);
-            eprintln!("{}{:?}", pad, subs);
+        GenericWitnessTree::Wit(_state, _subs, _, witforest) => {
+            // eprintln!("{}{:?}", pad, state);
+            // eprintln!("{}{:?}", pad, subs);
             for wit in witforest {
                 _display(format!("{}    ", pad), wit);
             }
@@ -261,9 +261,9 @@ fn _display(pad: String, wit: CWitnessTree) {
 }
 
 fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
-    // eprintln!("transforming");
+    // // eprintln!("transforming");
     fn aux(wit: &CWitnessTree, mut envs: Vec<Environment>) -> Vec<Environment> {
-        // eprintln!("Env - {:?}", envs);
+        // // eprintln!("Env - {:?}", envs);
         let mut genvs = vec![];
         let mut nge = vec![];
         let mut flag = None;
@@ -302,8 +302,8 @@ fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
                     }
                 }
 
-                // eprintln!("witforest - {:?}", witforest);
-                // eprintln!("subs - {:?}", subs);
+                // // eprintln!("witforest - {:?}", witforest);
+                // // eprintln!("subs - {:?}", subs);
                 assert!(
                     flag.as_ref().unwrap() == &(witforest.len() > 0),
                     "Substitution found but no related modifier. Does your patch have modifiers (-/+) ?"
@@ -329,7 +329,7 @@ fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
 
     for tree in trees {
         //tree is one of the changes
-        // eprintln!("len -= {}", trees.len());
+        // // eprintln!("len -= {}", trees.len());
         for wit in tree {
             // display(String::from("   "), wit.clone());
             let envs = aux(wit, vec![Environment::new()]);

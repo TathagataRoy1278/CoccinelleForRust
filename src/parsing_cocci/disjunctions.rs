@@ -105,9 +105,9 @@ pub fn print_disj(snode: &Snode, disj_info: Vec<Dinfo>) {
     for ins in disj_info.iter().map(|(_, x)| x).collect_vec() {
         let pinfo = &snode.wrapper.info.pos_info;
         if range_in(*ins, (pinfo.cstart, pinfo.cend)) {
-            eprintln!("DD - {:?}", snode);
+            // eprintln!("DD - {:?}", snode);
         } else {
-            eprintln!("nnmatch - {}:{:?}", snode.getstring(), (pinfo.cstart, pinfo.cend));
+            // eprintln!("nnmatch - {}:{:?}", snode.getstring(), (pinfo.cstart, pinfo.cend));
         }
     }
     snode
@@ -287,7 +287,7 @@ fn merge_snodes(
             None => continue,
         };
         if did.1.contains(&bno) {
-            // eprintln!("skipped");
+            // // eprintln!("skipped");
             continue;
         }
 
@@ -303,7 +303,7 @@ fn merge_snodes(
 }
 
 pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
-    eprintln!("{:?}", expanded);
+    // eprintln!("{:?}", expanded);
     let sort_f = |(_, range1): &Dinfo, (_, range2): &Dinfo| match is_overlap(*range1, *range2) {
         true => match range_in(*range1, *range2) {
             true => std::cmp::Ordering::Less,
@@ -323,7 +323,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
 
     for (did, inds) in &maininfo {
         fn to_disj(node: &mut Snode, (did, info): (DisjId, DisjRange)) {
-            eprintln!("{:?} {:?}", node, info);
+            // eprintln!("{:?} {:?}", node, info);
             let is_empty_branch = info.0 == info.1;
 
             //converts the node snode into
@@ -332,7 +332,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
             for (ind, child) in node.children.iter_mut().enumerate() {
                 let pos = child.wrapper.info.get_pos_tuple();
 
-                eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
+                // eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
                 if !is_overlap(info, pos) {
                     continue;
                 }
@@ -371,7 +371,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
                     }
                 }
             }
-            eprintln!("{:?}, {:?}", start, end);
+            // eprintln!("{:?}, {:?}", start, end);
 
             if start.is_none() || end.is_none() {
                 assert!(is_empty_branch);
@@ -416,7 +416,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
             node.children.insert(start.unwrap(), disj);
         }
         // main_node.print_tree_kinds();
-        // eprintln!("alo - {}", main_node.getstring());
+        // // eprintln!("alo - {}", main_node.getstring());
         to_disj(&mut main_node, (*did, *inds));
     }
 
@@ -428,7 +428,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
     // main node is now well formed.
 
     for (ex_branch, ex_info) in expanded {
-        // eprintln!(
+        // // eprintln!(
         //     "MUT - {}:{:?}\nMMM - {}:{:?}",
         //     m.0.getstring(),
         //     m.1,
@@ -444,7 +444,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
 
 // pub fn process_disjs(mut branch: DisjBranch) -> Snode {
 //     let bs = expand_disj(&mut branch, &mut 0);
-//     eprintln!("bs - {:#?}", bs);
+//     // eprintln!("bs - {:#?}", bs);
 //     let expanded = bs
 //         .into_iter()
 //         .map(|(b, inf, mod_inds)| {
@@ -459,7 +459,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
 //             (snode, inf)
 //         })
 //         .collect_vec();
-//     eprintln!("{:#?}", expanded);
+//     // eprintln!("{:#?}", expanded);
 //     let snode = resolve_snodes(expanded);
 //     return snode;
 // }

@@ -154,13 +154,13 @@ pub fn work_node<'a>(
         //     //assigning ExprStmt and IfExprs(maybe others too)
         //     return snode.children.into_iter().next().unwrap();
         // }
-        // eprintln!("return {:?}", modkind);
+        // // eprintln!("return {:?}", modkind);
         (snode, modkind)
     };
 
     let df =
         &mut |node: &NodeOrToken<SyntaxNode, SyntaxToken>, mut modkind: Modkind| -> (Vec<Snode>, Modkind) {
-            // eprintln!("got {:?}", modkind);
+            // // eprintln!("got {:?}", modkind);
             let mut children = vec![];
             let mut whitespace = String::new();
             //let mut children = vec![];
@@ -168,7 +168,7 @@ pub fn work_node<'a>(
             match node {
                 SyntaxElement::Node(node) => {
                     for child in node.children_with_tokens() {
-                        // eprintln!("next {:?}", child.kind());
+                        // // eprintln!("next {:?}", child.kind());
                         match child.kind() {
                             Tag::COMMENT => {
                                 // let commlen: usize = child.text_range().len().into();
@@ -252,7 +252,7 @@ pub fn work_node<'a>(
                     // So the redundancy is removed here
                 }
             }
-            // eprintln!("Leaving {:?}", modkind);
+            // // eprintln!("Leaving {:?}", modkind);
             (children, modkind)
         };
 

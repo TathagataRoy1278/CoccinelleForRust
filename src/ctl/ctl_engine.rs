@@ -148,7 +148,7 @@ fn annot<A: Graph, B: Subs, C: Pred, D>(
     }
 
     writeln!(file, "{}", &wr_str).expect("Could not write engine debug file");
-    // eprintln!("{} -> {}", id, ctl_term);
+    // // eprintln!("{} -> {}", id, ctl_term);
     return id;
 }
 
@@ -988,7 +988,7 @@ where
     }
 
     fn triples_union(trips1: TripleList<G, S, P>, trips2: &TripleList<G, S, P>) -> TripleList<G, S, P> {
-        // eprintln!("trips1 {}, trips2 {}", trips1.len(), trips2.len());
+        // // eprintln!("trips1 {}, trips2 {}", trips1.len(), trips2.len());
         if P_NEW_INFO_OPT {
             if &trips1 == trips2 {
                 // something_dropped = true;
@@ -1226,7 +1226,7 @@ where
     //                         }
     //                     }
     //                     Err(s) => {
-    //                         eprintln!(s)
+    //                         // eprintln!(s)
     //                     }
     //                 }
     //             }
@@ -1503,7 +1503,7 @@ where
         };
 
         // let aa = pred(&grp.0, &y[0].0);
-        // eprintln!("jiboner - {:?}",&y[0].0 );
+        // // eprintln!("jiboner - {:?}",&y[0].0 );
 
         let neighbours = Self::setify(
             &y.into_iter()
@@ -1643,7 +1643,7 @@ where
             match Self::triples_conj(s1, &pre) {
                 first if first.is_empty() => Auok::Auok(y.clone()),
                 first => {
-                    // eprintln!("first - {}, pre - {}, y - {}", first.len(), pre.len(), y.len());
+                    // // eprintln!("first - {}, pre - {}, y - {}", first.len(), pre.len(), y.len());
                     let res = Self::triples_union(first.clone(), y);
                     // println!("out {}", res.len());
                     // let a = y.iter().collect_vec();
@@ -2044,7 +2044,7 @@ where
                     ctl_term,
                     res.clone().into_iter().map(|x| x.0.clone()).collect_vec()
                 );
-                eprintln!("{:?}\n", res.clone().into_iter().map(|x| x).collect_vec());
+                // eprintln!("{:?}\n", res.clone().into_iter().map(|x| x).collect_vec());
             }
 
             (annot(ctl_term, &res, children, debug), res)
@@ -2224,7 +2224,7 @@ where
                 }
                 GenericCtl::AX(dir, strict, phi1) => {
                     let new_required_states = self.get_children_required_states(&dir, m, &required_states);
-                    // eprintln!("Required States - {:?}", new_required_states);
+                    // // eprintln!("Required States - {:?}", new_required_states);
                     let (child, res) = satv!(unchecked, &required, &new_required_states, phi1, env);
                     let res =
                         self.strict_a1(*strict, Self::satAX, Self::satEX, &dir, m, res, required_states);

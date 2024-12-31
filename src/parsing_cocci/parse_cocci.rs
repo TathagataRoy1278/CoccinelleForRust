@@ -175,7 +175,7 @@ impl Patch {
                             && !x.info.contains("missing type for function parameter")
                     }) {
                         for err in errs {
-                            eprintln!("Error in parsing the plus Buffer:\n{}", err);
+                            // eprintln!("Error in parsing the plus Buffer:\n{}", err);
                         }
                         panic!("Unparsable Semantic Patch")
                     }
@@ -200,7 +200,7 @@ impl Patch {
                             new_str.push('\n');
                         }
                     });
-                    eprintln!("new_sr {}", new_str);
+                    // eprintln!("new_sr {}", new_str);
                     aux(&new_str)
                 }
             }
@@ -365,7 +365,7 @@ impl Patch {
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
-                // eprintln!("{:?} {:?}", a, b);
+                // // eprintln!("{:?} {:?}", a, b);
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
                         if ak.is_disj() || bk.is_disj() {
@@ -399,7 +399,7 @@ impl Patch {
                                 (Mcodekind::Minus(_), _) => {
                                     //minus code
                                     //with any thing other than a plus
-                                    // eprintln!("Comes with {:?}", pvec);
+                                    // // eprintln!("Comes with {:?}", pvec);
 
                                     // pvec should be empty. because if plus is persent
                                     // before minus the minus is consumed before
@@ -501,7 +501,7 @@ impl Patch {
 
         let v1 = self.minus.into_preorder_mut();
         let v2 = self.plus.into_preorder_mut();
-        // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
+        // // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
         tagplus_aux(v1, v2)
             .expect("[Error] Error merging plus and minus trees while parsing semantic patch.");
     }
@@ -820,7 +820,7 @@ pub fn getpatch(plusbuf: &str, minusbuf: &str, llino: usize, metavars: &Vec<Meta
     let mut p = Patch::make_snodes_from_str(&minusbuf, &plusbuf);
     p = p.process_disjs(hastype);
     // p.minus.print_tree_kinds();
-    // eprintln!("plyus");
+    // // eprintln!("plyus");
     // p.plus.print_tree_kinds();
     // panic!();
     p.fix_dots();
@@ -882,7 +882,7 @@ fn buildrule(
 
     plusbuf.push_str("}");
     minusbuf.push_str("}");
-    eprintln!("plusbuf - {}", plusbuf);
+    // eprintln!("plusbuf - {}", plusbuf);
 
     let currpatch = getpatch(&plusbuf, &minusbuf, lastruleline, &metavars, istype);
     let unusedmetavars = currpatch.getunusedmetavars(metavars.clone());
