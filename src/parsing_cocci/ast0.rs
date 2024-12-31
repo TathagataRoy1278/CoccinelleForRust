@@ -343,7 +343,7 @@ impl<'a> Snode {
 
     fn print_tree_kind_aux(&self, pref: &String) {
         if self.is_disj {
-            println!(
+            eprintln!(
                 "{}{}, {:?}: {:?} WS-{:?}",
                 pref,
                 "DISJUNCTION",
@@ -352,17 +352,17 @@ impl<'a> Snode {
                 self.wrapper.wspaces_before
             );
         } else if self.is_dots {
-            println!(
+            eprintln!(
                 "{}DOTS, {:?}: {:?} WS-{:?}",
                 pref, self.wrapper.mcodekind, self.wrapper.metavar, self.wrapper.wspaces_before
             );
         } else if self.is_fake {
-            println!(
+            eprintln!(
                 "{}FAKE, {:?}: {:?} WS-{:?}",
                 pref, self.wrapper.mcodekind, self.wrapper.metavar, self.wrapper.wspaces_before
             );
         } else {
-            println!(
+            eprintln!(
                 "{}{:?}, {:?}: {:?} WS-{:?}",
                 pref,
                 self.kinds(),

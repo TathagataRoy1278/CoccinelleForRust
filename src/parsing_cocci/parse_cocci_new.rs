@@ -574,7 +574,7 @@ fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, h
     patch.striplet(hastype);
     patch.tag_plus();
     // eprintln!("Before dots grouping");
-    patch.minus.print_tree_kinds();
+    // patch.minus.print_tree_kinds();
     patch.process_dots();
     get_body(&mut patch.plus);
     get_body(&mut patch.minus);
@@ -717,7 +717,6 @@ fn buildrule(
                     .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
                 oinfo.update_all(ono, 0);
                 oinfo.dots.iter().for_each(|d| {
-                    // eprintln!("sots - {}", d);
                     insert_dots(&mut snode, d, 0);
                 });
                 set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
@@ -729,8 +728,8 @@ fn buildrule(
         parse_patch_from_snode(psnode, nsnode, &metavars, istype)
     };
 
-    eprintln!("assimilated node - {}", patch.minus.getstring());
-    patch.minus.print_tree_kinds();
+    // eprintln!("assimilated node - {}", patch.minus.getstring());
+    // patch.minus.print_tree_kinds();
     let unused_mvars = patch.getunusedmetavars(&metavars);
     let mut freevars = vec![];
 
@@ -861,6 +860,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     let mut prules = smpl_grammar::SPatchParser::new()
         .parse(&plusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
+    eprintln!("---------------------");
 
     let lexer = CocciLexer::new(&minusbuf);
     let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
@@ -868,6 +868,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     let mut nrules = smpl_grammar::SPatchParser::new()
         .parse(&minusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
+    eprintln!("---------------------");
 
     assert_eq!(prules.len(), nrules.len());
 

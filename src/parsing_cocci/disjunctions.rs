@@ -116,11 +116,15 @@ pub fn print_disj(snode: &Snode, disj_info: Vec<Dinfo>) {
         .for_each(|x| print_disj(x, disj_info.clone()));
 }
 
-fn clean_mods(m: &String) -> (String, Vec<(usize, usize)>, Vec<(usize, usize)>) {
+fn clean_mods(
+    m: &String,
+    mut dots: Vec<usize>,
+) -> (String, Vec<(usize, usize)>, Vec<(usize, usize)>, Vec<usize>) {
     let lines = m.lines().collect_vec();
     let mut ret = String::new();
     let mut minuses = vec![];
     let mut pluses = vec![];
+    let mut totlen = 0;
     for line in lines {
         if line.starts_with(MINUS_MOD_START) && line.ends_with(MINUS_MOD_END) {
             minuses.push((
@@ -128,34 +132,47 @@ fn clean_mods(m: &String) -> (String, Vec<(usize, usize)>, Vec<(usize, usize)>) 
                 ret.len() + line.len() - MINUS_MOD_START.len() - MINUS_MOD_END.len(),
             ));
             ret.push_str(&line[MINUS_MOD_START.len()..line.len() - MINUS_MOD_END.len()]);
+            
+            // Since we are removing the mod comments, we must adjuct the indices
+            // of the dots which were collected by the parser before the adjustment
+            dots.iter_mut()
+                .filter(|x| **x > totlen)
+                .for_each(|x| *x = *x - MINUS_MOD_START.len() - MINUS_MOD_END.len());
         } else if line.starts_with(PLUS_MOD_START) && line.ends_with(PLUS_MOD_END) {
             pluses.push((
                 ret.len(),
                 ret.len() + line.len() - MINUS_MOD_START.len() - MINUS_MOD_END.len(),
             ));
             ret.push_str(&line[PLUS_MOD_START.len()..line.len() - PLUS_MOD_END.len()]);
+
+            // Since we are removing the mod comments, we must adjuct the indices
+            // of the dots which were collected by the parser before the adjustment
+            dots.iter_mut()
+                .filter(|x| **x > totlen)
+                .for_each(|x| *x = *x - PLUS_MOD_START.len() - PLUS_MOD_END.len());
         } else {
             ret.push_str(line);
         }
+        totlen += line.len() + 1;
+        ret.push('\n');
     }
-    return (ret, minuses, pluses);
+    return (ret, minuses, pluses, dots);
 }
 
 // In the very first call, a single DisjBranch is present. It has a
 // Vec<DisjElem> present inside it which is passed to this funcion
-pub fn expand_disj((bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(String, OInfo)> {
+pub fn expand_disj((_bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(String, OInfo)> {
     node.iter_mut()
         .fold(vec![(String::new(), OInfo::empty())], |acc, node| {
             let mut new = vec![];
 
             let new_bs = if node.is_mod() {
-                let mut m = node.as_mod();
-                let (t1, minuses, pluses) = clean_mods(&m.0);
-                if !minuses.is_empty() {
-                    println!("MONUSES 0-0 {:?}", minuses);
+                let (m, dots) = node.as_mod();
+                if !dots.is_empty() {
+                    eprintln!("dots {:?}", dots);
                 }
-                m.0 = t1;
-                let (s, dots) = m;
+                let (t1, minuses, pluses, dots) = clean_mods(&m, dots);
+                let s = t1;
                 let oinfo = OInfo::new(vec![], minuses, pluses, dots);
 
                 vec![(s, oinfo)]
@@ -332,7 +349,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
             for (ind, child) in node.children.iter_mut().enumerate() {
                 let pos = child.wrapper.info.get_pos_tuple();
 
-                // eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
+                eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
                 if !is_overlap(info, pos) {
                     continue;
                 }
