@@ -574,6 +574,9 @@ fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, h
     patch.setmetavars(metavars);
     patch.striplet(hastype);
     patch.tag_plus();
+    eprintln!("Before dots grouping");
+    patch.minus.print_tree_kinds();
+    patch.process_dots();
     get_body(&mut patch.plus);
     get_body(&mut patch.minus);
     patch
@@ -699,7 +702,7 @@ fn buildrule(
                     .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
                 oinfo.update_all(ono, 0);
                 oinfo.dots.iter().for_each(|d| {
-                    insert_dots(&mut snode, d, ono);
+                    insert_dots(&mut snode, d, 0);
                 });
                 (snode, oinfo.dinfo)
             })
@@ -715,23 +718,20 @@ fn buildrule(
                     .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
                 oinfo.update_all(ono, 0);
                 oinfo.dots.iter().for_each(|d| {
-                    insert_dots(&mut snode, d, ono);
+                    eprintln!("sots - {}", d);
+                    insert_dots(&mut snode, d, 0);
                 });
-                eprintln!("Helo - {:?}", oinfo);
                 set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
-                eprintln!("FEIN");
-                snode.print_tree_kinds();
                 (snode, oinfo.dinfo)
             })
             .collect_vec();
         let nsnode = resolve_snodes(n_snodes);
-        nsnode.print_tree_kinds();
-        psnode.print_tree_kinds();
 
         parse_patch_from_snode(psnode, nsnode, &metavars, istype)
     };
 
     eprintln!("assimilated node - {}", patch.minus.getstring());
+    patch.minus.print_tree_kinds();
     let unused_mvars = patch.getunusedmetavars(&metavars);
     let mut freevars = vec![];
 

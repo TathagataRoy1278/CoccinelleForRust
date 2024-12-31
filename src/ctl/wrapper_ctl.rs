@@ -100,6 +100,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
     fn handle_dots(dots: &Snode, attach_end: Option<Box<CTL>>, pim: bool, ln: &mut usize) -> Box<CTL> {
         // The parent_kinds is not required for dots children
         // So it is okay to set any value
+        assert_eq!(dots.children.len(), 2, "[INTERNAL ERROR] Dots have not been processed or grouped properly. Check pnode and mnode assimilation code.");
         if dots.children[0].has_kind(&Tag::L_CURLY) && dots.children[1].has_kind(&Tag::R_CURLY) {
             let a2 = aux!(&dots.children[1], attach_end, false, ln); // }
             let tmp = AND!(Box::new(CTL::Pred(Predicate::AfterNode)), AX!(a2)); // After & AX(})
@@ -374,7 +375,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
             ctl
         } else if snode.children.len() == 1 {
             // eprintln!("{:?}:{:?}", snode.children, snode.children[0].kinds());
-            
+
             // No specific checks like for IF ann Binexpr have been put here
             // because only artifical nodes like fake and dots can be single
             // children
@@ -523,11 +524,17 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
 
                 snode = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| x.wrapper.metavar.ismeta());
-                ctl = aux!(snode, Some(ctl), spb, ln, Connector::CAX, WrapperOptions::NoParenMvar);
+                ctl = aux!(
+                    snode,
+                    Some(ctl),
+                    spb,
+                    ln,
+                    Connector::CAX,
+                    WrapperOptions::NoParenMvar
+                );
             }
             get_kind_pred(ctl, parent_kinds, prev_is_mvar)
-        } 
-        else {
+        } else {
             let parent_kinds = snode.kinds();
             let mut rev_iter = snode.children.iter().rev().peekable();
             let mut snode = rev_iter.next().unwrap();
