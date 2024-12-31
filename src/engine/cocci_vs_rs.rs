@@ -447,7 +447,7 @@ pub fn match_nodes(nodea: &Snode, nodeb: &Rnode, inherited_bindings: &Vec<Metava
         MetavarMatch::MetavarMatch => {
             let minfo = nodea.wrapper.metavar.getminfo();
             debugcocci!(
-                "Binding {} to {}.{}",
+                "Possibly Binding {} to {}.{}",
                 nodeb.getstring(),
                 minfo.0.rulename.to_string(),
                 minfo.0.varname.to_string()

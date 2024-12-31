@@ -253,6 +253,10 @@ pub fn isexpr(node1: &Snode) -> bool {
     node1.kinds().iter().any(c)
 }
 
+pub fn range_in(r1: (usize, usize), r2: (usize, usize)) -> bool {
+    (r1.0 >= r2.0) && (r1.1 <= r2.1)
+}
+
 pub fn removestmtbraces<'a>(node: &'a mut Snode) {
     //since the patch is wrapped in a function to be parsed
     //this function extracts the stmtlist inside it and removes the curly
