@@ -1,4 +1,4 @@
-use std::{collections::HashSet, rc::Rc};
+use std::{borrow::Borrow, collections::HashSet, rc::Rc};
 
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
@@ -225,7 +225,6 @@ impl Patch {
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
-                // // eprintln!("{:?} {:?}", a, b);
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
                         if ak.is_disj() || bk.is_disj() {
@@ -509,14 +508,18 @@ pub fn handlemods(block: &Vec<&str>) -> (String, String) {
         if line.starts_with(PLUS_MOD_START) {
             plusbuf.push_str(line);
             plusbuf.push('\n');
+            let to_add_line = line.len() - 2;
 
-            minusbuf.push_str(&" ".repeat(line.len())); //to make the indices match up for both the buffers
+            minusbuf.push_str("//");
+            minusbuf.push_str(&"*".repeat(to_add_line)); //to make the indices match up for both the buffers
             minusbuf.push('\n');
         } else if line.starts_with(MINUS_MOD_START) {
             minusbuf.push_str(line);
             minusbuf.push('\n');
+            let to_add_line = line.len() - 2;
 
-            plusbuf.push_str(&" ".repeat(line.len())); //to make the indices match up for both the buffers
+            plusbuf.push_str("//");
+            plusbuf.push_str(&"*".repeat(to_add_line)); //to make the indices match up for both the buffers
             plusbuf.push('\n');
         } else {
             plusbuf.push_str(line);
@@ -570,6 +573,8 @@ fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, h
 
     patch.setmetavars(metavars);
     patch.striplet(hastype);
+    eprintln!("patch tagplus minus - {}", patch.minus.getstring());
+    eprintln!("patch tagplus plus - {}", patch.plus.getstring());
     patch.tag_plus();
     // eprintln!("Before dots grouping");
     // patch.minus.print_tree_kinds();
@@ -588,21 +593,17 @@ fn parse_patch(
     mno: usize,
     has_disjs: bool,
 ) -> Patch {
-    if !has_disjs {
-        let mut patch = Patch::make_snodes_from_str(&mbufmod, &pbufmod);
+    let mut patch = Patch::make_snodes_from_str(&mbufmod, &pbufmod);
 
-        patch.fix_dots();
-        patch.setmetavars(metavars);
-        patch.insert_dots(&dots, pno, mno);
-        patch.striplet(hastype);
-        patch.tag_plus();
-        patch.process_dots();
-        get_body(&mut patch.plus);
-        get_body(&mut patch.minus);
-        patch
-    } else {
-        todo!()
-    }
+    // patch.fix_dots();
+    patch.setmetavars(metavars);
+    // patch.insert_dots(&dots, pno, mno);
+    patch.striplet(hastype);
+    patch.tag_plus();
+    patch.process_dots();
+    get_body(&mut patch.plus);
+    get_body(&mut patch.minus);
+    patch
 }
 
 // Only for continuous code without
@@ -661,7 +662,7 @@ fn buildrule(
 ) -> Rule {
     // we can check either ppatch or npatch
     // They should have a simillar structureS
-    let patch = if p_patch.len() == 1 && p_patch[0].is_mod() {
+    let patch = if p_patch.len() == 1 && p_patch[0].is_mod() && false {
         let (plusbuf, pdots) = p_patch.remove(0).into_mod();
         let (minusbuf, ndots) = n_patch.remove(0).into_mod();
         assert_eq!(pdots, ndots);
@@ -752,6 +753,8 @@ fn buildrule(
     }
 
     let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false);
+    eprintln!("CTL - {}", ctl);
+    // panic!();
 
     return Rule {
         name: String::from(currrulename),
@@ -847,27 +850,46 @@ fn replace_mods(contents: &str) -> String {
     return new_buf;
 }
 
+fn preprocess(s: &str) -> String {
+    let mut st = String::new();
+    let lines = s.lines().collect_vec();
+    let nlines = lines.len();
+
+    for lineno in 0..nlines {
+        if lines[lineno].starts_with("(") && lines[lineno + 1].starts_with("(") {
+            st.push_str("(\n");
+            st.push('\n');
+        } else if lineno < nlines - 1 && lines[lineno].starts_with(")") && lines[lineno].starts_with(")") {
+            st.push_str(")\n");
+            st.push('\n');
+        } else {
+            st.push_str(lines[lineno]);
+            st.push('\n');
+        }
+    }
+    return st;
+}
+
 // fn parse_simple(contents: &str) -> Result<Snode, String> {}
 pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
-    let contents = &replace_mods(contents);
+    let contents = &preprocess(contents);
+    let contents = &replace_mods(&contents);
     let (plusbuf, minusbuf) = handlemods(&contents.lines().collect_vec());
 
     // eprintln!("plsbuf - {}\n minusbuf - {}", plusbuf, minusbuf);
     let lexer = CocciLexer::new(&plusbuf);
-    let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
+    // let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
 
     let mut prules = smpl_grammar::SPatchParser::new()
         .parse(&plusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
-    eprintln!("---------------------");
 
     let lexer = CocciLexer::new(&minusbuf);
-    let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
+    // let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
 
     let mut nrules = smpl_grammar::SPatchParser::new()
         .parse(&minusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
-    eprintln!("---------------------");
 
     assert_eq!(prules.len(), nrules.len());
 

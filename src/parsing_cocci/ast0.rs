@@ -40,7 +40,7 @@ impl Debug for SyntaxErrInfo {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Debug)]
 pub(crate) enum SnodeMutRef<'a> {
     Snode(&'a mut Snode),
     Disj(usize, Vec<Vec<SnodeMutRef<'a>>>),
@@ -170,7 +170,10 @@ impl<'a> Snode {
 
     pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<SnodeMutRef<'b>> {
         fn aux<'c>(snode: &'c mut Snode) -> Vec<SnodeMutRef<'c>> {
-            if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
+            if !snode.is_disj && snode.has_kind(&SyntaxKind::COMMENT) {
+                //checking for filler //**** comments
+                return vec![]
+            } else if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
                 return vec![SnodeMutRef::Snode(snode)];
             } else if snode.is_disj {
                 let children = snode
@@ -326,11 +329,17 @@ impl<'a> Snode {
                 st.push_str(&child.getstring());
                 st.push_str("\x1b[93m | \x1b[0m");
             }
-            st = st[0..st.len() - 3].to_string();
+            st = st[0..st.len() - 7].to_string();
             st.push_str("\x1b[93m )\x1b[0m");
             return st;
         } else if self.children.len() == 1 {
             return String::from(self.children[0].getstring());
+        } else if self.is_dots {
+            return format!(
+                "{} DOTS {}",
+                self.children[0].getstring(),
+                self.children[1].getstring()
+            );
         } else {
             let mut tokens: String = String::new();
 

@@ -212,6 +212,11 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
         connector: Connector,
         options: WrapperOptions,
     ) -> Box<CTL> {
+        //ignore comments
+        // if snode.has_kind(&SyntaxKind::COMMENT) && !snode.is_dots {
+        //     return Box::new(CTL::True)
+        // }
+
         if snode.is_fake {
             // A fake node is a as a wrapper for a disjunction branch
 
@@ -534,6 +539,8 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool) -> CTL {
                 );
             }
             get_kind_pred(ctl, parent_kinds, prev_is_mvar)
+        } else if snode.has_kind(&SyntaxKind::COMMENT) {
+            return Box::new(CTL::True);
         } else {
             let parent_kinds = snode.kinds();
             let mut rev_iter = snode.children.iter().rev().peekable();

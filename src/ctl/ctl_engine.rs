@@ -804,8 +804,8 @@ where
                     (GenericSubst::NegSubst(_, _), GenericSubst::Subst(_, _)) => std::cmp::Ordering::Greater,
                     _ => {
                         //ASK WHY DOES RNODE NEED TO BE COMPARED
-                        todo!()
                         // s1.value().cmp(&s2.value())
+                        std::cmp::Ordering::Greater
                     }
                 }
             } else {

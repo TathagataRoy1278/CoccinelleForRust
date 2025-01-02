@@ -132,7 +132,7 @@ fn clean_mods(
                 ret.len() + line.len() - MINUS_MOD_START.len() - MINUS_MOD_END.len(),
             ));
             ret.push_str(&line[MINUS_MOD_START.len()..line.len() - MINUS_MOD_END.len()]);
-            
+
             // Since we are removing the mod comments, we must adjuct the indices
             // of the dots which were collected by the parser before the adjustment
             dots.iter_mut()
@@ -169,7 +169,7 @@ pub fn expand_disj((_bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(Stri
             let new_bs = if node.is_mod() {
                 let (m, dots) = node.as_mod();
                 // if !dots.is_empty() {
-                    // eprintln!("dots {:?}", dots);
+                // eprintln!("dots {:?}", dots);
                 // }
                 let (t1, minuses, pluses, dots) = clean_mods(&m, dots);
                 let s = t1;
@@ -228,7 +228,7 @@ fn split_disj(node: &mut DisjElem, dno: &mut usize) -> Vec<(String, OInfo)> {
                 let s = st.trim_end().len() - st.trim().len();
                 if st.trim().len() != 0 {
                     // Using trim_end because spaces are attached before
-                    debugcocci!("Found disjunction, expanding. {} - {:?}", st, st.trim_end().len());
+                    debugcocci!("Found disjunction, expanding: {} - {:?}", st, st.trim_end().len());
                     oinfo.add_dinfo(((adno, bno), (s, s + st.trim_end().len())));
                 } else {
                     oinfo.add_dinfo(((adno, bno), (s, s)));
@@ -335,20 +335,20 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
         }
     };
 
-    expanded.sort_by(|x, y| {
-        match y.1.len() < x.1.len() {
-            true => Ordering::Greater,
-            false => Ordering::Less
-        }
+    expanded.sort_by(|x, y| match y.1.len() > x.1.len() {
+        true => Ordering::Greater,
+        false => Ordering::Less,
     });
 
     expanded.get_mut(0).unwrap().1.sort_by(sort_f);
 
     let (mut main_node, maininfo) = expanded.remove(0);
 
+    eprintln!("maininfo - {:?}", maininfo);
     for (did, inds) in &maininfo {
+        eprintln!("NDO - {:?}", inds);
         fn to_disj(node: &mut Snode, (did, info): (DisjId, DisjRange)) {
-            // eprintln!("{:?} {:?}", node, info);
+            eprintln!("{:?} {:?}", node, info);
             let is_empty_branch = info.0 == info.1;
 
             //converts the node snode into
@@ -357,7 +357,13 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
             for (ind, child) in node.children.iter_mut().enumerate() {
                 let pos = child.wrapper.info.get_pos_tuple();
 
-                // eprintln!("{} - {:?}    {:?}", child.getstring(), pos, info);
+                eprintln!(
+                    "{}:{:?} - {:?}    {:?}",
+                    child.getstring(),
+                    child.kinds(),
+                    pos,
+                    info
+                );
                 if !is_overlap(info, pos) {
                     continue;
                 }
@@ -387,11 +393,13 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
                         node.children.insert(ind, disj);
                         return;
                     } else {
-                        if start.is_none() {
+                        if start.is_none() && info.0 == pos.0 {
                             start = Some(ind)
-                        } else {
+                        } else if info.1 == pos.1 {
                             // ind + 1 because we want this included too
                             end = Some(ind + 1)
+                        } else {
+                            continue;
                         }
                     }
                 }
@@ -428,28 +436,33 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
 
             let new_pos = (
                 node.children[start.unwrap()].wrapper.info.pos_info.cstart,
-                node.children[end.unwrap()].wrapper.info.pos_info.cend,
+                node.children[end.unwrap() - 1].wrapper.info.pos_info.cend,
             );
             let disj_children = node.children.drain(start.unwrap()..end.unwrap()).collect_vec();
             let mut disj_branch = Snode::make_fake();
-            disj_branch.wrapper.info.pos_info = PositionInfo::new(0, 0, 0, 0, 0, new_pos.0, new_pos.1, 0);
+            disj_branch.wrapper.info.pos_info =
+                PositionInfo::new(0, 0, 0, 0, 0, new_pos.0, new_pos.1, new_pos.0);
             disj_branch.children = disj_children;
 
             let mut disj = Snode::make_disj(vec![disj_branch]);
             disj.wrapper.disj_id = Some(did.0);
+            // This is only to help this function, because after this the disjunction
+            // may have more branches with different position infos
+            disj.wrapper.info.pos_info = PositionInfo::new(0, 0, 0, 0, 0, new_pos.0, new_pos.1, new_pos.0);
 
             node.children.insert(start.unwrap(), disj);
         }
         // main_node.print_tree_kinds();
-        // // eprintln!("alo - {}", main_node.getstring());
         to_disj(&mut main_node, (*did, *inds));
+        eprintln!("after to_disj - {}", main_node.getstring());
+        // main_node.print_tree_kinds();
     }
 
     let maininfo = maininfo
         .into_iter()
         .map(|((x, y), z)| ((x, vec![y]), z))
         .collect_vec();
-    // eprintln!("Mainnode - {}", main_node.getstring());
+    eprintln!("Mainnode - {}", main_node.getstring());
     let mut m = (main_node, maininfo);
     // main node is now well formed.
 

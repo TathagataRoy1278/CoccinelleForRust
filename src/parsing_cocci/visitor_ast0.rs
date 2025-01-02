@@ -161,7 +161,7 @@ pub fn work_node<'a>(
     let df =
         &mut |node: &NodeOrToken<SyntaxNode, SyntaxToken>, mut modkind: Modkind| -> (Vec<Snode>, Modkind) {
             // // eprintln!("got {:?}", modkind);
-            let mut children = vec![];
+            let mut children: Vec<Snode> = vec![];
             let mut whitespace = String::new();
             //let mut children = vec![];
 
@@ -170,36 +170,36 @@ pub fn work_node<'a>(
                     for child in node.children_with_tokens() {
                         // // eprintln!("next {:?}", child.kind());
                         match child.kind() {
-                            Tag::COMMENT => {
-                                // let commlen: usize = child.text_range().len().into();
-                                let commstr = child.to_string();
-                                if commstr == MINUS_MOD_START
-                                    || commstr == MINUS_MOD_END
-                                    || commstr == PLUS_MOD_START
-                                    || commstr == PLUS_MOD_END
-                                // && lindex.line_col(child.text_range().start()).col == 0
-                                {
-                                    //checks for /*??*/ modifiers
-                                    modkind = get_modkind(&commstr);
-                                    //in the next iteration the node gets the modkind
-                                } else if child.to_string().eq(WILDCARD) {
-                                    let mut wc =
-                                        Snode::make_dots(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
+                            // Tag::COMMENT => {
+                            //     // let commlen: usize = child.text_range().len().into();
+                            //     let commstr = child.to_string();
+                            //     if commstr == MINUS_MOD_START
+                            //         || commstr == MINUS_MOD_END
+                            //         || commstr == PLUS_MOD_START
+                            //         || commstr == PLUS_MOD_END
+                            //     // && lindex.line_col(child.text_range().start()).col == 0
+                            //     {
+                            //         //checks for /*??*/ modifiers
+                            //         modkind = get_modkind(&commstr);
+                            //         //in the next iteration the node gets the modkind
+                            //     } else if child.to_string().eq(WILDCARD) {
+                            //         let mut wc =
+                            //             Snode::make_dots(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
 
-                                    // if !modkind.is_context() {
-                                    //     wc.wrapper.is_modded = true;
-                                    // }
-                                    // turning on is_modded in wrapper is taken care of
-                                    // inside the setmodkind function
-                                    wc.wrapper.setmodkind(modkind);
-                                    children.push(wc);
-                                    modkind = Modkind::Context;
-                                    whitespace.push_str(&child.to_string());
-                                } else {
-                                    // Comment by user
-                                    whitespace.push_str(&child.to_string());
-                                }
-                            }
+                            //         // if !modkind.is_context() {
+                            //         //     wc.wrapper.is_modded = true;
+                            //         // }
+                            //         // turning on is_modded in wrapper is taken care of
+                            //         // inside the setmodkind function
+                            //         wc.wrapper.setmodkind(modkind);
+                            //         children.push(wc);
+                            //         modkind = Modkind::Context;
+                            //         whitespace.push_str(&child.to_string());
+                            //     } else {
+                            //         // Comment by user
+                            //         whitespace.push_str(&child.to_string());
+                            //     }
+                            // }
                             Tag::TOKEN_TREE
                                 if children.len() >= 2 // ..., Ident, Bang, ...
                                 && children[children.len() - 2].getstring() != COCCI_DISJ_ID =>
