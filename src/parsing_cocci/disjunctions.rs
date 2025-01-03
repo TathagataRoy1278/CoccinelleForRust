@@ -1,31 +1,19 @@
 use std::cmp::Ordering;
 
 use itertools::Itertools;
-use ra_parser::SyntaxKind;
 
 use crate::{
-    commons::{
-        info::{
-            Modkind, COCCI_DISJ_DELIM, COCCI_DISJ_ID, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END,
-            PLUS_MOD_START,
-        },
-        util::worktree,
-    },
+    commons::info::{MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START},
     debugcocci,
-    parsing_cocci::ast0::{wrap_root, PositionInfo, Snode},
+    parsing_cocci::ast0::{PositionInfo, Snode},
 };
 
-use super::{
-    parse_cocci_new::Patch,
-    smpl_grammar::{DisjBranch, DisjElem},
-};
+use super::smpl_grammar::{DisjBranch, DisjElem};
 
-type Tag = SyntaxKind;
 pub type DisjId = (usize, usize); //disj number, branch number
 type DisjRange = (usize, usize);
 pub type ModRange = (usize, usize);
 type Dinfo = (DisjId, DisjRange); //disj_id, start_char, end_char
-type ModId = usize; // 0 context | 1 plus | 2 minus
 
 #[derive(Clone, Debug)]
 pub struct OInfo {

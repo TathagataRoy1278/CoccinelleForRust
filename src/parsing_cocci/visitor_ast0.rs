@@ -8,7 +8,7 @@ use std::vec;
 use crate::{
     commons::{
         info::{
-            Modkind, COCCI_DISJ_ID, EDITION, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START, WILDCARD
+            Modkind, COCCI_DISJ_ID, EDITION
         },
         util::worksnode,
     },
@@ -89,17 +89,6 @@ fn ttree_to_expr_list(
 //     false
 // }
 
-fn get_modkind(st: &str) -> Modkind {
-    match st {
-        MINUS_MOD_START => Modkind::Minus,
-        PLUS_MOD_START => Modkind::Plus,
-        MINUS_MOD_END | PLUS_MOD_END => Modkind::Context,
-        _ => {
-            panic!("Unknown modifier.")
-        }
-    }
-}
-
 pub fn work_node<'a>(
     lindex: &LineIndex,
     node: SyntaxElement,
@@ -129,7 +118,7 @@ pub fn work_node<'a>(
             // node = child.asttoken;
             children = child.children;
             wrapped.setmodkind(child.wrapper.mcodekind.to_modkind());
-            
+
             child.asttoken
         } else {
             None

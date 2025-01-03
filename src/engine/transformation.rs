@@ -336,7 +336,7 @@ fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
         for wit in tree {
             let envs = aux(wit, vec![Environment::new()]);
             envs.into_iter().for_each(|env| {
-                eprintln!("env {:?}", env);
+                // eprintln!("env {:?}", env);
                 transform(rnode, &env);
             });
         }

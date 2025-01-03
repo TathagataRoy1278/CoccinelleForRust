@@ -1,4 +1,4 @@
-use std::{borrow::Borrow, collections::HashSet, rc::Rc};
+use std::{collections::HashSet, rc::Rc};
 
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
@@ -143,7 +143,7 @@ impl Patch {
     //         // if node.
     //     }
     // }
-    fn make_snodes_from_str(minusbuf: &str, plusbuf: &str) -> Patch {
+    fn _make_snodes_from_str(minusbuf: &str, plusbuf: &str) -> Patch {
         fn aux(st: &str) -> Snode {
             match wrap_root(st) {
                 Ok(node) => node,
@@ -620,29 +620,6 @@ fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, h
     // patch.minus.print_tree_kinds();
     patch
 }
-fn parse_patch(
-    pbufmod: &str,
-    mbufmod: &str,
-    metavars: &Vec<MetaVar>,
-    hastype: bool,
-    dots: Vec<usize>,
-    pno: usize,
-    mno: usize,
-    has_disjs: bool,
-) -> Patch {
-    panic!();
-    let mut patch = Patch::make_snodes_from_str(&mbufmod, &pbufmod);
-
-    // patch.fix_dots();
-    patch.setmetavars(metavars);
-    // patch.insert_dots(&dots, pno, mno);
-    patch.striplet(hastype);
-    patch.tag_plus();
-    patch.process_dots();
-    get_body(&mut patch.plus);
-    get_body(&mut patch.minus);
-    patch
-}
 
 // Only for continuous code without
 // disjunctions
@@ -693,82 +670,60 @@ fn buildrule(
     currdepends: Dep,
     mut metavars: Vec<MetaVar>, //mutable because unused metavars are removed
     _blanks: usize,
-    mut p_patch: Vec<DisjElem>,
-    mut n_patch: Vec<DisjElem>,
+    p_patch: Vec<DisjElem>,
+    n_patch: Vec<DisjElem>,
     _lastruleline: usize,
     istype: bool,
 ) -> Rule {
     // we can check either ppatch or npatch
     // They should have a simillar structureS
-    let patch = if p_patch.len() == 1 && p_patch[0].is_mod() && false {
-        let (plusbuf, pdots) = p_patch.remove(0).into_mod();
-        let (minusbuf, ndots) = n_patch.remove(0).into_mod();
-        assert_eq!(pdots, ndots);
+    // Mod mixed with Disj
 
-        let (plusbuf, pno) = wrap_code(currrulename, &plusbuf, 0, istype, "plus");
-        let (minusbuf, mno) = wrap_code(currrulename, &minusbuf, 0, istype, "minus");
+    // Here I have expanded the single Disjuntion Branch into a list of
+    // Strings along with some disjunction information and others which can
+    // be parsed by RA. These strings already have their mod operator converted
+    // to comments. So when we call wrap_root, the mods will be assigned.
+    // But here the mods still havent been distinguished. We dont have the plus/minus
+    // snodes yet.
+    let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
+    let p_snodes = expanded
+        .into_iter()
+        .map(|(raw, mut oinfo)| {
+            let (wrapped, ono) = wrap_code(currrulename, &raw, 0, istype, "plus");
+            let mut snode = wrap_root(&wrapped)
+                .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
+            oinfo.update_all(ono, 0);
+            oinfo.dots.iter().for_each(|d| {
+                insert_dots(&mut snode, d, 0);
+            });
+            set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
+            // eprintln!("psnode - {}", snode.getstring());
+            (snode, oinfo.dinfo)
+        })
+        .collect_vec();
+    let psnode = resolve_snodes(p_snodes);
+    psnode.print_tree_kinds();
 
-        // eprintln!("minusbuf {minusbuf}");
-        // eprintln!("plusbuf {plusbuf}");
-        parse_patch(&plusbuf, &minusbuf, &metavars, istype, pdots, pno, mno, false)
+    let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
+    let n_snodes = expanded
+        .into_iter()
+        .map(|(raw, mut oinfo)| {
+            // eprintln!("oinfo - {:?}", oinfo);
+            let (wrapped, ono) = wrap_code(currrulename, &raw, 0, istype, "minus");
+            let mut snode = wrap_root(&wrapped)
+                .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
+            oinfo.update_all(ono, 0);
+            oinfo.dots.iter().for_each(|d| {
+                insert_dots(&mut snode, d, 0);
+            });
+            set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
+            // eprintln!("nsnode - {}", snode.getstring());
+            (snode, oinfo.dinfo)
+        })
+        .collect_vec();
 
-        // worktree(&mut patch.minus, &mut |x| {
-        //     // eprintln!(
-        //         "{} {:?} {:#?}",
-        //         x.getstring(),
-        //         x.kinds(),
-        //         x.wrapper.info.pos_info.offset
-        //     );
-        // });
-    } else {
-        // Mod mixed with Disj
-
-        // Here I have expanded the single Disjuntion Branch into a list of
-        // Strings along with some disjunction information and others which can
-        // be parsed by RA. These strings already have their mod operator converted
-        // to comments. So when we call wrap_root, the mods will be assigned.
-        // But here the mods still havent been distinguished. We dont have the plus/minus
-        // snodes yet.
-        let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
-        let p_snodes = expanded
-            .into_iter()
-            .map(|(raw, mut oinfo)| {
-                let (wrapped, ono) = wrap_code(currrulename, &raw, 0, istype, "plus");
-                let mut snode = wrap_root(&wrapped)
-                    .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
-                oinfo.update_all(ono, 0);
-                oinfo.dots.iter().for_each(|d| {
-                    insert_dots(&mut snode, d, 0);
-                });
-                set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
-                // eprintln!("psnode - {}", snode.getstring());
-                (snode, oinfo.dinfo)
-            })
-            .collect_vec();
-        let psnode = resolve_snodes(p_snodes);
-        psnode.print_tree_kinds();
-
-        let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
-        let n_snodes = expanded
-            .into_iter()
-            .map(|(raw, mut oinfo)| {
-                // eprintln!("oinfo - {:?}", oinfo);
-                let (wrapped, ono) = wrap_code(currrulename, &raw, 0, istype, "minus");
-                let mut snode = wrap_root(&wrapped)
-                    .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
-                oinfo.update_all(ono, 0);
-                oinfo.dots.iter().for_each(|d| {
-                    insert_dots(&mut snode, d, 0);
-                });
-                set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
-                // eprintln!("nsnode - {}", snode.getstring());
-                (snode, oinfo.dinfo)
-            })
-            .collect_vec();
-
-        let nsnode = resolve_snodes(n_snodes);
-        parse_patch_from_snode(psnode, nsnode, &metavars, istype)
-    };
+    let nsnode = resolve_snodes(n_snodes);
+    let patch = parse_patch_from_snode(psnode, nsnode, &metavars, istype);
 
     // eprintln!("assimilated node - {}", patch.minus.getstring());
     // patch.minus.print_tree_kinds();
@@ -936,7 +891,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     assert_eq!(prules.len(), nrules.len());
 
     let mut rules = vec![];
-    let mut hastypes = false;
+    let hastypes = false;
 
     for i in 0..prules.len() {
         let prule = prules.remove(i);
@@ -944,7 +899,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
 
         // Some extra work is done as the header is parsed twice
         // Blame my shortsightedness ugh
-        let (rulename, metavars, p_patch, istype, patch_offset) = prule;
+        let (_, _, p_patch, _, _) = prule;
         let (rulename, metavars, n_patch, istype, patch_offset) = nrule;
 
         //For a given rule this should be the same
