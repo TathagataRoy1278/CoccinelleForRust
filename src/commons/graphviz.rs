@@ -50,6 +50,6 @@ pub fn make_graphviz(graph: &Rflow, filename: &str) {
     let res = format!("digraph {{ \n{} \n}}", res);
 
     if let Err(_) = fs::write(filename, res) {
-        eprintln!("Could not write file");
+        eprintln!("[ERROR] Could not write file");
     }
 }

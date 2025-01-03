@@ -22,7 +22,7 @@ use crate::{
     interface::interface::CoccinelleForRust,
     parsing_cocci::{
         ast0::{MetaVar, MetavarName, Snode},
-        parse_cocci::Rule,
+        parse_cocci_new::Rule,
     },
     parsing_rs::{
         ast_rs::{Rcode, Rnode, Wrap},
@@ -39,7 +39,10 @@ fn _tokenf<'a>(_node1: &'a Snode, _node2: &'a Rnode) -> Vec<MetavarBinding> {
 
 fn copytornodewithenv(snode: Snode, env: &Environment) -> Rnode {
     if !snode.wrapper.metavar.isnotmeta() {
-        if let Some(mvar) = env.bindings.iter().find(|x| x.metavarinfo.varname == snode.getstring())
+        if let Some(mvar) = env
+            .bindings
+            .iter()
+            .find(|x| x.metavarinfo.varname == snode.getstring())
         {
             let mut rnode = (*mvar.rnode).clone();
             let wsf = format!(" {}", rnode.wrapper.wspaces.0);
@@ -92,11 +95,11 @@ pub fn transform(node: &mut Rnode, env: &Environment) {
             }
         }
         for (pluspos, isbef, pluses) in env.modifiers.pluses.clone() {
-            // eprintln!("Pluses - {:?} {:?} {:?}", pluspos, isbef, pluses);
+            // // eprintln!("Pluses - {:?} {:?} {:?}", pluspos, isbef, pluses);
             if pos.0 == pluspos && x.children.len() == 0 && isbef {
                 x.wrapper.plussed.0 = snodetornode(pluses, env);
-                // eprintln!("TESTIG bef {}", x.totoken());
-                // eprintln!("======================== {:?}", x);
+                // // eprintln!("TESTIG bef {}", x.totoken());
+                // // eprintln!("======================== {:?}", x);
             } else if pos.1 == pluspos && x.children.len() == 0 && !isbef {
                 x.wrapper.plussed.1 = snodetornode(pluses, env);
                 // println!("TESTIG aft {}", x.totoken());
@@ -109,10 +112,7 @@ pub fn transform(node: &mut Rnode, env: &Environment) {
     workrnode(node, transformmods);
 }
 
-fn _trimpatchbindings(
-    patchbindings: &mut Vec<Vec<MetavarBinding>>,
-    usedafter: &HashSet<MetavarName>,
-) {
+fn _trimpatchbindings(patchbindings: &mut Vec<Vec<MetavarBinding>>, usedafter: &HashSet<MetavarName>) {
     for bindings in patchbindings.iter_mut() {
         //this only retains elements which are used later, but this may form duplicares
         bindings.retain(|x| usedafter.contains(&x.metavarinfo));
@@ -139,10 +139,7 @@ pub fn getexpandedbindings(mut bindings: Vec<Vec<MetavarBinding>>) -> Vec<Vec<Me
     return exbindings;
 }
 
-pub fn getfiltered(
-    freevars: &Vec<MetaVar>,
-    bindings: &Vec<Vec<MetavarBinding>>,
-) -> Vec<Vec<MetavarBinding>> {
+pub fn getfiltered(freevars: &Vec<MetaVar>, bindings: &Vec<Vec<MetavarBinding>>) -> Vec<Vec<MetavarBinding>> {
     let mut toret: Vec<Vec<MetavarBinding>> = vec![];
     for var in freevars {
         let mut set = HashSet::new();
@@ -168,16 +165,21 @@ pub fn transformrnodes(rules: &Vec<Rule>, rnodes: Rcode, debug: bool) -> Result<
     let savedbindings: Vec<Vec<MetavarBinding>> = vec![vec![]];
     for rule in rules {
         debugcocci!("Rule: {}, freevars: {:?}", rule.name, rule.freevars);
-        debugcocci!("filtered bindings : {:?}", getfiltered(&rule.freevars, &savedbindings));
+        debugcocci!(
+            "filtered bindings : {:?}",
+            getfiltered(&rule.freevars, &savedbindings)
+        );
         // debugcocci!("Expanded bindings: {:?}", expandedbindings);
         let mut rnodes = transformed_code.0.into_iter().map(|x| vec![x]).collect_vec();
         let flows = asts_to_flow(&rnodes);
         let mut forests = vec![];
         flows.iter().for_each(|flow| {
             let triples = processctl(&rule.ctl, &flow, &vec![], debug);
+            // eprintln!("triples - {:#?}", triples);
             let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
             forests.push(forest);
         });
+        // eprintln!("forest - {:?}", forests);
 
         forests.into_iter().enumerate().for_each(|(i, forest)| {
             transformrnode(&forest, &mut rnodes[i][0]);
@@ -191,7 +193,11 @@ pub fn transformrnodes(rules: &Vec<Rule>, rnodes: Rcode, debug: bool) -> Result<
         transformed_code = match processrs(&transformedstring) {
             Ok(node) => node,
             Err(errors) => {
-                return Err(ParseError::RULEERROR(rule.name.clone(), errors, transformedstring));
+                return Err(ParseError::RULEERROR(
+                    rule.name.clone(),
+                    errors,
+                    transformedstring,
+                ));
                 //this error is thrown if a previous transformation does
                 //some weird syntactically wrong transformation
             }
@@ -224,7 +230,12 @@ pub fn transformfile(
     //If this passes then The rnode has been parsed successfully
 
     if args.show_cfg {
-        let asts = &transformedcode.0.clone().into_iter().map(|x| vec![x]).collect_vec();
+        let asts = &transformedcode
+            .0
+            .clone()
+            .into_iter()
+            .map(|x| vec![x])
+            .collect_vec();
         let flows = asts_to_flow(asts);
         flows.into_iter().for_each(|flow| {
             show_cfg(&flow);
@@ -238,68 +249,11 @@ pub fn transformfile(
     return transformrnodes(rules, transformedcode, args.verbose_ctl_engine);
 }
 
-// fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
-//     eprintln!("transforming");
-//     fn aux(wit: &CWitnessTree) -> Vec<Environment> {
-//         eprintln!("wit - {:?}", wit);
-//         let mut genvs = vec![];
-//         let mut cenv = Environment::new();
-//         match wit {
-//             GenericWitnessTree::Wit(_state, subs, _, witforest) => {
-//                 for sub in subs {
-//                     match sub {
-//                         GenericSubst::Subst(mvar, value) => match value {
-//                             SubOrMod::Sub(node) => cenv.addbinding(MetavarBinding {
-//                                 metavarinfo: mvar.clone(),
-//                                 rnode: node.clone(),
-//                                 neg: false,
-//                             }),
-
-//                             SubOrMod::Mod(_, modif) => {
-//                                 cenv.modifiers.add_modifs(modif.clone());
-//                             }
-//                         },
-//                         GenericSubst::NegSubst(_, _) => panic!(),
-//                     }
-//                 }
-
-//                 genvs.push(cenv);
-//                 if witforest.is_empty() {
-//                 } else {
-//                     eprintln!("forest - {:?}\n", witforest);
-//                     for tree in witforest {
-//                         eprintln!("tree - {:?}", tree);
-//                         let envs = aux(tree);
-//                         eprintln!("envs - {:?}", envs);
-//                         //joining the envs
-//                         genvs
-//                             .iter_mut()
-//                             .for_each(|genv| envs.iter().for_each(|env| genv.add(env.clone())));
-//                     }
-//                 }
-//             }
-//             GenericWitnessTree::NegWit(_) => {}
-//         }
-//         return genvs;
-//     }
-
-//     for tree in trees {
-//         //tree is one of the changes
-//         for wit in tree {
-//             let envs = aux(wit);
-//             eprintln!("env - {:?}", envs);
-//             envs.into_iter().for_each(|env| {
-//                 transform(rnode, &env);
-//             });
-//         }
-//     }
-// }
-
 fn _display(pad: String, wit: CWitnessTree) {
     match wit {
-        GenericWitnessTree::Wit(state, subs, _, witforest) => {
-            eprintln!("{}{:?}", pad, state);
-            eprintln!("{}{:?}", pad, subs);
+        GenericWitnessTree::Wit(_state, _subs, _, witforest) => {
+            // eprintln!("{}{:?}", pad, state);
+            // eprintln!("{}{:?}", pad, subs);
             for wit in witforest {
                 _display(format!("{}    ", pad), wit);
             }
@@ -309,9 +263,9 @@ fn _display(pad: String, wit: CWitnessTree) {
 }
 
 fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
-    // eprintln!("transforming");
+    // // eprintln!("transforming");
     fn aux(wit: &CWitnessTree, mut envs: Vec<Environment>) -> Vec<Environment> {
-        // eprintln!("Env - {:?}", envs);
+        // // eprintln!("Env - {:?}", envs);
         let mut genvs = vec![];
         let mut nge = vec![];
         let mut flag = None;
@@ -350,7 +304,12 @@ fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
                     }
                 }
 
-                assert!(flag.clone().unwrap() == (witforest.len() > 0));
+                // // eprintln!("witforest - {:?}", witforest);
+                // // eprintln!("subs - {:?}", subs);
+                assert!(
+                    flag.as_ref().unwrap() == &(witforest.len() > 0),
+                    "Substitution found but no related modifier. Does your patch have modifiers (-/+) ?"
+                );
                 if flag.unwrap() {
                     for wit in witforest {
                         nge.extend(aux(wit, genvs.clone()));
@@ -369,14 +328,15 @@ fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
         }
         return envs;
     }
+    // eprintln!("trees - {:?}", trees);
 
     for tree in trees {
         //tree is one of the changes
-        // eprintln!("len -= {}", trees.len());
+        // // eprintln!("len -= {}", trees.len());
         for wit in tree {
-            // display(String::from("   "), wit.clone());
             let envs = aux(wit, vec![Environment::new()]);
             envs.into_iter().for_each(|env| {
+                // eprintln!("env {:?}", env);
                 transform(rnode, &env);
             });
         }

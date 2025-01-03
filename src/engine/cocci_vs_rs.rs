@@ -169,7 +169,7 @@ pub fn addplustoenv(a: &Snode, b: &Rnode, env: &mut Environment) {
         Mcodekind::Minus(pluses) => {
             //This is a replacement
             if pluses.len() != 0 {
-                // eprintln!(
+                // // eprintln!(
                 //     "shinonuga {}",
                 //     pluses
                 //         .iter()
@@ -252,7 +252,7 @@ impl<'a, 'b> Looper {
                     //println!("{:?}========{}", node2.kind(), node2.astnode.to_string());
 
                     if node1.totoken() != node2.totoken() {
-                        // eprintln!("FAILED==== {}:{:?} {}:{:?}",
+                        // // eprintln!("FAILED==== {}:{:?} {}:{:?}",
                         //     node1.totoken(),
                         //     node1.kinds(),
                         //     node2.totoken(),
@@ -260,7 +260,7 @@ impl<'a, 'b> Looper {
                         //basically checks for tokens
                         return MetavarMatch::Fail;
                     } else {
-                        // eprintln!(
+                        // // eprintln!(
                         //     "mcts - {}:{:?} {}:{:?}",
                         //     node1.totoken(),
                         //     node1.kinds(),
@@ -419,7 +419,7 @@ pub fn visitrnode(
     loop {
         let tmp = f(nodea, &nodebchildren.clone().collect_vec()); //CLoning an Iter only clones the references inside
         if !tmp.failed {
-            // eprintln!("successful");
+            // // eprintln!("successful");
             environments.push(tmp);
         }
 
@@ -447,7 +447,7 @@ pub fn match_nodes(nodea: &Snode, nodeb: &Rnode, inherited_bindings: &Vec<Metava
         MetavarMatch::MetavarMatch => {
             let minfo = nodea.wrapper.metavar.getminfo();
             debugcocci!(
-                "Binding {} to {}.{}",
+                "Possibly Binding {} to {}.{}",
                 nodeb.getstring(),
                 minfo.0.rulename.to_string(),
                 minfo.0.varname.to_string()

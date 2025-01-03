@@ -124,12 +124,14 @@ impl<'a> Graph for Rflow<'a> {
                     //preds is all the predecessors of the current node.
                     //if pred is default and (the target edge is also default or is NextSibling)
                     match (et, tet) {
-                        (Et::Default, Et::Default) | (Et::Default, Et::NextSibling) => Some(Node(x, Et::Default)),
+                        (Et::Default, Et::Default) | (Et::Default, Et::NextSibling) => {
+                            Some(Node(x, Et::Default))
+                        }
                         (Et::Default, Et::Sibling) | (Et::Default, Et::PrevSibling) => None,
                         (Et::Sibling, Et::Default) | (Et::Sibling, Et::NextSibling) => None,
                         (Et::Sibling, Et::Sibling) => Some(Node(x, Et::Sibling)),
                         (Et::Sibling, Et::PrevSibling) => Some(Node(x, Et::NextSibling)),
-                        _ => panic!("ograph_extended should not use anything other than Default and Sibling")
+                        _ => panic!("ograph_extended should not use anything other than Default and Sibling"),
                     }
                 }, //    if et == tet { Some(Node(x, EdgeType::Default)) } else { None }
             )
@@ -144,9 +146,7 @@ impl<'a> Graph for Rflow<'a> {
         succs
             .into_iter()
             .filter_map(|(x, et)| match (et, tet) {
-                (Et::Default, Et::Default) | (Et::Default, Et::PrevSibling) => {
-                    Some(Node(x, Et::Default))
-                }
+                (Et::Default, Et::Default) | (Et::Default, Et::PrevSibling) => Some(Node(x, Et::Default)),
                 (Et::Default, Et::Sibling) | (Et::Default, Et::NextSibling) => None,
                 (Et::Sibling, Et::Default) | (Et::Sibling, Et::PrevSibling) => None,
                 (Et::Sibling, Et::Sibling) => Some(Node(x, Et::Sibling)),
@@ -159,7 +159,10 @@ impl<'a> Graph for Rflow<'a> {
     }
 
     fn nodes(cfg: &Self::Cfg) -> Vec<Self::Node> {
-        cfg.nodes().into_iter().map(|x| Node(x, EdgeType::Default)).collect_vec()
+        cfg.nodes()
+            .into_iter()
+            .map(|x| Node(x, EdgeType::Default))
+            .collect_vec()
     }
 
     fn direct_predecessors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node> {
@@ -291,11 +294,11 @@ fn labels_for_ctl<'a>() -> fn(
                             // eprintln!(
                             //     "{}:{:?} matches {}:{:?}",
                             //     snode.getstring(),
-                            //     snode.kind(),
+                            //     snode.kinds(),
                             //     rnode.getstring(),
-                            //     rnode.kind()
+                            //     rnode.kinds()
                             // );
-                            // eprintln!("NI - {:?};Mods - {:?}", *node, env.modifiers);
+                            // // eprintln!("NI - {:?};Mods - {:?}", *node, env.modifiers);
                             // if snode
                             let mut t = vec![];
                             if modif.ismodif() {
@@ -305,9 +308,7 @@ fn labels_for_ctl<'a>() -> fn(
                                 )));
                             }
                             let bindings_exist = !env.bindings.is_empty();
-                            t.extend(
-                                env.bindings.into_iter().map(|s| create_subs(s)).collect_vec(),
-                            );
+                            t.extend(env.bindings.into_iter().map(|s| create_subs(s)).collect_vec());
 
                             let et = match (bindings_exist, pim) {
                                 // !t.isempty() is true if it is a metavar
@@ -326,13 +327,17 @@ fn labels_for_ctl<'a>() -> fn(
                 })
             }
             Predicate::Kind(kinds, pim) => {
-                // eprintln!("krodher agun {:?}", kind);
+                // // eprintln!("krodher agun {:?}", kind);
                 flow.nodes().iter().fold(LinkedList::new(), |mut prev, node| {
                     if flow.node(*node).data().is_dummy() {
                         prev
                     } else {
                         if flow.node(*node).data().rnode().unwrap().kinds().ends_with(kinds) {
-                            let tet = if *pim { EdgeType::PrevSibling } else { EdgeType::Default };
+                            let tet = if *pim {
+                                EdgeType::PrevSibling
+                            } else {
+                                EdgeType::Default
+                            };
                             prev.push_back(Rc::new((Node(node.clone(), tet), vec![], vec![])))
                         }
                         prev
@@ -347,53 +352,56 @@ fn labels_for_ctl<'a>() -> fn(
 
                     let node = flow.node(*nodei);
                     let nodew = node.data();
-                    let tet = if *pim { EdgeType::PrevSibling } else { EdgeType::Default };
+                    let tet = if *pim {
+                        EdgeType::PrevSibling
+                    } else {
+                        EdgeType::Default
+                    };
 
                     // rnode can be unwrapped because not dummy
                     // kinds always has atleast one element so it can be unwrapped
                     // let kind = nodew.rnode().unwrap().kinds().last().unwrap();
                     if nodew.paren_val().is_some() {
-                        let pval: BoundValue =
-                            BoundValue::Paren(nodew.paren_val().unwrap());
+                        let pval: BoundValue = BoundValue::Paren(nodew.paren_val().unwrap());
                         let sub = vec![Rc::new(GenericSubst::Subst(mvar.clone(), pval))];
                         acc.push_back(Rc::new((Node(nodei.clone(), tet), sub, vec![])));
                     };
                     acc
                 })
             }
-            Predicate::Label(mvar, pim) => {
-                flow.nodes().iter().fold(LinkedList::new(), |mut prev, node| {
-                    if flow.node(*node).data().is_dummy() {
-                        return prev;
-                    }
+            Predicate::Label(mvar, pim) => flow.nodes().iter().fold(LinkedList::new(), |mut prev, node| {
+                if flow.node(*node).data().is_dummy() {
+                    return prev;
+                }
 
-                    let binding = flow.node(*node);
-                    let nodew = binding.data();
-                    let tet = if *pim { EdgeType::PrevSibling } else { EdgeType::Default };
-                    let nodei = Node(node.clone(), tet);
-                    let label = nodew.label();
-                    let subs = Rc::new(GenericSubst::Subst(
-                        mvar.clone(),
-                        BoundValue::Label(label.unwrap()),
-                    ));
-                    prev.push_back(Rc::new((nodei, vec![subs], vec![])));
-                    prev
-                })
-            }
-            Predicate::AfterNode => {
-                flow.nodes().iter().fold(LinkedList::new(), |mut prev, nodei| {
-                    match flow.node(*nodei).data() {
-                        crate::parsing_rs::control_flow::Node::StartNode => {}
-                        crate::parsing_rs::control_flow::Node::AfterNode => {
-                            let node = Node(nodei.clone(), EdgeType::Default);
-                            prev.push_back(Rc::new((node, vec![], vec![])));
-                        }
-                        crate::parsing_rs::control_flow::Node::RnodeW(_) => {}
-                        crate::parsing_rs::control_flow::Node::EndNode => {}
+                let binding = flow.node(*node);
+                let nodew = binding.data();
+                let tet = if *pim {
+                    EdgeType::PrevSibling
+                } else {
+                    EdgeType::Default
+                };
+                let nodei = Node(node.clone(), tet);
+                let label = nodew.label();
+                let subs = Rc::new(GenericSubst::Subst(
+                    mvar.clone(),
+                    BoundValue::Label(label.unwrap()),
+                ));
+                prev.push_back(Rc::new((nodei, vec![subs], vec![])));
+                prev
+            }),
+            Predicate::AfterNode => flow.nodes().iter().fold(LinkedList::new(), |mut prev, nodei| {
+                match flow.node(*nodei).data() {
+                    crate::parsing_rs::control_flow::Node::StartNode => {}
+                    crate::parsing_rs::control_flow::Node::AfterNode => {
+                        let node = Node(nodei.clone(), EdgeType::Default);
+                        prev.push_back(Rc::new((node, vec![], vec![])));
                     }
-                    prev
-                })
-            }
+                    crate::parsing_rs::control_flow::Node::RnodeW(_) => {}
+                    crate::parsing_rs::control_flow::Node::EndNode => {}
+                }
+                prev
+            }),
             Predicate::Token(modi) => {
                 flow.nodes().iter().fold(LinkedList::new(), |mut acc, node| {
                     if flow.node(*node).data().is_dummy() {
@@ -409,10 +417,7 @@ fn labels_for_ctl<'a>() -> fn(
                             vec![Rc::new(GenericSubst::Subst(
                                 MetavarName::create_v(),
                                 BoundValue::Mod(Modifiers {
-                                    minuses: vec![(
-                                        rnode.wrapper.info.charstart,
-                                        rnode.wrapper.info.charend,
-                                    )],
+                                    minuses: vec![(rnode.wrapper.info.charstart, rnode.wrapper.info.charend)],
                                     pluses: vec![],
                                 }),
                             ))]
@@ -557,11 +562,15 @@ pub fn model_for_ctl<'a>(
         &<Rflow<'a> as Graph>::Cfg,
         &<Predicate as Pred>::ty,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate>,
-// impl Fn(<Predicate as Pred>::ty) -> Vec<(<Rflow<'a> as Graph>::Node, SubstitutionList, Vec<WitnessTree<Rflow<'a>, Substitution, Predicate>>)> + 'a,
+    // impl Fn(<Predicate as Pred>::ty) -> Vec<(<Rflow<'a> as Graph>::Node, SubstitutionList, Vec<WitnessTree<Rflow<'a>, Substitution, Predicate>>)> + 'a,
     fn(&<Predicate as Pred>::ty) -> bool,
     Vec<<ograph_extended::Graph<crate::parsing_rs::control_flow::Node<'a>> as ctl_engine::Graph>::Node>,
-){
-    let nodes = flow.nodes().into_iter().map(|x| Node(x, EdgeType::Default)).collect_vec();
+) {
+    let nodes = flow
+        .nodes()
+        .into_iter()
+        .map(|x| Node(x, EdgeType::Default))
+        .collect_vec();
     fn f(_: &<Predicate as Pred>::ty) -> bool {
         true
     }

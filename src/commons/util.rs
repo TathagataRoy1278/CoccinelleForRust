@@ -253,6 +253,10 @@ pub fn isexpr(node1: &Snode) -> bool {
     node1.kinds().iter().any(c)
 }
 
+pub fn range_in(r1: (usize, usize), r2: (usize, usize)) -> bool {
+    (r1.0 >= r2.0) && (r1.1 <= r2.1)
+}
+
 pub fn removestmtbraces<'a>(node: &'a mut Snode) {
     //since the patch is wrapped in a function to be parsed
     //this function extracts the stmtlist inside it and removes the curly
@@ -280,9 +284,7 @@ pub fn getstmtlist<'a>(node: &'a Snode) -> &'a Snode {
     //since the patch is wrapped in a function to be parsed
     //this function extracts the stmtlist inside it and removes the curly
     //braces from the start and end of the block
-    let stmtlist = &node.children[0] //function
-        .children[3] //blockexpr
-        .children[0]; //stmtlist
+    let stmtlist = &node.children[3];
     return stmtlist;
 }
 
@@ -354,11 +356,11 @@ pub fn get_pluses_back(node: &Snode) -> Vec<Snode> {
                 return a.clone();
             }
             Mcodekind::Context(_, a) => {
-                eprintln!("{:?}", a);
+                // // eprintln!("{:?}", a);
                 return a.clone();
             }
             _ => {
-                eprintln!("does come?");
+                // // eprintln!("does come?");
                 return vec![];
             }
         }
@@ -389,7 +391,7 @@ pub fn get_pluses_front(node: &Snode) -> Vec<Snode> {
 }
 
 pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
-    if node.children.len() == 0 || !node.wrapper.metavar.isnotmeta() || node.wrapper.isdisj {
+    if node.children.len() == 0 || !node.wrapper.metavar.isnotmeta() {
         //attach to a token or a metavar
         //a metavar does not always mean a token like an expr may be
         //a path_expr
@@ -416,6 +418,10 @@ pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
             }
             _ => {}
         }
+    } else if node.is_disj {
+        for branch in node.children.iter_mut() {
+            attach_pluses_front(branch, plus.clone());
+        }
     } else {
         attach_pluses_front(&mut node.children[0], plus);
     }
@@ -423,7 +429,7 @@ pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
 
 pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
     let len = node.children.len();
-    if len == 0 || !node.wrapper.metavar.isnotmeta() || node.wrapper.isdisj {
+    if len == 0 || !node.wrapper.metavar.isnotmeta() {
         if !plus.is_empty() {
             node.wrapper.is_modded = true;
         }
@@ -445,6 +451,10 @@ pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
             }
             _ => {}
         }
+    } else if node.is_disj {
+        for branch in node.children.iter_mut() {
+            attach_pluses_back(branch, plus.clone());
+        }
     } else {
         //println!("deeper to {:?}", node.children[len - 1].kind());
         attach_pluses_back(&mut node.children[len - 1], plus);
@@ -454,7 +464,7 @@ pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
 pub fn attach_spaces_left(node: &mut Rnode, mut estring: String) {
     let len = node.children.len();
     if len == 0 {
-        //eprintln!("{} LEFT \"{}\"", node.getunformatted(), estring);
+        //// eprintln!("{} LEFT \"{}\"", node.getunformatted(), estring);
         estring.push_str(&node.wrapper.wspaces.0);
         node.wrapper.wspaces.0 = estring;
     } else {
@@ -466,7 +476,7 @@ pub fn attach_spaces_left(node: &mut Rnode, mut estring: String) {
 pub fn attach_spaces_right(node: &mut Rnode, estring: String) {
     let len = node.children.len();
     if len == 0 {
-        //eprintln!("{} RIGHT \"{}\"", node.getunformatted(), estring);
+        //// eprintln!("{} RIGHT \"{}\"", node.getunformatted(), estring);
         node.wrapper.wspaces.1 = estring;
     } else {
         //println!("deeper to {:?}", node.children[len - 1].kind());
@@ -525,7 +535,10 @@ pub fn show_cfg(flow: &Rflow) {
         .status()
         .expect("Could not run dot");
 
-    Command::new("xdg-open").arg(&fname_jpg).spawn().expect("Could not run image-viewer.");
+    Command::new("xdg-open")
+        .arg(&fname_jpg)
+        .spawn()
+        .expect("Could not run image-viewer.");
 
     // let _ = fs::remove_file(fname_dot);
     // let _ = fs::remove_file(fname_jpg);
@@ -544,7 +557,10 @@ pub fn show_ctl_graph() {
         .status()
         .expect("Could not run dot");
 
-    Command::new("xdg-open").arg(&fname_jpg).spawn().expect("Could not run image-viewer.");
+    Command::new("xdg-open")
+        .arg(&fname_jpg)
+        .spawn()
+        .expect("Could not run image-viewer.");
 
     // let _ = fs::remove_file(fname_dot);
     // let _ = fs::remove_file(fname_jpg);

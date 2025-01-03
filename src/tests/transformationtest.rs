@@ -7,7 +7,7 @@ use crate::{
     commons::util::get_rcode,
     engine::transformation,
     interface::interface::CoccinelleForRust,
-    parsing_cocci::parse_cocci::processcocci,
+    parsing_cocci::parse_cocci_new::process_cocci,
     parsing_rs::{ast_rs::Rcode, parse_rs::processrs},
 };
 
@@ -21,7 +21,7 @@ impl<'a> TransformTest<'a> {
         let rustcode = fs::read_to_string(format!("{}{}", &self.prefix, rsfile))
             .expect("This shouldnt be empty.");
 
-        let (rules, _, _) = processcocci(&patchstring);
+        let (rules, _, _) = process_cocci(&patchstring);
         let transformedcode = transformation::transformfile(
             &CoccinelleForRust::parse_from(vec!["cfr", "--coccifile", "dummy1", "dummy2"]),
             &rules,
