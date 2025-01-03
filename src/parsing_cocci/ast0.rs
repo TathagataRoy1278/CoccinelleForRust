@@ -92,6 +92,13 @@ impl<'a> SnodeMutRef<'a> {
         }
     }
 
+    pub fn get_mcodekind(&self) -> Mcodekind {
+        match self {
+            SnodeMutRef::Snode(snode) => snode.wrapper.mcodekind.clone(),
+            SnodeMutRef::Disj(_, _) => Mcodekind::Context(vec![], vec![]), //imp this is assumed in tagpllus
+        }
+    }
+
     // pub fn get_last_elem_mut(self) -> &'a mut Snode {
     //     match self {
     //         SnodeMutRef::Snode(snode) => snode,

@@ -238,11 +238,11 @@ impl Patch {
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
-                eprintln!("comparing {:?} {:?}", a, b);
+                // eprintln!("comparing {:?} {:?}", a, b);
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
-                        eprintln!("Matching {:?} with {:?}", ak, bk);
-                        if ak.is_disj() || bk.is_disj() {
+                        // eprintln!("Matching {:?} with {:?}", ak, bk);
+                        if ak.is_disj() || bk.is_disj() && false {
                             assert!(ak.is_disj() && bk.is_disj());
                             let disjid = ak.get_disj_id().unwrap();
                             let mut at = ak.get_disj().unwrap();
@@ -266,10 +266,7 @@ impl Patch {
                             a = achildren.next();
                             b = bchildren.next();
                         } else {
-                            match (
-                                &ak.get_snode_ref().unwrap().wrapper.mcodekind,
-                                &bk.get_snode_ref().unwrap().wrapper.mcodekind,
-                            ) {
+                            match (&ak.get_mcodekind(), &bk.get_mcodekind()) {
                                 (Mcodekind::Minus(_), _) => {
                                     //minus code
                                     //with any thing other than a plus
@@ -306,19 +303,45 @@ impl Patch {
                                     //     ak.wrapper.mcodekind.push_pluses_front(pvec);
                                     //     //ak.wrapper.plusesbef.extend(pvec);
                                     // } else
+                                    if ak.is_disj() || bk.is_disj() {
+                                        assert!(ak.is_disj() && bk.is_disj());
+                                        let disjid = ak.get_disj_id().unwrap();
+                                        let mut at = ak.get_disj().unwrap();
+                                        let mut bt = bk.get_disj().unwrap();
 
-                                    let is_dots = ak.get_snode_ref().unwrap().is_dots;
-                                    let snode = ak.get_snode().unwrap();
-                                    attach_pluses_front(snode, pvec);
+                                        assert_eq!(at.len(), bt.len(), "[Internal Error] Plus and Minus trees have different Disjunction branch lengths for Disjunction:{}", disjid);
+                                        let len = at.len();
 
-                                    pvec = vec![];
-                                    if is_dots {
-                                        lasta = vec![];
+                                        let mut tmp = vec![];
+                                        // swap_remove used because we dont care about order
+                                        for _ in 0..len {
+                                            tmp.extend(
+                                                tagplus_aux(at.swap_remove(0), bt.swap_remove(0)).expect(
+                                                    &format!(
+                                                        "[Error] Error while tagging Disjunction {}",
+                                                        disjid
+                                                    ),
+                                                ),
+                                            );
+                                        }
+                                        lasta = tmp;
+
+                                        a = achildren.next();
+                                        b = bchildren.next();
                                     } else {
-                                        lasta = vec![snode];
+                                        let is_dots = ak.get_snode_ref().unwrap().is_dots;
+                                        let snode = ak.get_snode().unwrap();
+                                        attach_pluses_front(snode, pvec);
+
+                                        pvec = vec![];
+                                        if is_dots {
+                                            lasta = vec![];
+                                        } else {
+                                            lasta = vec![snode];
+                                        }
+                                        a = achildren.next();
+                                        b = bchildren.next();
                                     }
-                                    a = achildren.next();
-                                    b = bchildren.next();
                                 }
                                 (Mcodekind::Star, Mcodekind::Star) => {
                                     // lasta = vec![ak.get_snode().unwrap()];
@@ -591,7 +614,7 @@ fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, h
     patch.striplet(hastype);
     patch.tag_plus();
     // eprintln!("patch tagplus minus - {}", patch.minus.getstring());
-    
+
     // eprintln!("Before dots grouping");
     patch.process_dots();
     // patch.minus.print_tree_kinds();
@@ -747,7 +770,7 @@ fn buildrule(
         parse_patch_from_snode(psnode, nsnode, &metavars, istype)
     };
 
-    eprintln!("assimilated node - {}", patch.minus.getstring());
+    // eprintln!("assimilated node - {}", patch.minus.getstring());
     // patch.minus.print_tree_kinds();
     let unused_mvars = patch.getunusedmetavars(&metavars);
     let mut freevars = vec![];

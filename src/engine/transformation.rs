@@ -175,11 +175,11 @@ pub fn transformrnodes(rules: &Vec<Rule>, rnodes: Rcode, debug: bool) -> Result<
         let mut forests = vec![];
         flows.iter().for_each(|flow| {
             let triples = processctl(&rule.ctl, &flow, &vec![], debug);
-            eprintln!("triples - {:#?}", triples);
+            // eprintln!("triples - {:#?}", triples);
             let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
             forests.push(forest);
         });
-        eprintln!("forest - {:?}", forests);
+        // eprintln!("forest - {:?}", forests);
 
         forests.into_iter().enumerate().for_each(|(i, forest)| {
             transformrnode(&forest, &mut rnodes[i][0]);
@@ -328,7 +328,7 @@ fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
         }
         return envs;
     }
-    eprintln!("trees - {:?}", trees);
+    // eprintln!("trees - {:?}", trees);
 
     for tree in trees {
         //tree is one of the changes
