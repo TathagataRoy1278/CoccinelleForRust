@@ -391,7 +391,7 @@ pub fn get_pluses_front(node: &Snode) -> Vec<Snode> {
 }
 
 pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
-    if node.children.len() == 0 || !node.wrapper.metavar.isnotmeta() || node.wrapper.isdisj {
+    if node.children.len() == 0 || !node.wrapper.metavar.isnotmeta() {
         //attach to a token or a metavar
         //a metavar does not always mean a token like an expr may be
         //a path_expr
@@ -418,6 +418,10 @@ pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
             }
             _ => {}
         }
+    } else if node.is_disj {
+        for branch in node.children.iter_mut() {
+            attach_pluses_front(branch, plus.clone());
+        }
     } else {
         attach_pluses_front(&mut node.children[0], plus);
     }
@@ -425,7 +429,7 @@ pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
 
 pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
     let len = node.children.len();
-    if len == 0 || !node.wrapper.metavar.isnotmeta() || node.wrapper.isdisj {
+    if len == 0 || !node.wrapper.metavar.isnotmeta() {
         if !plus.is_empty() {
             node.wrapper.is_modded = true;
         }
@@ -446,6 +450,10 @@ pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
                 a.extend(plus);
             }
             _ => {}
+        }
+    } else if node.is_disj {
+        for branch in node.children.iter_mut() {
+            attach_pluses_back(branch, plus.clone());
         }
     } else {
         //println!("deeper to {:?}", node.children[len - 1].kind());

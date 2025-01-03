@@ -170,9 +170,9 @@ impl<'a> Snode {
 
     pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<SnodeMutRef<'b>> {
         fn aux<'c>(snode: &'c mut Snode) -> Vec<SnodeMutRef<'c>> {
-            if !snode.is_disj && snode.has_kind(&SyntaxKind::COMMENT) {
+            if !snode.is_dots && !snode.is_fake && !snode.is_disj && snode.has_kind(&SyntaxKind::COMMENT) {
                 //checking for filler //**** comments
-                return vec![]
+                return vec![];
             } else if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
                 return vec![SnodeMutRef::Snode(snode)];
             } else if snode.is_disj {

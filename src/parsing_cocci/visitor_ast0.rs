@@ -170,6 +170,7 @@ pub fn work_node<'a>(
                     for child in node.children_with_tokens() {
                         // // eprintln!("next {:?}", child.kind());
                         match child.kind() {
+                            /* */
                             // Tag::COMMENT => {
                             //     // let commlen: usize = child.text_range().len().into();
                             //     let commstr = child.to_string();

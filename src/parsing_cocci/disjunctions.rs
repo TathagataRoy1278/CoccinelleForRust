@@ -116,6 +116,13 @@ pub fn print_disj(snode: &Snode, disj_info: Vec<Dinfo>) {
         .for_each(|x| print_disj(x, disj_info.clone()));
 }
 
+fn reverse_disjs(node: &mut Snode) {
+    if node.is_disj {
+        node.children.reverse();
+    }
+    node.children.iter_mut().for_each(|x| reverse_disjs(x));
+}
+
 fn clean_mods(
     m: &String,
     mut dots: Vec<usize>,
@@ -344,11 +351,8 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
 
     let (mut main_node, maininfo) = expanded.remove(0);
 
-    eprintln!("maininfo - {:?}", maininfo);
     for (did, inds) in &maininfo {
-        eprintln!("NDO - {:?}", inds);
         fn to_disj(node: &mut Snode, (did, info): (DisjId, DisjRange)) {
-            eprintln!("{:?} {:?}", node, info);
             let is_empty_branch = info.0 == info.1;
 
             //converts the node snode into
@@ -357,13 +361,13 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
             for (ind, child) in node.children.iter_mut().enumerate() {
                 let pos = child.wrapper.info.get_pos_tuple();
 
-                eprintln!(
-                    "{}:{:?} - {:?}    {:?}",
-                    child.getstring(),
-                    child.kinds(),
-                    pos,
-                    info
-                );
+                // eprintln!(
+                //     "{}:{:?} - {:?}    {:?}",
+                //     child.getstring(),
+                //     child.kinds(),
+                //     pos,
+                //     info
+                // );
                 if !is_overlap(info, pos) {
                     continue;
                 }
@@ -454,7 +458,6 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
         }
         // main_node.print_tree_kinds();
         to_disj(&mut main_node, (*did, *inds));
-        eprintln!("after to_disj - {}", main_node.getstring());
         // main_node.print_tree_kinds();
     }
 
@@ -462,7 +465,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
         .into_iter()
         .map(|((x, y), z)| ((x, vec![y]), z))
         .collect_vec();
-    eprintln!("Mainnode - {}", main_node.getstring());
+    // eprintln!("Mainnode - {}", main_node.getstring());
     let mut m = (main_node, maininfo);
     // main node is now well formed.
 
@@ -479,6 +482,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
     // eprintln!("FIlneal - {}", m.0.getstring());
 
     // m.0.print_tree_kinds();
+    reverse_disjs(&mut m.0);
     m.0
 }
 

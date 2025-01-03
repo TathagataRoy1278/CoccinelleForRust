@@ -121,7 +121,6 @@ impl Patch {
 
     fn setmetavars(&mut self, metavars: &Vec<MetaVar>) {
         fn setmetavars_aux(node: &mut Snode, metavars: &Vec<MetaVar>) {
-            let mut freevars: Vec<MetaVar> = metavars.clone();
             let mut work = |node: &mut Snode| {
                 //The if statement below lists the types of metavariables allowed
                 if node.isexpr() || node.istype() || node.isid() || node.islifetime() || node.isparam() {
@@ -129,16 +128,8 @@ impl Patch {
                     if let Some(mvar) = metavars.iter().find(|x| x.getname() == stmp) {
                         debugcocci!("MetaVar found - {:?}", mvar);
                         node.wrapper.metavar = mvar.clone();
-
-                        if let Some(ind) = freevars.iter().position(|y| y == mvar) {
-                            node.wrapper.freevars = freevars.clone();
-                            freevars.remove(ind);
-                            return;
-                        }
                     }
                 }
-
-                node.wrapper.freevars = freevars.clone();
             };
             util::worktree(node, &mut work);
         }
@@ -178,6 +169,28 @@ impl Patch {
     pub fn process_dots(&mut self) {
         self.group_dots();
         process_dots_plus(&mut self.minus);
+    }
+
+    pub fn remove_comments(&mut self) {
+        //This removes the padding comments //****** which are
+        // inserted during the handle_mods phase. They ensure that
+        // The indices are maintianed when disjiunctions are resolved.
+        fn aux(snode: &mut Snode) {
+            snode.children.iter_mut().for_each(|x| aux(x));
+            snode
+                .children
+                .retain(|i| !i.has_kind(&SyntaxKind::COMMENT) || i.is_disj || i.is_dots || i.is_fake);
+            if snode.children.len() == 1 && !snode.is_disj && !snode.is_fake && !snode.is_dots {
+                let child = snode.children.remove(0);
+                snode.kind.extend(child.kinds());
+
+                snode.children = child.children;
+                snode.wrapper.setmodkind(child.wrapper.mcodekind.to_modkind());
+                snode.asttoken = child.asttoken;
+            }
+        }
+        aux(&mut self.minus);
+        aux(&mut self.plus);
     }
 
     // pub fn process_disjs(self, _has_type: bool) -> Self {
@@ -225,15 +238,17 @@ impl Patch {
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
+                eprintln!("comparing {:?} {:?}", a, b);
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
+                        eprintln!("Matching {:?} with {:?}", ak, bk);
                         if ak.is_disj() || bk.is_disj() {
                             assert!(ak.is_disj() && bk.is_disj());
                             let disjid = ak.get_disj_id().unwrap();
                             let mut at = ak.get_disj().unwrap();
                             let mut bt = bk.get_disj().unwrap();
 
-                            assert_eq!(at.len(), bt.len());
+                            assert_eq!(at.len(), bt.len(), "[Internal Error] Plus and Minus trees have different Disjunction branch lengths for Disjunction:{}", disjid);
                             let len = at.len();
 
                             let mut tmp = vec![];
@@ -309,7 +324,7 @@ impl Patch {
                                     // lasta = vec![ak.get_snode().unwrap()];
                                     // a = achildren.next();
                                     // b = bchildren.next();
-                                    panic!("The star modifier is under maintainane");
+                                    panic!("The star modifier is under maintainance");
                                 }
                                 (Mcodekind::Star, _) | (_, Mcodekind::Star) => {
                                     panic!("Minus and Plus buffers do not have matching stars");
@@ -332,7 +347,7 @@ impl Patch {
                             break;
                         }
                     },
-                    (Some(_), None) => {
+                    (Some(_snode), None) => {
                         break;
                     } //means only minuses are left
                     (None, None) => {
@@ -342,9 +357,6 @@ impl Patch {
             }
 
             if pvec.len() != 0 {
-                if lasta.is_empty() {
-                    return Err(());
-                }
                 //Plus statements exist after
                 //the context and need to be attached to the
                 //closes context above/before
@@ -383,7 +395,7 @@ impl Patch {
 
         collecttree(&self.minus, &mut f);
         collecttree(&self.plus, &mut f);
-        debugcocci!("Unused Metavars:- {:?}", used);
+        debugcocci!("Used Metavars:- {:?}", used);
         let unused = bindings
             .iter()
             .filter(|x| !used.contains(x))
@@ -561,8 +573,8 @@ fn process_dots_plus(snode: &mut Snode) {
 
 fn get_body(snode: &mut Snode) {
     let stmtlist = &mut snode.children[3];
-    stmtlist.children.remove(0);
-    stmtlist.children.remove(stmtlist.children.len() - 1);
+    let _bef = stmtlist.children.remove(0);
+    let _aft = stmtlist.children.remove(stmtlist.children.len() - 1);
 }
 
 fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, hastype: bool) -> Patch {
@@ -572,15 +584,17 @@ fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, h
     };
 
     patch.setmetavars(metavars);
-    patch.striplet(hastype);
-    eprintln!("patch tagplus minus - {}", patch.minus.getstring());
-    eprintln!("patch tagplus plus - {}", patch.plus.getstring());
-    patch.tag_plus();
-    // eprintln!("Before dots grouping");
-    // patch.minus.print_tree_kinds();
-    patch.process_dots();
-    get_body(&mut patch.plus);
+    patch.remove_comments(); // Keep this before get_body else, it will mess it up
+    patch.minus.print_tree_kinds();
     get_body(&mut patch.minus);
+    get_body(&mut patch.plus);
+    patch.striplet(hastype);
+    patch.tag_plus();
+    // eprintln!("patch tagplus minus - {}", patch.minus.getstring());
+    
+    // eprintln!("Before dots grouping");
+    patch.process_dots();
+    // patch.minus.print_tree_kinds();
     patch
 }
 fn parse_patch(
@@ -593,6 +607,7 @@ fn parse_patch(
     mno: usize,
     has_disjs: bool,
 ) -> Patch {
+    panic!();
     let mut patch = Patch::make_snodes_from_str(&mbufmod, &pbufmod);
 
     // patch.fix_dots();
@@ -702,15 +717,19 @@ fn buildrule(
                 oinfo.dots.iter().for_each(|d| {
                     insert_dots(&mut snode, d, 0);
                 });
+                set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
+                // eprintln!("psnode - {}", snode.getstring());
                 (snode, oinfo.dinfo)
             })
             .collect_vec();
         let psnode = resolve_snodes(p_snodes);
+        psnode.print_tree_kinds();
 
         let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
         let n_snodes = expanded
             .into_iter()
             .map(|(raw, mut oinfo)| {
+                // eprintln!("oinfo - {:?}", oinfo);
                 let (wrapped, ono) = wrap_code(currrulename, &raw, 0, istype, "minus");
                 let mut snode = wrap_root(&wrapped)
                     .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
@@ -719,7 +738,7 @@ fn buildrule(
                     insert_dots(&mut snode, d, 0);
                 });
                 set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
-                eprintln!("expanded - {} {:?}", snode.getstring(), oinfo.dinfo);
+                // eprintln!("nsnode - {}", snode.getstring());
                 (snode, oinfo.dinfo)
             })
             .collect_vec();
@@ -746,14 +765,14 @@ fn buildrule(
     }
 
     for metavar in &metavars {
-        if metavar.getrulename() != currrulename {
+        if metavar.getrulename() == currrulename {
             debugcocci!("Freevar found- {:?}", metavar);
             freevars.push(metavar.clone());
         }
     }
 
-    let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false);
-    eprintln!("CTL - {}", ctl);
+    let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false, &freevars);
+    // eprintln!("CTL - {}", ctl);
     // panic!();
 
     return Rule {

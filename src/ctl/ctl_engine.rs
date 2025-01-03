@@ -2044,7 +2044,7 @@ where
                     ctl_term,
                     res.clone().into_iter().map(|x| x.0.clone()).collect_vec()
                 );
-                // eprintln!("{:?}\n", res.clone().into_iter().map(|x| x).collect_vec());
+                eprintln!("{:?}\n", res.clone().into_iter().map(|x| x).collect_vec());
             }
 
             (annot(ctl_term, &res, children, debug), res)
