@@ -121,7 +121,7 @@ impl Patch {
 
     fn get_freevars(&mut self, metavars: &Vec<MetaVar>) -> Vec<(MetavarName, usize)> {
         fn set<'a>(node: &'a mut Snode, metavars: &Vec<MetaVar>, res: &mut Vec<(MetavarName, usize)>) {
-            eprintln!("Visitng - {:?}", node.kinds());
+            // eprintln!("Visitng - {:?}", node.kinds());
             if node.children.is_empty() && node.wrapper.metavar.isnotmeta() {
                 return;
             } else {
@@ -146,12 +146,12 @@ impl Patch {
                         // where mvar is present in only one location
                         *y = node.wrapper.index;
 
-                        eprintln!(
-                            "set index {} {} for {:?}",
-                            node.wrapper.index,
-                            x,
-                            node.getstring()
-                        );
+                        // eprintln!(
+                        //     "set index {} {} for {:?}",
+                        //     node.wrapper.index,
+                        //     x,
+                        //     node.getstring()
+                        // );
                     }
                 });
             }
@@ -657,14 +657,14 @@ fn parse_patch_from_snode(
 
     patch.setmetavars(metavars);
     patch.remove_comments(); // Keep this before get_body else, it will mess it up
-    patch.minus.print_tree_kinds();
+    // patch.minus.print_tree_kinds();
     get_body(&mut patch.minus);
     get_body(&mut patch.plus);
     patch.striplet(hastype);
     patch.tag_plus();
 
     let freevars = patch.get_freevars(metavars);
-    eprintln!("freevars {:?}", freevars);
+    // eprintln!("freevars {:?}", freevars);
     // eprintln!("patch tagplus minus - {}", patch.minus.getstring());
 
     // eprintln!("Before dots grouping");
@@ -754,7 +754,7 @@ fn buildrule(
         })
         .collect_vec();
     let psnode = resolve_snodes(p_snodes);
-    psnode.print_tree_kinds();
+    // psnode.print_tree_kinds();
 
     let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
     let n_snodes = expanded
@@ -801,7 +801,7 @@ fn buildrule(
     // }
 
     let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false, &freevars);
-    eprintln!("CTL - {}", ctl);
+    // eprintln!("CTL - {}", ctl);
     // panic!();
 
     return Rule {

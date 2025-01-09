@@ -501,7 +501,7 @@ pub fn attach_spaces_right(node: &mut Rnode, estring: String) {
 #[allow(unused)]
 pub fn debug_spaces(node: &mut Rnode) {
     workrnode(node, &mut |node: &mut Rnode| {
-        println!("{:?} => {:?}", node.getstring(), node.wrapper.wspaces);
+        // println!("{:?} => {:?}", node.getstring(), node.wrapper.wspaces);
         true
     });
 }
