@@ -379,7 +379,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
                 } else {
                     // assert!(is_empty_branch);
                     if is_empty_branch {
-                        let mut disj = Snode::make_disj(vec![]);
+                        let mut disj = Snode::make_disj(vec![], did.0);
                         disj.wrapper.disj_id = Some(did.0);
 
                         node.children.insert(ind, disj);
@@ -436,7 +436,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
                 PositionInfo::new(0, 0, 0, 0, 0, new_pos.0, new_pos.1, new_pos.0);
             disj_branch.children = disj_children;
 
-            let mut disj = Snode::make_disj(vec![disj_branch]);
+            let mut disj = Snode::make_disj(vec![disj_branch], did.0);
             disj.wrapper.disj_id = Some(did.0);
             // This is only to help this function, because after this the disjunction
             // may have more branches with different position infos

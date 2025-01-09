@@ -224,9 +224,9 @@ impl<'a> Snode {
         };
     }
 
-    pub fn make_disj(branches: Vec<Snode>) -> Snode {
+    pub fn make_disj(branches: Vec<Snode>, disj_id: usize) -> Snode {
         return Snode {
-            wrapper: Wrap::make_dummy(),
+            wrapper: Wrap::make_dummy_with_index(disj_id),
             is_dots: false,
             is_fake: false,
             is_disj: true,
@@ -379,8 +379,9 @@ impl<'a> Snode {
             );
         } else {
             eprintln!(
-                "{}{:?}, {:?}: {:?} WS-{:?}",
+                "{}{}:{:?}, {:?}: {:?} WS-{:?}",
                 pref,
+                self.wrapper.index,
                 self.kinds(),
                 self.wrapper.mcodekind,
                 self.wrapper.metavar,
@@ -1026,7 +1027,7 @@ impl MetavarType {
 #[derive(PartialEq, Eq, Clone)]
 pub struct Wrap {
     pub info: Info,
-    index: usize,
+    pub index: usize,
     exp_ty: Option<String>,
     pub metavar: MetaVar,
     true_if_arg: bool,
@@ -1037,7 +1038,7 @@ pub struct Wrap {
     pub isdisj: bool,         //deprecated
     pub mcodekind: Mcodekind, //McodeKind contains the plusses if any
     pub is_modded: bool,
-    pub freevars: Vec<MetaVar>,
+    pub freevars: HashSet<MetaVar>,
     pub wspaces_before: String,
 }
 
@@ -1067,14 +1068,35 @@ impl Wrap {
             mcodekind: Mcodekind::Context(vec![], vec![]), //All tokens start out as context
             //before being modified accordingly
             is_modded: false,
-            freevars: vec![],
+            freevars: HashSet::new(),
             wspaces_before: String::new(),
         }
+    }
+    
+    pub fn make_dummy_with_index(disj_id: usize) -> Wrap {
+        let pos_info: PositionInfo = PositionInfo::new(
+            //all casted to usize because linecol returns u32
+            0, 0, 0, 0, 0, 0, 0, 0,
+        );
+
+        let info = Info::new(pos_info, false, false, vec![], vec![], false);
+        let wrap: Wrap = Wrap::new(
+            info,
+            usize::MAX - disj_id,
+            None, // will be filled later with type inference
+            MetaVar::NoMeta,
+            false,
+            false,
+            false,
+            vec![],
+            false,
+        );
+        wrap
     }
 
     pub fn make_dummy() -> Wrap {
         let pos_info: PositionInfo = PositionInfo::new(
-            //all casted to usize because linecol returns u32
+            // all casted to usize because linecol returns u32
             0, 0, 0, 0, 0, 0, 0, 0,
         );
 
@@ -1139,7 +1161,7 @@ impl Wrap {
     }
 }
 
-pub fn fill_wrap(lindex: &LineIndex, node: &SyntaxElement) -> Wrap {
+pub fn fill_wrap(lindex: &LineIndex, node: &SyntaxElement, index: usize) -> Wrap {
     let cstart = node.text_range().start();
     let cend = node.text_range().end();
     let sindex: LineCol = lindex.line_col(cstart);
@@ -1159,7 +1181,7 @@ pub fn fill_wrap(lindex: &LineIndex, node: &SyntaxElement) -> Wrap {
     let info = Info::new(pos_info, false, false, vec![], vec![], false);
     let wrap: Wrap = Wrap::new(
         info,
-        0,
+        index,
         None, //will be filled later with type inference
         MetaVar::NoMeta,
         false,
@@ -1216,6 +1238,7 @@ pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
         SyntaxElement::Node(root),
         Modkind::Context,
         String::new(),
+        &mut 0
     )
     .0;
     Ok(snode)

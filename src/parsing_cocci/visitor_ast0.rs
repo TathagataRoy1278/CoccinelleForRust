@@ -7,9 +7,7 @@ use std::vec;
 
 use crate::{
     commons::{
-        info::{
-            Modkind, COCCI_DISJ_ID, EDITION
-        },
+        info::{Modkind, COCCI_DISJ_ID, EDITION},
         util::worksnode,
     },
     debugcocci,
@@ -23,6 +21,7 @@ fn ttree_to_expr_list(
     tt: String,
     modkind: Modkind,
     whitespace: String,
+    gindex: &mut usize,
 ) -> Result<(Vec<Snode>, Modkind), String> {
     let wrapped = format!(
         "fn func() {{
@@ -53,7 +52,7 @@ fn ttree_to_expr_list(
 
     let root = parse.syntax_node();
 
-    let (mut rnode, modkind) = work_node(&lindex, SyntaxElement::Node(root), modkind, whitespace);
+    let (mut rnode, modkind) = work_node(&lindex, SyntaxElement::Node(root), modkind, whitespace, gindex);
 
     let mut args = rnode //souuce, fn
         .children[3] //blockexpr, stmtlist
@@ -94,16 +93,19 @@ pub fn work_node<'a>(
     node: SyntaxElement,
     gmodkind: Modkind,
     whitespace: String,
+    gindex: &mut usize,
 ) -> (Snode, Modkind) {
     let wrap_node = &|lindex: &LineIndex,
                       node: SyntaxElement,
                       modkind: Modkind,
-                      df: &mut dyn FnMut(&SyntaxElement, Modkind) -> (Vec<Snode>, Modkind),
-                      whitespace: String|
+                      df: &mut dyn FnMut(&SyntaxElement, Modkind, &mut usize) -> (Vec<Snode>, Modkind),
+                      whitespace: String,
+                      s_index: &mut usize|
      -> (Snode, Modkind) {
-        let mut wrapped = fill_wrap(&lindex, &node);
+        *s_index = *s_index + 1;
+        let mut wrapped = fill_wrap(&lindex, &node, *s_index);
         let mut kinds = vec![node.kind()];
-        let (mut children, modkind) = df(&node, modkind);
+        let (mut children, modkind) = df(&node, modkind, s_index);
         let node = if children.len() == 0 {
             if !modkind.is_context() {
                 wrapped.is_modded = true;
@@ -148,7 +150,7 @@ pub fn work_node<'a>(
     };
 
     let df =
-        &mut |node: &NodeOrToken<SyntaxNode, SyntaxToken>, mut modkind: Modkind| -> (Vec<Snode>, Modkind) {
+        &mut |node: &NodeOrToken<SyntaxNode, SyntaxToken>, mut modkind: Modkind, s_index: &mut usize| -> (Vec<Snode>, Modkind) {
             // // eprintln!("got {:?}", modkind);
             let mut children: Vec<Snode> = vec![];
             let mut whitespace = String::new();
@@ -199,10 +201,11 @@ pub fn work_node<'a>(
                                     child.as_node().unwrap().to_string(),
                                     modkind,
                                     whitespace.clone(),
+                                    s_index,
                                 ) {
                                     Ok(exprlist) => exprlist,
                                     Err(_) => {
-                                        let ret = work_node(lindex, child, modkind, whitespace);
+                                        let ret = work_node(lindex, child, modkind, whitespace, s_index);
                                         whitespace = String::new();
                                         modkind = ret.1;
                                         children.push(ret.0);
@@ -212,7 +215,10 @@ pub fn work_node<'a>(
                                 whitespace = String::new();
 
                                 modkind = tmpm;
-                                let info = work_node(lindex, child, modkind, String::new()).0.wrapper.info;
+                                let info = work_node(lindex, child, modkind, String::new(), s_index)
+                                    .0
+                                    .wrapper
+                                    .info;
 
                                 //position is fixed only for errors
                                 exprlist.iter_mut().for_each(|x| {
@@ -226,7 +232,7 @@ pub fn work_node<'a>(
                                 whitespace.push_str(&child.to_string());
                             }
                             _ => {
-                                let (child, md) = work_node(lindex, child, modkind, whitespace);
+                                let (child, md) = work_node(lindex, child, modkind, whitespace, s_index);
                                 whitespace = String::new();
                                 children.push(child);
                                 modkind = md;
@@ -246,5 +252,5 @@ pub fn work_node<'a>(
             (children, modkind)
         };
 
-    wrap_node(lindex, node, gmodkind, df, whitespace)
+    wrap_node(lindex, node, gmodkind, df, whitespace, gindex)
 }

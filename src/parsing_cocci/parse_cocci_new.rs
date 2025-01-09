@@ -119,6 +119,49 @@ impl Patch {
         worksnode(&mut self.plus, (), f);
     }
 
+    fn get_freevars(&mut self, metavars: &Vec<MetaVar>) -> Vec<(MetavarName, usize)> {
+        fn set<'a>(node: &'a mut Snode, metavars: &Vec<MetaVar>, res: &mut Vec<(MetavarName, usize)>) {
+            eprintln!("Visitng - {:?}", node.kinds());
+            if node.children.is_empty() && node.wrapper.metavar.isnotmeta() {
+                return;
+            } else {
+                node.children.iter_mut().for_each(|x| set(x, metavars, res));
+                let mut c = metavars.iter().map(|x| (x.getminfo(), 0)).collect_vec();
+                node.children.iter().for_each(|x| {
+                    let freevars = &x.wrapper.freevars;
+                    freevars.iter().for_each(|x| {
+                        c.iter_mut().for_each(|y| {
+                            if y.0 == x.getminfo() {
+                                y.1 += 1;
+                            }
+                        })
+                    });
+                    node.wrapper.freevars.extend(freevars.clone());
+                });
+                res.iter_mut().for_each(|(x, y)| {
+                    let a = c.iter().find(|(mvar, _)| &mvar.0 == x).unwrap().1;
+                    if a > 1 || (*y == 0 && node.wrapper.metavar.ismeta() && node.getstring() == x.varname) {
+                        // Either a new branch is merged or a metavariable has been
+                        // encountered and it is unintialised. The second one for cases
+                        // where mvar is present in only one location
+                        *y = node.wrapper.index;
+
+                        eprintln!(
+                            "set index {} {} for {:?}",
+                            node.wrapper.index,
+                            x,
+                            node.getstring()
+                        );
+                    }
+                });
+            }
+        }
+
+        let mut m = metavars.iter().map(|x| (x.getminfo().0.clone(), 0)).collect_vec();
+        set(&mut self.minus, metavars, &mut m);
+        m
+    }
+
     fn setmetavars(&mut self, metavars: &Vec<MetaVar>) {
         fn setmetavars_aux(node: &mut Snode, metavars: &Vec<MetaVar>) {
             let mut work = |node: &mut Snode| {
@@ -128,6 +171,7 @@ impl Patch {
                     if let Some(mvar) = metavars.iter().find(|x| x.getname() == stmp) {
                         debugcocci!("MetaVar found - {:?}", mvar);
                         node.wrapper.metavar = mvar.clone();
+                        node.wrapper.freevars.insert(mvar.clone());
                     }
                 }
             };
@@ -600,7 +644,12 @@ fn get_body(snode: &mut Snode) {
     let _aft = stmtlist.children.remove(stmtlist.children.len() - 1);
 }
 
-fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, hastype: bool) -> Patch {
+fn parse_patch_from_snode(
+    pnode: Snode,
+    mnode: Snode,
+    metavars: &Vec<MetaVar>,
+    hastype: bool,
+) -> (Patch, Vec<(MetavarName, usize)>) {
     let mut patch = Patch {
         plus: pnode,
         minus: mnode,
@@ -613,12 +662,15 @@ fn parse_patch_from_snode(pnode: Snode, mnode: Snode, metavars: &Vec<MetaVar>, h
     get_body(&mut patch.plus);
     patch.striplet(hastype);
     patch.tag_plus();
+
+    let freevars = patch.get_freevars(metavars);
+    eprintln!("freevars {:?}", freevars);
     // eprintln!("patch tagplus minus - {}", patch.minus.getstring());
 
     // eprintln!("Before dots grouping");
     patch.process_dots();
     // patch.minus.print_tree_kinds();
-    patch
+    (patch, freevars)
 }
 
 // Only for continuous code without
@@ -723,12 +775,11 @@ fn buildrule(
         .collect_vec();
 
     let nsnode = resolve_snodes(n_snodes);
-    let patch = parse_patch_from_snode(psnode, nsnode, &metavars, istype);
+    let (patch, freevars) = parse_patch_from_snode(psnode, nsnode, &metavars, istype);
 
     // eprintln!("assimilated node - {}", patch.minus.getstring());
     // patch.minus.print_tree_kinds();
     let unused_mvars = patch.getunusedmetavars(&metavars);
-    let mut freevars = vec![];
 
     for metavar in &unused_mvars {
         eprintln!(
@@ -742,15 +793,15 @@ fn buildrule(
         }
     }
 
-    for metavar in &metavars {
-        if metavar.getrulename() == currrulename {
-            debugcocci!("Freevar found- {:?}", metavar);
-            freevars.push(metavar.clone());
-        }
-    }
+    // for metavar in &metavars {
+    //     if metavar.getrulename() == currrulename {
+    //         debugcocci!("Freevar found- {:?}", metavar);
+    //         freevars.push(metavar.clone());
+    //     }
+    // }
 
     let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false, &freevars);
-    // eprintln!("CTL - {}", ctl);
+    eprintln!("CTL - {}", ctl);
     // panic!();
 
     return Rule {
@@ -759,7 +810,7 @@ fn buildrule(
         metavars: metavars,
         unusedmetavars: unused_mvars,
         patch: patch,
-        freevars: freevars,
+        freevars: vec![],
         usedafter: HashSet::new(),
         hastype: istype,
         ctl: ctl,

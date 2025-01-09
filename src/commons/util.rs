@@ -409,19 +409,26 @@ pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
         }
         match &mut node.wrapper.mcodekind {
             Mcodekind::Minus(a) => {
+                for n in plus.iter() {
+                    node.wrapper.freevars.extend(n.wrapper.freevars.clone());
+                }
                 plus.append(a);
                 *a = plus;
             }
             Mcodekind::Context(a, _) => {
+                for n in plus.iter() {
+                    node.wrapper.freevars.extend(n.wrapper.freevars.clone());
+                }
                 plus.append(a);
                 *a = plus;
             }
             _ => {}
         }
     } else if node.is_disj {
-        for branch in node.children.iter_mut() {
-            attach_pluses_front(branch, plus.clone());
-        }
+        panic!();
+        // for branch in node.children.iter_mut() {
+        //     attach_pluses_front(branch, plus.clone());
+        // }
     } else {
         attach_pluses_front(&mut node.children[0], plus);
     }
@@ -444,17 +451,24 @@ pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
         }
         match &mut node.wrapper.mcodekind {
             Mcodekind::Minus(a) => {
+                for n in plus.iter() {
+                    node.wrapper.freevars.extend(n.wrapper.freevars.clone());
+                }
                 a.extend(plus);
             }
             Mcodekind::Context(_, a) => {
+                for n in plus.iter() {
+                    node.wrapper.freevars.extend(n.wrapper.freevars.clone());
+                }
                 a.extend(plus);
             }
             _ => {}
         }
     } else if node.is_disj {
-        for branch in node.children.iter_mut() {
-            attach_pluses_back(branch, plus.clone());
-        }
+        panic!();
+        // for branch in node.children.iter_mut() {
+        //     attach_pluses_back(branch, plus.clone());
+        // }
     } else {
         //println!("deeper to {:?}", node.children[len - 1].kind());
         attach_pluses_back(&mut node.children[len - 1], plus);

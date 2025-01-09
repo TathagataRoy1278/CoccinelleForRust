@@ -1,12 +1,13 @@
 use std::rc::Rc;
 
+use itertools::Itertools;
 use ra_parser::SyntaxKind;
 
 use crate::{
     commons::info::{L_BROS, R_BROS},
     ctl::ctl_ast::{Direction, Strict},
     engine::ctl_cocci::{BoundValue, Predicate},
-    parsing_cocci::ast0::{MetaVar, MetavarName, Snode},
+    parsing_cocci::ast0::{MetavarName, Snode},
 };
 
 use super::{
@@ -90,7 +91,7 @@ enum WrapperOptions {
     NoParenMvar,
 }
 
-pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<MetaVar>) -> CTL {
+pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(MetavarName, usize)>) -> CTL {
     fn get_kind_pred(ctl: Box<CTL>, kind: &Vec<SyntaxKind>, prev_is_mvar: bool) -> Box<CTL> {
         let kind_pred = Box::new(CTL::Pred(Predicate::Kind(kind.clone(), prev_is_mvar)));
         let fctl = CTL::And(Strict::Strict, kind_pred, AX!(ctl));
@@ -102,7 +103,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<MetaVa
         attach_end: Option<Box<CTL>>,
         pim: bool,
         ln: &mut usize,
-        freevars: &Vec<MetaVar>,
+        freevars: &Vec<(MetavarName, usize)>,
     ) -> Box<CTL> {
         // The parent_kinds is not required for dots children
         // So it is okay to set any value
@@ -214,7 +215,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<MetaVa
         attach_end: Option<Box<CTL>>,
         prev_is_mvar: bool,
         ln: &mut usize,
-        freevars: &Vec<MetaVar>,
+        freevars: &Vec<(MetavarName, usize)>,
         //optional args
         connector: Connector,
         options: WrapperOptions,
@@ -319,7 +320,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<MetaVa
                 }
 
                 //propagates
-                let nextctl = if let Some(mut attach_end) = attach_end {
+                let mut nextctl = if let Some(mut attach_end) = attach_end {
                     if snode.wrapper.metavar.ismeta() {
                         set_pm_true(&mut attach_end);
                     }
@@ -359,17 +360,15 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<MetaVa
                     tmpp
                 };
 
-                //if there was a lparan this adds the exists lx term
-
-                if snode.wrapper.metavar.ismeta() && freevars.contains(&snode.wrapper.metavar) {
-                    Box::new(CTL::Exists(
-                        true,
-                        snode.wrapper.metavar.getminfo().0.clone(),
-                        nextctl,
-                    ))
-                } else {
-                    nextctl
+                let freevars = freevars
+                    .iter()
+                    .filter(|(_, y)| y == &snode.wrapper.index)
+                    .map(|(x, _)| x)
+                    .collect_vec();
+                for mvar in freevars {
+                    nextctl = Box::new(CTL::Exists(true, mvar.clone(), nextctl));
                 }
+                nextctl
             } else {
                 handle_dots(snode, attach_end, prev_is_mvar, ln, freevars)
             }
@@ -393,6 +392,15 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<MetaVa
                     eprintln!("[Internal Error] Disjunction Parenthesis are not well balanced.");
                 }
                 ctl = OR!(ctl, b);
+            }
+
+            let freevars = freevars
+                .iter()
+                .filter(|(_, y)| y == &snode.wrapper.index)
+                .map(|(x, _)| x)
+                .collect_vec();
+            for mvar in freevars {
+                ctl = Box::new(CTL::Exists(true, mvar.clone(), ctl));
             }
             ctl
         } else if snode.children.len() == 1 {
@@ -628,9 +636,18 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<MetaVa
     // // eprintln!("{}", snode.getstring());
     // snode.print_tree();
     let ctl = aux!(snode, None, false, &mut 0, freevars);
+    //for the metavariables at the very top[BlockExpr; StmtList] which has been removed prior to being sent here
     match *ctl {
         CTL::And(_, _, b) => match *b {
-            CTL::AX(_, _, b) => *b,
+            CTL::AX(_, _, b) => {
+                let mut tmp = b;
+                for (mvar, freevar) in freevars {
+                    if freevar == &snode.wrapper.index {
+                        tmp = Box::new(CTL::Exists(true, mvar.clone(), tmp));
+                    }
+                }
+                *tmp
+            }
             _ => panic!("Should not be anything but an AX"),
         },
         _ => {
