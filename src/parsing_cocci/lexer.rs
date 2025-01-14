@@ -1,7 +1,5 @@
 use std::str::CharIndices;
 
-use crate::syntaxerror;
-
 #[derive(Clone, Debug)]
 pub enum Token<'input> {
     AT(usize), //@ (line number)
@@ -67,14 +65,14 @@ impl<'input> Iterator for CocciLexer<'input> {
                     Some((bytes, '@')) => {
                         self.last = bytes + 2;
                         self.in_header -= 1;
-                        if self.in_header == 0 {
-                            let (_, ch) = self.code.next().expect("Empty Patch");
-                            if ch != '\n' {
-                                syntaxerror!(self.line, "No newline");
-                            }
-                            self.line += 1;
-                            self.col = 0;
-                        }
+                        // if self.in_header == 0 {
+                        //     let (_, ch) = self.code.next().expect("Empty Patch");
+                        //     if !ch.is_whitespace() {
+                        //         syntaxerror!(self.line, "No newline");
+                        //     }
+                        //     self.line += 1;
+                        //     self.col = 0;
+                        // }
                         return Some(Ok(((self.line, self.col), Token::AT(self.line), (self.line, self.col))));
                     }
                     Some((_, ',')) => {
