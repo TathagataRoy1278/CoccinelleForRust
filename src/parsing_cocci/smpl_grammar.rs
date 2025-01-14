@@ -1,6 +1,7 @@
 pub type ModType = (String, Vec<usize>); // usize are the indices where there are ellipses
 pub type RuleInfo<'a> = &'a str; //rulename as of now
 pub type RuleType<'a> = (RuleInfo<'a>, Metavars<'a>, DisjBranch, bool, usize);
+pub type RuleNameType<'a> = (&'a str, bool);
 pub type Metavar<'a> = (&'a str, Vec<&'a str>);
 pub type Metavars<'a> = Vec<Metavar<'a>>;
 pub type DisjBranch = (Option<usize>, Vec<DisjElem>);

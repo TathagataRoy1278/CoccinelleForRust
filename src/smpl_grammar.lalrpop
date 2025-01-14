@@ -8,14 +8,22 @@ pub SPatch: Vec<RuleType<'input>> = {
     <mut s:SPatch> <r:Rule> => {s.push(r); s}
 }
 
+RuleName: (&'input str, bool) = {
+    <r: WORD> => (r, false),
+    <r: WORD> <t:WORD> => {
+        assert_eq!(t, "type");
+        (r, true)
+    },
+}
+
 Rule: RuleType<'input> = {
-    AT <r:WORD> AT <h:Header> AT <lno:AT> => (r, h, (None, vec![]), false, lno+1),
-    AT <r:WORD> AT <h:Header> AT <lno:AT> <d:Glob> => (r, h, (None, d), false, lno+1),
+    AT <r:RuleName> AT <h:Header> AT <lno:AT> => (r.0, h, (None, vec![]), r.1, lno+1),
+    AT <r:RuleName> AT <h:Header> AT <lno:AT> <d:Glob> => (r.0, h, (None, d), r.1, lno+1),
     AT AT <h:Header> AT <lno:AT> => ("", h, (None, vec![]), false, lno+1),
     AT AT <h:Header> AT <lno:AT> <d:Glob> => ("", h, (None, d), false, lno+1),
 
-    AT <r:WORD> AT AT <lno:AT> => (r, vec![], (None, vec![]), false, lno+1),
-    AT <r:WORD> AT AT <lno:AT> <d:Glob> => (r, vec![], (None, d), false, lno+1),
+    AT <r:RuleName> AT AT <lno:AT> => (r.0, vec![], (None, vec![]), r.1, lno+1),
+    AT <r:RuleName> AT AT <lno:AT> <d:Glob> => (r.0, vec![], (None, d), r.1, lno+1),
     AT AT AT <lno:AT> => ("", vec![], (None, vec![]), false, lno+1),
     AT AT AT <lno:AT> <d:Glob> => ("", vec![], (None, d), false, lno+1),
 }
