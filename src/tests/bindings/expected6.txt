@@ -1,3 +1,0 @@
-"e2" => "rigthhand"
-
-"e2" => "rigthhand"

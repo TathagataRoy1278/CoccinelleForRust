@@ -6,7 +6,8 @@ identifier i1;
 establishconnection();
 let force = 
 (
-e2.getforce()
+-e2.getforce()
++torque*e2
 |
 torque*e2
 )

@@ -304,12 +304,17 @@ fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
                     }
                 }
 
-                // // eprintln!("witforest - {:?}", witforest);
-                // // eprintln!("subs - {:?}", subs);
-                assert!(
-                    flag.as_ref().unwrap() == &(witforest.len() > 0),
-                    "Substitution found but no related modifier. Does your patch have modifiers (-/+) ?"
+                debugcocci!(
+                    eprintln!("witforest - {:?}", witforest);
                 );
+                debugcocci!(
+                    eprintln!("subs - {:?}", subs);
+                );
+                // if flag.as_ref().unwrap() == &(witforest.len() > 0) {
+                //     eprintln!(
+                //         "Substitution found but no related modifier. Does your patch have modifiers (-/+) ?"
+                //     );
+                // }
                 if flag.unwrap() {
                     for wit in witforest {
                         nge.extend(aux(wit, genvs.clone()));

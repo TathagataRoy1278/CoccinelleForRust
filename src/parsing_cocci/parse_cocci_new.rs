@@ -702,6 +702,7 @@ fn wrap_code(currrulename: &str, pbufmod: &str, blanks: usize, istype: bool, suf
 }
 
 fn set_mods(node: &mut Snode, minuses: Vec<ModRange>, pluses: Vec<ModRange>) {
+    // eprintln!("mods - {:?}", minuses);
     let set_mods = &mut |node: &mut Snode, _| {
         if node.children.len() == 0 {
             if minuses.iter().any(|(x, y)| range_in(node.get_pos(), (*x, *y))) {

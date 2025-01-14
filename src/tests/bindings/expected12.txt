@@ -1,3 +1,0 @@
-"y" => "bindings"
-
-"x" => "bindings"

@@ -8,4 +8,4 @@ f(x, y);
 f(y, x);
 )
 
-let a = x;
+-let a = x;

@@ -4,7 +4,7 @@ identifier i;
 @@  
 (
 if e1<e3 { 
-    let i = e2;
+-    let i = e2;
 }
 |
 callhelp();

@@ -23,6 +23,7 @@ ra_base_db = { version = "0.0.236", package="ra_ap_base_db" }
 ra_vfs = { version = "0.0.236", package="ra_ap_vfs" }
 ra_rust_analyzer = { version="0.0.236", package="ra_ap_rust-analyzer" }
 
+paste = "1.0"
 either = "1.8.0"
 regex = "1.7.0"
 itertools = "0.10.5"
