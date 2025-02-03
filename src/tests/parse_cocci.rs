@@ -59,7 +59,7 @@ fn parse_test1() {
         parsed[0],
         (
             "rule1",
-            vec![("expression", vec!["x1"])],
+            vec![("expression", vec![("", "x1")])],
             vec![DisjElem::Mod(("".to_string(), vec![]))],
         )
     );

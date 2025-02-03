@@ -271,6 +271,7 @@ pub type CWitnessTree<'a> = WitnessTree<Rflow<'a>, Substitution, Predicate>;
 fn labels_for_ctl<'a>() -> fn(
     flow: &<Rflow<'a> as Graph>::Cfg,
     &<Predicate as Pred>::ty,
+    &Vec<MetavarBinding>,
 ) -> LinkedList<
     Rc<(
         <Rflow<'a> as Graph>::Node,
@@ -281,6 +282,7 @@ fn labels_for_ctl<'a>() -> fn(
     fn oldlabelfn<'a>(
         flow: &'a Rflow<'a>,
         p: &<Predicate as Pred>::ty,
+        inherited_bindings: &'a Vec<MetavarBinding>,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate> {
         match &p {
             Predicate::Match(snode, modif, pim) => {
@@ -289,7 +291,7 @@ fn labels_for_ctl<'a>() -> fn(
                         prev
                     } else {
                         let rnode = flow.node(*node).data().rnode().unwrap();
-                        let env = match_nodes(snode, rnode, &vec![]);
+                        let env = match_nodes(snode, rnode, &inherited_bindings);
                         if !env.failed {
                             // eprintln!(
                             //     "{}:{:?} matches {}:{:?}",
@@ -555,12 +557,12 @@ type _WB<Val> = WrappedBinding<Val>;
 
 pub fn model_for_ctl<'a>(
     flow: &'a Rflow<'a>,
-    _bindings: &'a Vec<MetavarBinding>,
 ) -> (
     &'a <Rflow<'a> as Graph>::Cfg,
     fn(
         &<Rflow<'a> as Graph>::Cfg,
         &<Predicate as Pred>::ty,
+        &Vec<MetavarBinding>,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate>,
     // impl Fn(<Predicate as Pred>::ty) -> Vec<(<Rflow<'a> as Graph>::Node, SubstitutionList, Vec<WitnessTree<Rflow<'a>, Substitution, Predicate>>)> + 'a,
     fn(&<Predicate as Pred>::ty) -> bool,
@@ -584,11 +586,15 @@ pub fn processctl<'a>(
         Vec<String>,
     >,
     flow: &'a Rflow<'a>,
-    bindings: &'a Vec<MetavarBinding>,
+    inherited_bindings: &Vec<MetavarBinding>,
     debug: bool,
 ) -> TripleList<Rflow<'a>, Substitution, Predicate> {
-    let mut engine = CTL_ENGINE::<Rflow<'a>, Substitution, Predicate>::new(flow, debug);
-    let model = &model_for_ctl(flow, bindings);
+    // let inherited_bindings: Vec<Rc<GenericSubst<MetavarName, BoundValue>>> = inherited_bindings
+    //     .iter()
+    //     .map(|x| Rc::new(GenericSubst::Subst(x.metavarinfo, BoundValue::Sub(x.rnode))))
+    //     .collect_vec();
+    let mut engine = CTL_ENGINE::<Rflow<'a>, Substitution, Predicate>::new(flow, debug, inherited_bindings);
+    let model = &model_for_ctl(flow);
     let tmp = engine.sat(model, ctl, vec![]);
     return tmp;
 }

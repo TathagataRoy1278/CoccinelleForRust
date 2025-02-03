@@ -41,9 +41,11 @@ MetavarType: &'input str = {
     WORD => <>.trim()
 }
 
-MetavarDef: Vec<&'input str> = {
-    WORD => vec![<>],
-    <mut defs:MetavarDef> COMMA <ident:WORD> => { defs.push(ident); defs }
+MetavarDef: Vec<(&'input str, &'input str)> = {
+    <prule:WORD> DOT <ident:WORD> => vec![(prule, ident)],
+    WORD => vec![("", <>)],
+    <mut defs:MetavarDef> COMMA <ident:WORD> => { defs.push(("", ident)); defs },
+    <mut defs:MetavarDef> COMMA <prule:WORD> DOT <ident:WORD> => { defs.push((prule, ident)); defs }
 }
 
 DisjBranches: Vec<DisjBranch> = {
@@ -88,6 +90,7 @@ extern {
         PIPE => Token::PIPE,
         DOTS => Token::DOTS,
         CODE => Token::CODE(<&'input str>),
-        WORD => Token::WORD(<&'input str>)
+        WORD => Token::WORD(<&'input str>),
+        DOT => Token::DOT
     }
 }

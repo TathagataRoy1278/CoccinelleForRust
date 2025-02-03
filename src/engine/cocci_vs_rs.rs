@@ -142,7 +142,7 @@ impl<'a> Environment {
 
 enum MetavarMatch<'a, 'b> {
     Fail,
-    Maybe(&'b Snode, &'a Rnode),
+    Maybe(&'b Snode, &'a Rnode),// Not sure if this is still needed
     MetavarMatch,
     TokenMatch,
     Exists,
@@ -274,10 +274,10 @@ impl<'a, 'b> Looper {
             }
             metavar => {
                 // println!("Found Expr {}, {:?}", node1.wrapper.metavar.getname(), node2.kind());
-                if let Some(binding) = bindings
-                    .iter()
-                    .find(|binding| binding.metavarinfo.varname == node1.wrapper.metavar.getname())
-                {
+                if let Some(binding) = bindings.iter().find(|binding| {
+                    binding.metavarinfo.varname == node1.wrapper.metavar.getname()
+                        && binding.metavarinfo.rulename == node1.wrapper.metavar.getrulename()
+                }) {
                     //this is entered if a metavar has already been bound or is present
                     //in the inherited environment
                     // binding.rnode.print_tree();
@@ -432,10 +432,10 @@ pub fn visitrnode(
     return environments;
 }
 
-pub fn match_nodes(nodea: &Snode, nodeb: &Rnode, inherited_bindings: &Vec<MetavarBinding>) -> Environment {
+pub fn match_nodes(nodea: &Snode, nodeb: &Rnode, inherited_environments: &Vec<MetavarBinding>) -> Environment {
     let looper = Looper::new(tokenf);
     let mut ienv = Environment::new();
-    ienv.addbindings(&inherited_bindings.iter().collect_vec());
+    ienv.addbindings(&inherited_environments.iter().collect_vec());
     // let envs = visitrnode(&nodea, nodeb, f);
     let metavarmatch = looper.workon(&nodea, &nodeb, &ienv.bindings);
 

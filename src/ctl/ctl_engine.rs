@@ -12,10 +12,10 @@ use std::collections::{HashMap, LinkedList};
 use std::fmt::{Debug, Display};
 use std::fs::OpenOptions;
 use std::hash::Hash;
-use std::marker::PhantomData;
 use std::rc::Rc;
 use std::{fs, isize, iter, panic};
 
+use crate::engine::cocci_vs_rs::MetavarBinding;
 use crate::{ctl::ctl_ast, C};
 use std::io::prelude::*;
 
@@ -55,7 +55,7 @@ pub type TripleList<G: Graph, S: Subs, P: Pred> = LinkedList<Triple<G, S, P>>;
 
 type Model<'a, G: Graph, S: Subs, P: Pred> = (
     &'a G::Cfg,
-    fn(&G::Cfg, &P::ty) -> TripleList<G, S, P>,
+    fn(&G::Cfg, &P::ty, &Vec<MetavarBinding>) -> TripleList<G, S, P>,
     fn(&P::ty) -> bool,
     NodeList<G>,
 );
@@ -160,8 +160,7 @@ pub(crate) struct CTL_ENGINE<'a, G: Graph, S: Subs, P: Pred> {
     has_loop: bool,
     debug: bool,
     ctl_flags: FlagCtl,
-    _b: PhantomData<S>,
-    _c: PhantomData<P>,
+    inherited_bindings: &'a Vec<MetavarBinding>, // ideally this would be a generic type
 }
 
 //===========================================================================/
@@ -327,16 +326,19 @@ where
             .collect()
     }
 
-    pub fn new(flow: &G::Cfg, debug: bool) -> CTL_ENGINE<G, S, P> {
+    pub fn new(
+        flow: &'a G::Cfg,
+        debug: bool,
+        inherited_bindings: &'a Vec<MetavarBinding>,
+    ) -> CTL_ENGINE<'a, G, S, P> {
         CTL_ENGINE {
             cfg: flow,
             reachable_table: HashMap::new(),
             memo_label: HashMap::new(),
             has_loop: false,
             debug: debug,
+            inherited_bindings,
             ctl_flags: FlagCtl::new(),
-            _b: PhantomData::default(),
-            _c: PhantomData::default(),
         }
     }
 
@@ -1788,13 +1790,15 @@ where
     }
 
     fn sat_label(
-        &mut self,
-        label: fn(&G::Cfg, &P::ty) -> TripleList<G, S, P>,
+        cfg: &G::Cfg,
+        memo_label: &mut HashMap<P::ty, Vec<(G::Node, SubstitutionList<S>)>>,
+        label: fn(&G::Cfg, &P::ty, &Vec<MetavarBinding>) -> TripleList<G, S, P>,
         required: &Vec<Vec<SubstitutionList<S>>>,
         p: &P::ty,
+        inherited_bindings: &Vec<MetavarBinding>,
     ) -> TripleList<G, S, P> {
         let triples = if P_SATLEBEL_MEMO_OPT {
-            let states_subs = self.memo_label.get(p);
+            let states_subs = memo_label.get(p);
             if states_subs.is_some() {
                 let states_subs = states_subs.unwrap();
                 states_subs
@@ -1802,8 +1806,8 @@ where
                     .map(|(x, y)| Rc::new((x.clone(), y.clone(), vec![])))
                     .collect()
             } else {
-                let triples = Self::setifyll(&label(self.cfg, p));
-                self.memo_label.insert(
+                let triples = Self::setifyll(&label(cfg, p, inherited_bindings));
+                memo_label.insert(
                     p.clone(),
                     triples
                         .iter()
@@ -1814,7 +1818,7 @@ where
                 triples
             }
         } else {
-            Self::setifyll(&label(self.cfg, p))
+            Self::setifyll(&label(cfg, p, inherited_bindings))
         };
         let ntriples = CTL_ENGINE::<G, S, P>::normalize(triples);
         if P_REQUIRED_ENV_OPT {
@@ -2058,7 +2062,14 @@ where
                 GenericCtl::True => anno("True".to_string(), Self::triples_top(&states), vec![]),
                 GenericCtl::Pred(p) => anno(
                     format!("{}", p),
-                    Self::sat_label(self, label, required, p),
+                    Self::sat_label(
+                        &self.cfg,
+                        &mut self.memo_label,
+                        label,
+                        required,
+                        p,
+                        self.inherited_bindings,
+                    ),
                     vec![],
                 ),
                 GenericCtl::Not(phi1) => {

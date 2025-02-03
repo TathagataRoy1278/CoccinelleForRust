@@ -159,31 +159,71 @@ pub fn getfiltered(freevars: &Vec<MetaVar>, bindings: &Vec<Vec<MetavarBinding>>)
     return toret;
 }
 
+pub fn save_bindings<'a>(
+    saved_bindings: &mut Vec<MetavarBinding>,
+    forests: Vec<Vec<Vec<Vec<Environment>>>>,
+    rule: &Rule,
+) {
+    for forest in forests {
+        // bindings at different places at different root nodes bindings
+        for tree in forest {
+            // bindings at different places in the same root node
+            for witness in tree {
+                // A witness -> A bunch of environments
+                // Bindings from one ctl formulae can generate more than one environments
+                // in the same place in the code because of disjunctions
+                for env in witness {
+                    // What about duplicates?
+                    if let Some(binding) = env.bindings.into_iter().find(|binding| {
+                        rule.usedafter
+                            .iter()
+                            .any(|mvar| mvar.getname() == binding.metavarinfo.varname)
+                    }) {
+                        // Checking if any variable present in `env` that is present in rule.usedafter
+                        // if yes, we add that whole env to saved bindings
+                        saved_bindings.push(binding);
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn transformrnodes(rules: &Vec<Rule>, rnodes: Rcode, debug: bool) -> Result<Rcode, ParseError> {
     let mut transformed_code = rnodes;
 
-    let savedbindings: Vec<Vec<MetavarBinding>> = vec![vec![]];
+    let mut saved_environments: Vec<MetavarBinding> = vec![];
     for rule in rules {
-        debugcocci!("Rule: {}, freevars: {:?}", rule.name, rule.freevars);
-        debugcocci!(
-            "filtered bindings : {:?}",
-            getfiltered(&rule.freevars, &savedbindings)
-        );
+        // debugcocci!("Rule: {}, freevars: {:?}", rule.name, rule.freevars);
+        // debugcocci!(
+        //     "filtered bindings : {:?}",
+        //     getfiltered(&rule.freevars, &savedbindings)
+        // );
         // debugcocci!("Expanded bindings: {:?}", expandedbindings);
         let mut rnodes = transformed_code.0.into_iter().map(|x| vec![x]).collect_vec();
         let flows = asts_to_flow(&rnodes);
         let mut forests = vec![];
         flows.iter().for_each(|flow| {
-            let triples = processctl(&rule.ctl, &flow, &vec![], debug);
+            let triples = processctl(&rule.ctl, &flow, &saved_environments, debug);
             // eprintln!("triples - {:#?}", triples);
             let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
+            let forest = forest
+                .into_iter()
+                .map(|tree| {
+                    tree.into_iter()
+                        .map(|wit| wittoenv(&wit, vec![Environment::new()]))
+                        .collect_vec()
+                })
+                .collect_vec();
             forests.push(forest);
         });
         // eprintln!("forest - {:?}", forests);
 
-        forests.into_iter().enumerate().for_each(|(i, forest)| {
-            transformrnode(&forest, &mut rnodes[i][0]);
+        forests.iter().enumerate().for_each(|(i, forest)| {
+            transformrnode(forest, &mut rnodes[i][0]);
         });
+
+        save_bindings(&mut saved_environments, forests, rule);
 
         let transformedstring = rnodes.iter().fold(String::new(), |mut acc, rnode| {
             acc.push_str(&rnode[0].getunformatted());
@@ -262,84 +302,84 @@ fn _display(pad: String, wit: CWitnessTree) {
     }
 }
 
-fn transformrnode(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
-    // // eprintln!("transforming");
-    fn aux(wit: &CWitnessTree, mut envs: Vec<Environment>) -> Vec<Environment> {
-        // // eprintln!("Env - {:?}", envs);
-        let mut genvs = vec![];
-        let mut nge = vec![];
-        let mut flag = None;
-        match wit {
-            GenericWitnessTree::Wit(_state, subs, _, witforest) => {
-                for sub in subs {
-                    match sub.borrow() {
-                        GenericSubst::Subst(mvar, value) => match value {
-                            BoundValue::Sub(node) => {
-                                flag = Some(true);
-                                let mut cv = envs.clone();
-                                cv.iter_mut().for_each(|cv| {
-                                    cv.addbinding(MetavarBinding {
-                                        metavarinfo: mvar.clone(),
-                                        rnode: node.clone(),
-                                        neg: false,
-                                    })
-                                });
-                                genvs.extend(cv);
-                            }
+fn wittoenv(wit: &CWitnessTree, mut envs: Vec<Environment>) -> Vec<Environment> {
+    // // eprintln!("Env - {:?}", envs);
+    let mut genvs = vec![];
+    let mut nge = vec![];
+    let mut flag = None;
+    match wit {
+        GenericWitnessTree::Wit(_state, subs, _, witforest) => {
+            for sub in subs {
+                match sub.borrow() {
+                    GenericSubst::Subst(mvar, value) => match value {
+                        BoundValue::Sub(node) => {
+                            flag = Some(true);
+                            let mut cv = envs.clone();
+                            cv.iter_mut().for_each(|cv| {
+                                cv.addbinding(MetavarBinding {
+                                    metavarinfo: mvar.clone(),
+                                    rnode: node.clone(),
+                                    neg: false,
+                                })
+                            });
+                            genvs.extend(cv);
+                        }
 
-                            BoundValue::Mod(modif) => {
-                                flag = Some(false);
-                                envs.iter_mut().for_each(|env| {
-                                    env.modifiers.add_modifs(modif.clone());
-                                });
-                            }
-                            BoundValue::Label(_label) => {
-                                panic!("Should not come here")
-                            }
-                            BoundValue::Paren(_) => {
-                                panic!("Should not come here")
-                            }
-                        },
-                        GenericSubst::NegSubst(_, _) => {}
-                    }
-                }
-
-                debugcocci!(
-                    eprintln!("witforest - {:?}", witforest);
-                );
-                debugcocci!(
-                    eprintln!("subs - {:?}", subs);
-                );
-                // if flag.as_ref().unwrap() == &(witforest.len() > 0) {
-                //     eprintln!(
-                //         "Substitution found but no related modifier. Does your patch have modifiers (-/+) ?"
-                //     );
-                // }
-                if flag.unwrap() {
-                    for wit in witforest {
-                        nge.extend(aux(wit, genvs.clone()));
-                    }
+                        BoundValue::Mod(modif) => {
+                            flag = Some(false);
+                            envs.iter_mut().for_each(|env| {
+                                env.modifiers.add_modifs(modif.clone());
+                            });
+                        }
+                        BoundValue::Label(_label) => {
+                            panic!("Should not come here")
+                        }
+                        BoundValue::Paren(_) => {
+                            panic!("Should not come here")
+                        }
+                    },
+                    GenericSubst::NegSubst(_, _) => {}
                 }
             }
-            GenericWitnessTree::NegWit(_) => {}
-        }
 
-        if flag.is_none() {
-            return envs;
+            debugcocci!(
+                eprintln!("witforest - {:?}", witforest);
+            );
+            debugcocci!(
+                eprintln!("subs - {:?}", subs);
+            );
+            // if flag.as_ref().unwrap() == &(witforest.len() > 0) {
+            //     eprintln!(
+            //         "Substitution found but no related modifier. Does your patch have modifiers (-/+) ?"
+            //     );
+            // }
+            if flag.unwrap() {
+                for wit in witforest {
+                    nge.extend(wittoenv(wit, genvs.clone()));
+                }
+            }
         }
+        GenericWitnessTree::NegWit(_) => {}
+    }
 
-        if flag.unwrap() {
-            return nge;
-        }
+    if flag.is_none() {
         return envs;
     }
+
+    if flag.unwrap() {
+        return nge;
+    }
+    return envs;
+}
+
+fn transformrnode(trees: &Vec<Vec<Vec<Environment>>>, rnode: &mut Rnode) {
+    // // eprintln!("transforming");
     // eprintln!("trees - {:?}", trees);
 
     for tree in trees {
         //tree is one of the changes
         // // eprintln!("len -= {}", trees.len());
-        for wit in tree {
-            let envs = aux(wit, vec![Environment::new()]);
+        for envs in tree {
             envs.into_iter().for_each(|env| {
                 // eprintln!("env {:?}", env);
                 transform(rnode, &env);

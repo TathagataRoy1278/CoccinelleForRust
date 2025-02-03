@@ -30,7 +30,7 @@ pub struct CocciLexer<'input> {
     in_header: usize,
     curr_token: Option<Token<'input>>,
 
-    end_of_stream: bool
+    end_of_stream: bool,
 }
 
 impl<'input> CocciLexer<'input> {
@@ -48,7 +48,7 @@ impl<'input> CocciLexer<'input> {
             in_header: 4,
             curr_token: None,
 
-            end_of_stream: false
+            end_of_stream: false,
         }
     }
 }
@@ -63,7 +63,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                 self.col += 1;
                 match self.code.next() {
                     Some((bytes, '@')) => {
-                        self.last = bytes + 2;
+                        self.last = bytes + 1;
                         self.in_header -= 1;
                         // if self.in_header == 0 {
                         //     let (_, ch) = self.code.next().expect("Empty Patch");
@@ -73,10 +73,17 @@ impl<'input> Iterator for CocciLexer<'input> {
                         //     self.line += 1;
                         //     self.col = 0;
                         // }
-                        return Some(Ok(((self.line, self.col), Token::AT(self.line), (self.line, self.col))));
+                        return Some(Ok((
+                            (self.line, self.col),
+                            Token::AT(self.line),
+                            (self.line, self.col),
+                        )));
                     }
                     Some((_, ',')) => {
                         return Some(Ok(((self.line, self.col), Token::COMMA, (self.line, self.col))))
+                    }
+                    Some((_, '.')) => {
+                        return Some(Ok(((self.line, self.col), Token::DOT, (self.line, self.col))))
                     }
                     Some((_, ';')) => {
                         return Some(Ok((
@@ -112,7 +119,8 @@ impl<'input> Iterator for CocciLexer<'input> {
                         }
 
                         let c = self.stream.as_bytes()[bytes + 1] as char;
-                        if c == ' ' || c == '\t' || c == '@' || c == ';' || c == ',' || c=='\n' {
+                        if c == ' ' || c == '\t' || c == '@' || c == ';' || c == ',' || c == '\n' || c == '.'
+                        {
                             return Some(Ok((
                                 (self.line, self.col),
                                 Token::WORD(&self.stream[self.last..bytes + 1]),
@@ -128,31 +136,33 @@ impl<'input> Iterator for CocciLexer<'input> {
                 match &self.curr_token {
                     None => {}
                     Some(Token::DOTS) => {
-                        self.code.next();
-                        self.code.next();
+                        self.code.next(); //removes .
+                        self.code.next(); //removes .
                         self.col += 2;
                         self.curr_token = None;
                         return Some(Ok(((self.line, self.col), Token::DOTS, (self.line, self.col))));
                     }
                     Some(Token::PIPE) => {
-                        self.code.next();
-                        self.code.next();
+                        self.code.next(); //removes |
+                        self.code.next(); //removes \n
                         self.col += 2;
                         self.curr_token = None;
                         return Some(Ok(((self.line, self.col), Token::PIPE, (self.line, self.col))));
                     }
                     Some(Token::DISJLparen) | Some(Token::DISJRparen) => {
-                        self.code.next();
-                        self.code.next();
+                        self.code.next(); // removes ( or )
+                        self.code.next(); // removes \n
                         self.col = 0;
                         let tmp = self.curr_token.as_ref().unwrap().clone();
                         self.curr_token = None;
-                        return Some(Ok((
-                            (self.line, self.col),
-                            tmp,
-                            (self.line, self.col),
-                        )));
+                        return Some(Ok(((self.line, self.col), tmp, (self.line, self.col))));
                     }
+                    // Some(Token::DOT) => {
+                    //     self.code.next(); // removes .
+                    //     self.col = 1;
+                    //     self.curr_token = None;
+                    //     return Some(Ok(((self.line, self.col), Token::DOT, (self.line, self.col))));
+                    // }
                     _ => {
                         panic!("Should not be set to anything else")
                     }
@@ -191,10 +201,21 @@ impl<'input> Iterator for CocciLexer<'input> {
                                 Token::CODE(&self.stream[tmp..bytes]),
                                 (self.line, self.col),
                             )));
-                        }else if &self.stream[bytes..bytes + 3] == "\n|\n" {
+                        } else if &self.stream[bytes..bytes + 3] == "\n|\n" {
                             let tmp = self.last;
                             self.last = bytes + 3;
                             self.curr_token = Some(Token::PIPE);
+                            return Some(Ok((
+                                (self.line, self.col),
+                                Token::CODE(&self.stream[tmp..bytes]),
+                                (self.line, self.col),
+                            )));
+                        } else if &self.stream[bytes..bytes + 2] == "\n@" {
+                            // This delimits the next rule
+                            // And goes to the loop above this one
+                            // Thats why curr_token is not set
+                            let tmp = self.last;
+                            self.in_header = 4;
                             return Some(Ok((
                                 (self.line, self.col),
                                 Token::CODE(&self.stream[tmp..bytes]),

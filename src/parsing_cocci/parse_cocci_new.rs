@@ -1,4 +1,4 @@
-use std::{collections::HashSet, rc::Rc};
+use std::rc::Rc;
 
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
@@ -43,7 +43,7 @@ pub struct Rule {
     pub unusedmetavars: Vec<MetaVar>,
     pub patch: Patch,
     pub freevars: Vec<MetaVar>,
-    pub usedafter: HashSet<MetavarName>,
+    pub usedafter: Vec<MetaVar>,
     pub hastype: bool,
     pub ctl: GenericCtl<
         <Predicate as Pred>::ty,
@@ -119,29 +119,51 @@ impl Patch {
         worksnode(&mut self.plus, (), f);
     }
 
+    // Remember that the only nodes with freevariables no empty before this call
+    // is the actual metavars which are present at the leaves of the AST
     fn get_freevars(&mut self, metavars: &Vec<MetaVar>) -> Vec<(MetavarName, usize)> {
-        fn set<'a>(node: &'a mut Snode, metavars: &Vec<MetaVar>, res: &mut Vec<(MetavarName, usize)>) {
+        fn set<'a>(
+            node: &'a mut Snode,
+            metavars: Vec<(&MetavarName, usize)>,
+            res: &mut Vec<(MetavarName, usize)>,
+        ) {
             // eprintln!("Visitng - {:?}", node.kinds());
             if node.children.is_empty() && node.wrapper.metavar.isnotmeta() {
                 return;
             } else {
-                node.children.iter_mut().for_each(|x| set(x, metavars, res));
-                let mut c = metavars.iter().map(|x| (x.getminfo(), 0)).collect_vec();
+                node.children
+                    .iter_mut()
+                    .for_each(|x| set(x, metavars.clone(), res));
+                let mut counts = metavars;
+
+                // Go to each child branch and check if they contain
+                // any metavariable. If two branches contain the same metavariable,
+                // the freevars must be updated.
                 node.children.iter().for_each(|x| {
+                    // freevars for the children have been already set from
+                    // the set command
                     let freevars = &x.wrapper.freevars;
                     freevars.iter().for_each(|x| {
-                        c.iter_mut().for_each(|y| {
-                            if y.0 == x.getminfo() {
+                        counts.iter_mut().for_each(|y| {
+                            if y.0 == &x.getminfo().0 {
                                 y.1 += 1;
                             }
                         })
                     });
+
+                    // THIS IS A HASHSET EXTEND
                     node.wrapper.freevars.extend(freevars.clone());
                 });
+
+                // for each
                 res.iter_mut().for_each(|(x, y)| {
-                    let a = c.iter().find(|(mvar, _)| &mvar.0 == x).unwrap().1;
+                    // unwrap here because c contains all metavars
+                    let a = counts.iter().find(|(mvar, _)| mvar == &x).unwrap().1;
+
+                    // This ignores the inherited variables because thy had been set to -1 prior to being
+                    // send into set
                     if a > 1 || (*y == 0 && node.wrapper.metavar.ismeta() && node.getstring() == x.varname) {
-                        // Either a new branch is merged or a metavariable has been
+                        // If a new branch is merged or a metavariable has been
                         // encountered and it is unintialised. The second one for cases
                         // where mvar is present in only one location
                         *y = node.wrapper.index;
@@ -157,8 +179,18 @@ impl Patch {
             }
         }
 
-        let mut m = metavars.iter().map(|x| (x.getminfo().0.clone(), 0)).collect_vec();
-        set(&mut self.minus, metavars, &mut m);
+        let mut m = metavars
+            .iter()
+            .map(|x| {
+                if !x.isinherited() {
+                    (x.getminfo().0.clone(), 0)
+                } else {
+                    (x.getminfo().0.clone(), usize::MAX)
+                }
+            })
+            .collect_vec();
+        let c = metavars.iter().map(|x| (&x.getminfo().0, 0)).collect_vec();
+        set(&mut self.minus, c, &mut m);
         m
     }
 
@@ -657,7 +689,7 @@ fn parse_patch_from_snode(
 
     patch.setmetavars(metavars);
     patch.remove_comments(); // Keep this before get_body else, it will mess it up
-    // patch.minus.print_tree_kinds();
+                             // patch.minus.print_tree_kinds();
     get_body(&mut patch.minus);
     get_body(&mut patch.plus);
     patch.striplet(hastype);
@@ -812,7 +844,7 @@ fn buildrule(
         unusedmetavars: unused_mvars,
         patch: patch,
         freevars: vec![],
-        usedafter: HashSet::new(),
+        usedafter: vec![],
         hastype: istype,
         ctl: ctl,
     };
@@ -826,21 +858,23 @@ fn get_stmtlist<'a>(snode: &'a Snode) -> &'a Snode {
 fn parse_metavars(
     rules: &Vec<Rule>,
     rulename: &str,
-    metavars: &Vec<(&str, Vec<&str>)>,
+    metavars: &Vec<(&str, Vec<(&str, &str)>)>,
 ) -> (Vec<MetaVar>, bool) {
-    fn makemetavar(rules: &Vec<Rule>, rulename: &str, mvar: &str, mtype: &MetavarType) -> MetaVar {
-        if !mvar.contains(".") {
+    fn makemetavar(
+        rules: &Vec<Rule>,
+        rulename: &str,
+        prule: &str,
+        mvar: &str,
+        mtype: &MetavarType,
+    ) -> MetaVar {
+        if prule.is_empty() {
             return MetaVar::new(rulename, mvar, mtype, false);
         } else {
-            let split = mvar.split(".").collect_vec();
-            if split.len() > 2 {
-                panic!("Invalid Metavariable: {}", mvar);
-            }
             let rule = rules
                 .iter()
-                .find(|x| x.name == split[0].trim())
+                .find(|x| x.name == prule)
                 .expect("Invalid inherited Metavar rule");
-            let varname = split[1].trim();
+            let varname = mvar;
             if let Some(mvar) = rule.metavars.iter().find(|x| x.getname() == varname) {
                 if let Some(_minfo) = rule.unusedmetavars.iter().find(|x| x.getname() == varname) {
                     panic!("Cannot inherit unused metavars")
@@ -849,7 +883,7 @@ fn parse_metavars(
                 let inhertedvar = mvar.makeinherited();
                 return inhertedvar;
             } else {
-                panic!("No metavariable in {} rule {}", varname, split[0]);
+                panic!("No metavariable in {} rule {}", varname, prule);
             }
         }
     }
@@ -863,10 +897,11 @@ fn parse_metavars(
             has_adt_types = true;
         }
 
-        for mvar in mvars {
+        for (prule, mvar) in mvars {
+            // todo!("do something about prule");
             let mvar = mvar.trim().to_string();
             if !all_mvars.iter().any(|x| x.getname() == mvar) {
-                all_mvars.push(makemetavar(rules, rulename, &mvar, &ty));
+                all_mvars.push(makemetavar(rules, rulename, prule, &mvar, &ty));
             }
         }
 
@@ -927,14 +962,18 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
 
     // eprintln!("plsbuf - {}\n minusbuf - {}", plusbuf, minusbuf);
     let lexer = CocciLexer::new(&plusbuf);
-    // let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
+
+    #[cfg(debug_assertions)]
+    let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
 
     let mut prules = smpl_grammar::SPatchParser::new()
         .parse(&plusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
 
     let lexer = CocciLexer::new(&minusbuf);
-    // let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
+
+    #[cfg(debug_assertions)]
+    let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
 
     let mut nrules = smpl_grammar::SPatchParser::new()
         .parse(&minusbuf, lexer)
@@ -945,9 +984,9 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     let mut rules = vec![];
     let hastypes = false;
 
-    for i in 0..prules.len() {
-        let prule = prules.remove(i);
-        let nrule = nrules.remove(i);
+    for _ in 0..prules.len() {
+        let prule = prules.remove(0);
+        let nrule = nrules.remove(0);
 
         // Some extra work is done as the header is parsed twice
         // Blame my shortsightedness ugh
@@ -957,7 +996,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
         //For a given rule this should be the same
         let (metavars, _hast_adt_types) = parse_metavars(&rules, rulename, &metavars);
 
-        rules.push(buildrule(
+        let newrule = buildrule(
             rulename,
             Dep::None,
             metavars,
@@ -966,7 +1005,29 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
             n_patch.1,
             0,
             istype,
-        ));
+        );
+
+        rules.iter_mut().for_each(|x| {
+            newrule.metavars.iter().for_each(|newmeta| {
+                if newmeta.getminfo().0.rulename == x.name {
+                    if let Some(mvar) = x
+                        .usedafter
+                        .iter()
+                        .find(|meta| meta.getminfo().0.varname == newmeta.getminfo().0.varname)
+                    {
+                        assert_eq!(
+                            mvar.gettype(),
+                            newmeta.gettype(),
+                            "Types do not match in inherited and declared metavariables."
+                        );
+                    } else {
+                        x.usedafter.push(newmeta.clone());
+                    }
+                }
+            })
+        });
+
+        rules.push(newrule);
     }
     (rules, false, hastypes)
 }

@@ -2,7 +2,7 @@ pub type ModType = (String, Vec<usize>); // usize are the indices where there ar
 pub type RuleInfo<'a> = &'a str; //rulename as of now
 pub type RuleType<'a> = (RuleInfo<'a>, Metavars<'a>, DisjBranch, bool, usize);
 pub type RuleNameType<'a> = (&'a str, bool);
-pub type Metavar<'a> = (&'a str, Vec<&'a str>);
+pub type Metavar<'a> = (&'a str, Vec<(&'a str, &'a str)>); // MetavarType, Metavars
 pub type Metavars<'a> = Vec<Metavar<'a>>;
 pub type DisjBranch = (Option<usize>, Vec<DisjElem>);
 
@@ -98,11 +98,11 @@ impl<'a> DisjElem {
 //     }
 // }
 
-pub fn make_metavar<'a>(t: &'a str, def: Vec<&'a str>) -> Metavar<'a> {
+pub fn make_metavar<'a>(t: &'a str, def: Vec<(&'a str, &'a str)>) -> Metavar<'a> {
     return (t, def);
 }
 
-pub fn add_metavar<'a>(mut mvars: Metavars<'a>, t: &'a str, def: Vec<&'a str>) -> Metavars<'a> {
+pub fn add_metavar<'a>(mut mvars: Metavars<'a>, t: &'a str, def: Vec<(&'a str, &'a str)>) -> Metavars<'a> {
     mvars.push((t, def));
     return mvars;
 }

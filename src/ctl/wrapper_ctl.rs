@@ -642,7 +642,10 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             CTL::AX(_, _, b) => {
                 let mut tmp = b;
                 for (mvar, freevar) in freevars {
-                    if freevar == &snode.wrapper.index {
+                    // Adds the inherited variables at the top-level
+                    // TODO: only add the inherited variables that are present
+                    // in that rule
+                    if freevar == &snode.wrapper.index || freevar == &usize::MAX {
                         tmp = Box::new(CTL::Exists(true, mvar.clone(), tmp));
                     }
                 }

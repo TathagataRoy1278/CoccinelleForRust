@@ -711,7 +711,7 @@ pub enum KeepBinding {
     SAVED,      //Need a witness
 }
 
-type Minfo = (MetavarName, KeepBinding, bool); //rulename, metavar name, keepbinding, is_inherited
+pub type Minfo = (MetavarName, KeepBinding, bool); //rulename, metavar name, keepbinding, is_inherited
 
 #[derive(Clone, Hash, Debug, PartialEq, Eq)]
 pub enum Mcodekind {
