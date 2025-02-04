@@ -697,7 +697,7 @@ fn parse_patch_from_snode(
     patch.tag_plus();
 
     let freevars = patch.get_freevars(metavars);
-    // eprintln!("freevars {:?}", freevars);
+    // patch.minus.print_tree_kinds();
     // eprintln!("patch tagplus minus - {}", patch.minus.getstring());
 
     // eprintln!("Before dots grouping");

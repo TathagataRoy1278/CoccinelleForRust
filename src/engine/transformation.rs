@@ -375,12 +375,6 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
                 }
             }
 
-            debugcocci!(
-                eprintln!("witforest - {:?}", witforest);
-            );
-            debugcocci!(
-                eprintln!("subs - {:?}", subs);
-            );
             // if flag.as_ref().unwrap() == &(witforest.len() > 0) {
             //     eprintln!(
             //         "Substitution found but no related modifier. Does your patch have modifiers (-/+) ?"

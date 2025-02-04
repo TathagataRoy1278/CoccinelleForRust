@@ -225,7 +225,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         //     return Box::new(CTL::True)
         // }
 
-        if snode.is_fake {
+        let mut nextctl = if snode.is_fake {
             // A fake node is a as a wrapper for a disjunction branch
 
             if snode.children.len() == 0 {
@@ -320,7 +320,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 }
 
                 //propagates
-                let mut nextctl = if let Some(mut attach_end) = attach_end {
+                let nextctl = if let Some(mut attach_end) = attach_end {
                     if snode.wrapper.metavar.ismeta() {
                         set_pm_true(&mut attach_end);
                     }
@@ -360,14 +360,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     tmpp
                 };
 
-                let freevars = freevars
-                    .iter()
-                    .filter(|(_, y)| y == &snode.wrapper.index)
-                    .map(|(x, _)| x)
-                    .collect_vec();
-                for mvar in freevars {
-                    nextctl = Box::new(CTL::Exists(true, mvar.clone(), nextctl));
-                }
                 nextctl
             } else {
                 handle_dots(snode, attach_end, prev_is_mvar, ln, freevars)
@@ -394,14 +386,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 ctl = OR!(ctl, b);
             }
 
-            let freevars = freevars
-                .iter()
-                .filter(|(_, y)| y == &snode.wrapper.index)
-                .map(|(x, _)| x)
-                .collect_vec();
-            for mvar in freevars {
-                ctl = Box::new(CTL::Exists(true, mvar.clone(), ctl));
-            }
             ctl
         } else if snode.children.len() == 1 {
             // // eprintln!("{:?}:{:?}", snode.children, snode.children[0].kinds());
@@ -630,12 +614,23 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 ctl = aux!(snode, Some(ctl), spb, ln, freevars);
             }
             get_kind_pred(ctl, parent_kinds, prev_is_mvar)
+        };
+
+        let freevars = freevars
+            .iter()
+            .filter(|(_, y)| y == &snode.wrapper.index)
+            .map(|(x, _)| x)
+            .collect_vec();
+        for mvar in freevars {
+            nextctl = Box::new(CTL::Exists(true, mvar.clone(), nextctl));
         }
+        nextctl
     }
 
     // // eprintln!("{}", snode.getstring());
     // snode.print_tree();
     let ctl = aux!(snode, None, false, &mut 0, freevars);
+
     //for the metavariables at the very top[BlockExpr; StmtList] which has been removed prior to being sent here
     match *ctl {
         CTL::And(_, _, b) => match *b {
@@ -645,7 +640,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     // Adds the inherited variables at the top-level
                     // TODO: only add the inherited variables that are present
                     // in that rule
-                    if freevar == &snode.wrapper.index || freevar == &usize::MAX {
+                    if freevar == &usize::MAX {
                         tmp = Box::new(CTL::Exists(true, mvar.clone(), tmp));
                     }
                 }
@@ -653,9 +648,25 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             }
             _ => panic!("Should not be anything but an AX"),
         },
-        _ => {
-            panic!("Should not be as of now, other than AND")
-        }
+        CTL::Exists(k, mvar, d) => match *d {
+            CTL::And(_, _, b) => match *b {
+                CTL::AX(_, _, b) => {
+                    let mut tmp = b;
+                    for (mvar, freevar) in freevars {
+                        // Adds the inherited variables at the top-level
+                        // TODO: only add the inherited variables that are present
+                        // in that rule
+                        if freevar == &usize::MAX {
+                            tmp = Box::new(CTL::Exists(true, mvar.clone(), tmp));
+                        }
+                    }
+                    CTL::Exists(k, mvar, tmp)
+                }
+                _ => panic!("Should not be anything but an AX"),
+            },
+            _ => panic!("Should not be as of now, other than AND"),
+        },
+        _ => panic!("Should not be as of now, other than AND"),
     }
     // *ctl
 }
