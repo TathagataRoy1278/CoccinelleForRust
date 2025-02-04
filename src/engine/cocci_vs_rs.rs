@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0
 
-use std::rc::Rc;
 use std::vec;
+use std::{fmt, rc::Rc};
 
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
 use regex::Regex;
 
-use crate::deprecated;
 use crate::{
     debugcocci, fail,
     parsing_cocci::ast0::{Mcodekind, Pluses, Snode},
@@ -21,11 +20,20 @@ type _Tag = SyntaxKind;
 //even if the node types do not match
 const _EXCEPTIONAL_MATCHES: [(_Tag, _Tag); 0] = [];
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct MetavarBinding {
     pub metavarinfo: MetavarName,
     pub rnode: Rc<Rnode>,
     pub neg: bool,
+}
+
+impl fmt::Debug for MetavarBinding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_fmt(format_args!(
+            "{}.{} -> {}",
+            self.metavarinfo.rulename, self.metavarinfo.varname, self.rnode
+        ))
+    }
 }
 
 impl<'a> MetavarBinding {
@@ -75,11 +83,24 @@ impl Modifiers {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Environment {
     pub failed: bool,
     pub bindings: Vec<MetavarBinding>,
     pub modifiers: Modifiers,
+}
+
+impl fmt::Debug for Environment {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.failed {
+            f.write_str("FAILED ENVIRONMENT")
+        } else {
+            f.debug_struct("Environment")
+                .field("Bindings", &self.bindings)
+                .field("Modifiers", &self.modifiers)
+                .finish()
+        }
+    }
 }
 
 impl<'a> Environment {
@@ -115,15 +136,15 @@ impl<'a> Environment {
         }
     }
 
-    pub fn failed() -> Environment {
-        Environment {
+    pub fn failed() -> Vec<Environment> {
+        vec![Environment {
             failed: true,
             bindings: vec![],
             modifiers: Modifiers {
                 minuses: vec![],
                 pluses: vec![],
             },
-        }
+        }]
     }
 
     pub fn clonebindings(&self) -> Environment {
@@ -142,11 +163,10 @@ impl<'a> Environment {
 
 enum MetavarMatch<'a, 'b> {
     Fail,
-    Maybe(&'b Snode, &'a Rnode),// Not sure if this is still needed
+    Maybe(&'b Snode, &'a Rnode), // Not sure if this is still needed
     MetavarMatch,
+    InheritedMetavarMatch(Vec<Environment>),
     TokenMatch,
-    Exists,
-    WildMatch,
 }
 
 /// This checks for any pluses attached to the SEMANTIC PATCH CODE
@@ -232,17 +252,13 @@ impl<'a, 'b> Looper {
         &self,
         node1: &'b Snode,
         node2: &'a Rnode,
-        bindings: &Vec<MetavarBinding>,
+        inherited_environments: &Vec<&Environment>,
     ) -> MetavarMatch<'a, 'b> {
         // Metavar checking will be done inside the match
         // block below
         // to note: node1 and node2 are of the same SyntaxKind(probably)
         // If not it is because node1 is a wildcard or
         // their kinds exist in EXCEPTINAL_MATCHES
-
-        if node1.is_dots {
-            return MetavarMatch::WildMatch;
-        }
 
         match &node1.wrapper.metavar {
             crate::parsing_cocci::ast0::MetaVar::NoMeta => {
@@ -273,74 +289,70 @@ impl<'a, 'b> Looper {
                 return MetavarMatch::Maybe(node1, node2); //not sure
             }
             metavar => {
-                // println!("Found Expr {}, {:?}", node1.wrapper.metavar.getname(), node2.kind());
-                if let Some(binding) = bindings.iter().find(|binding| {
-                    binding.metavarinfo.varname == node1.wrapper.metavar.getname()
-                        && binding.metavarinfo.rulename == node1.wrapper.metavar.getrulename()
-                }) {
-                    //this is entered if a metavar has already been bound or is present
-                    //in the inherited environment
-                    // binding.rnode.print_tree();
-                    // node2.print_tree();
-                    if binding.rnode.equals(node2) {
-                        MetavarMatch::Exists
-                    } else {
-                        MetavarMatch::Fail
+                // If this variable is present in inherited_environments and the values match then
+                // push the whole env into new binding
+
+                if metavar.isinherited() {
+                    let mut new_envs = vec![];
+                    for env in inherited_environments {
+                        if env
+                            .bindings
+                            .iter()
+                            .any(|x| (x.metavarinfo == metavar.getminfo().0) && x.rnode.equals(&node2))
+                        {
+                            new_envs.push((*env).clone());
+                        }
                     }
-                } else {
-                    if metavar.isinherited() {
-                        //If the metavar is inhertited
-                        //but no bindings exist from previous rules
-                        //then fail matching
+                    if new_envs.is_empty() {
                         return MetavarMatch::Fail;
                     }
+                    return MetavarMatch::InheritedMetavarMatch(new_envs);
+                }
+                match metavar {
+                    MetaVar::Exp(_info) => {
+                        if node2.isexpr() {
+                            return MetavarMatch::MetavarMatch;
+                        }
+                        return MetavarMatch::Maybe(node1, node2);
+                    }
+                    MetaVar::Id(_info) => {
+                        if node2.isid() {
+                            return MetavarMatch::MetavarMatch;
+                        }
+                        return MetavarMatch::Maybe(node1, node2);
+                    }
+                    MetaVar::Lifetime(_info) => {
+                        if node2.islifetime() {
+                            return MetavarMatch::MetavarMatch;
+                        }
+                        return MetavarMatch::Maybe(node1, node2);
+                    }
+                    MetaVar::Type(_info) => {
+                        if node2.istype() {
+                            return MetavarMatch::MetavarMatch;
+                        }
+                        return MetavarMatch::Maybe(node1, node2);
+                    }
+                    MetaVar::Parameter(_info) => {
+                        if node2.isparam() {
+                            return MetavarMatch::MetavarMatch;
+                        }
+                        return MetavarMatch::Maybe(node1, node2);
+                    }
+                    MetaVar::Adt(tyname1, _info) => {
+                        if let Some(tyname2) = &node2.wrapper.get_type() {
+                            if types_equal(tyname1, tyname2) {
+                                return MetavarMatch::MetavarMatch;
+                            }
+                        }
 
-                    match metavar {
-                        MetaVar::Exp(_info) => {
-                            if node2.isexpr() {
-                                return MetavarMatch::MetavarMatch;
-                            }
-                            return MetavarMatch::Maybe(node1, node2);
-                        }
-                        MetaVar::Id(_info) => {
-                            if node2.isid() {
-                                return MetavarMatch::MetavarMatch;
-                            }
-                            return MetavarMatch::Maybe(node1, node2);
-                        }
-                        MetaVar::Lifetime(_info) => {
-                            if node2.islifetime() {
-                                return MetavarMatch::MetavarMatch;
-                            }
-                            return MetavarMatch::Maybe(node1, node2);
-                        }
-                        MetaVar::Type(_info) => {
-                            if node2.istype() {
-                                return MetavarMatch::MetavarMatch;
-                            }
-                            return MetavarMatch::Maybe(node1, node2);
-                        }
-                        MetaVar::Parameter(_info) => {
-                            if node2.isparam() {
-                                return MetavarMatch::MetavarMatch;
-                            }
-                            return MetavarMatch::Maybe(node1, node2);
-                        }
-                        MetaVar::Adt(tyname1, _info) => {
-                            if let Some(tyname2) = &node2.wrapper.get_type() {
-                                if types_equal(tyname1, tyname2) {
-                                    return MetavarMatch::MetavarMatch;
-                                }
-                            }
-
-                            //Will go deeper for both other types and
-                            //Non types like blocks
-                            return MetavarMatch::Maybe(node1, node2);
-                        }
-                        MetaVar::NoMeta => {
-                            panic!("Should never occur");
-                            //since no meta has been taken care of in the previous match
-                        }
+                        //Will go deeper for both other types and
+                        //Non types like blocks
+                        return MetavarMatch::Maybe(node1, node2);
+                    }
+                    MetaVar::NoMeta => {
+                        panic!("Should never occur");
+                        //since no meta has been taken care of in the previous match
                     }
                 }
             }
@@ -432,12 +444,18 @@ pub fn visitrnode(
     return environments;
 }
 
-pub fn match_nodes(nodea: &Snode, nodeb: &Rnode, inherited_environments: &Vec<MetavarBinding>) -> Environment {
+// Verify with Julia. If there is a match with a metavariable and it is inherited from another rule
+// Then return all environments that contain that variable with that binding.
+pub fn match_nodes(
+    nodea: &Snode,
+    nodeb: &Rnode,
+    inherited_environments: &Vec<&Environment>,
+) -> Vec<Environment> {
     let looper = Looper::new(tokenf);
     let mut ienv = Environment::new();
-    ienv.addbindings(&inherited_environments.iter().collect_vec());
+    // ienv.addbindings(&inherited_environments.iter().collect_vec());
     // let envs = visitrnode(&nodea, nodeb, f);
-    let metavarmatch = looper.workon(&nodea, &nodeb, &ienv.bindings);
+    let metavarmatch = looper.workon(&nodea, &nodeb, inherited_environments);
 
     match metavarmatch {
         MetavarMatch::Fail => fail!(),
@@ -470,15 +488,21 @@ pub fn match_nodes(nodea: &Snode, nodeb: &Rnode, inherited_environments: &Vec<Me
             addplustoenv(nodea, nodeb, &mut ienv);
             ienv.addbinding(binding);
         }
-        MetavarMatch::Exists => {
-            addplustoenv(nodea, nodeb, &mut ienv);
+        MetavarMatch::InheritedMetavarMatch(mut newenvs) => {
             match nodea.wrapper.mcodekind {
                 Mcodekind::Minus(_) | Mcodekind::Star => {
-                    ienv.modifiers.minuses.push(nodeb.getpos());
+                    newenvs.iter_mut().for_each(|ienv| {
+                        ienv.modifiers.minuses.push(nodeb.getpos());
+                    });
                 }
                 Mcodekind::Plus => {}
                 Mcodekind::Context(_, _) => {}
             }
+
+            newenvs.iter_mut().for_each(|ienv| {
+                addplustoenv(nodea, nodeb, ienv);
+            });
+            return newenvs;
         }
         MetavarMatch::TokenMatch => {
             addplustoenv(nodea, nodeb, &mut ienv);
@@ -490,8 +514,7 @@ pub fn match_nodes(nodea: &Snode, nodeb: &Rnode, inherited_environments: &Vec<Me
                 Mcodekind::Context(_, _) => {}
             }
         }
-        MetavarMatch::WildMatch => deprecated!(),
     }
 
-    ienv
+    vec![ienv]
 }

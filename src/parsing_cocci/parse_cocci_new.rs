@@ -44,6 +44,7 @@ pub struct Rule {
     pub patch: Patch,
     pub freevars: Vec<MetaVar>,
     pub usedafter: Vec<MetaVar>,
+    pub usedrules: Vec<String>,
     pub hastype: bool,
     pub ctl: GenericCtl<
         <Predicate as Pred>::ty,
@@ -845,6 +846,7 @@ fn buildrule(
         patch: patch,
         freevars: vec![],
         usedafter: vec![],
+        usedrules: vec![],
         hastype: istype,
         ctl: ctl,
     };
@@ -1009,20 +1011,22 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
 
         rules.iter_mut().for_each(|x| {
             newrule.metavars.iter().for_each(|newmeta| {
-                if newmeta.getminfo().0.rulename == x.name {
-                    if let Some(mvar) = x
-                        .usedafter
-                        .iter()
-                        .find(|meta| meta.getminfo().0.varname == newmeta.getminfo().0.varname)
-                    {
-                        assert_eq!(
-                            mvar.gettype(),
-                            newmeta.gettype(),
-                            "Types do not match in inherited and declared metavariables."
-                        );
-                    } else {
-                        x.usedafter.push(newmeta.clone());
+                if let Some(mvar) = x
+                    .usedafter
+                    .iter()
+                    .find(|meta| meta.getminfo().0.varname == newmeta.getminfo().0.varname)
+                {
+                    assert_eq!(
+                        mvar.gettype(),
+                        newmeta.gettype(),
+                        "Types do not match in inherited and declared metavariables."
+                    );
+                } else {
+                    if !x.usedrules.contains(&newmeta.getminfo().0.rulename) {
+                        x.usedrules.push(newmeta.getrulename().to_string());
                     }
+                    x.usedafter.push(newmeta.clone());
+                    debugcocci!("Set usedafter for Rule {} to {:?}", x.name, x.usedafter);
                 }
             })
         });

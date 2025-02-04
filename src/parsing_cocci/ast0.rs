@@ -899,7 +899,7 @@ impl MetaVar {
         }
     }
 
-    pub fn getrulename(&self) -> &str {
+    pub fn getrulename(&self) -> &String {
         match self {
             Self::NoMeta => {
                 panic!("Should not occur.");
@@ -908,8 +908,8 @@ impl MetaVar {
             | Self::Id(minfo)
             | Self::Type(minfo)
             | Self::Lifetime(minfo)
-            | Self::Parameter(minfo) => &minfo.0.rulename.as_str(),
-            Self::Adt(_, minfo) => &minfo.0.rulename.as_str(),
+            | Self::Parameter(minfo) => &minfo.0.rulename,
+            Self::Adt(_, minfo) => &minfo.0.rulename,
         }
     }
 

@@ -15,7 +15,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 use std::{fs, isize, iter, panic};
 
-use crate::engine::cocci_vs_rs::MetavarBinding;
+use crate::engine::cocci_vs_rs::Environment;
 use crate::{ctl::ctl_ast, C};
 use std::io::prelude::*;
 
@@ -55,7 +55,7 @@ pub type TripleList<G: Graph, S: Subs, P: Pred> = LinkedList<Triple<G, S, P>>;
 
 type Model<'a, G: Graph, S: Subs, P: Pred> = (
     &'a G::Cfg,
-    fn(&G::Cfg, &P::ty, &Vec<MetavarBinding>) -> TripleList<G, S, P>,
+    fn(&G::Cfg, &P::ty, &Vec<&Environment>) -> TripleList<G, S, P>,
     fn(&P::ty) -> bool,
     NodeList<G>,
 );
@@ -160,7 +160,7 @@ pub(crate) struct CTL_ENGINE<'a, G: Graph, S: Subs, P: Pred> {
     has_loop: bool,
     debug: bool,
     ctl_flags: FlagCtl,
-    inherited_bindings: &'a Vec<MetavarBinding>, // ideally this would be a generic type
+    inherited_bindings: &'a Vec<&'a Environment>, // ideally this would be a generic type
 }
 
 //===========================================================================/
@@ -329,7 +329,7 @@ where
     pub fn new(
         flow: &'a G::Cfg,
         debug: bool,
-        inherited_bindings: &'a Vec<MetavarBinding>,
+        inherited_bindings: &'a Vec<&'a Environment>,
     ) -> CTL_ENGINE<'a, G, S, P> {
         CTL_ENGINE {
             cfg: flow,
@@ -1792,10 +1792,10 @@ where
     fn sat_label(
         cfg: &G::Cfg,
         memo_label: &mut HashMap<P::ty, Vec<(G::Node, SubstitutionList<S>)>>,
-        label: fn(&G::Cfg, &P::ty, &Vec<MetavarBinding>) -> TripleList<G, S, P>,
+        label: fn(&G::Cfg, &P::ty, &Vec<&Environment>) -> TripleList<G, S, P>,
         required: &Vec<Vec<SubstitutionList<S>>>,
         p: &P::ty,
-        inherited_bindings: &Vec<MetavarBinding>,
+        inherited_bindings: &Vec<&Environment>,
     ) -> TripleList<G, S, P> {
         let triples = if P_SATLEBEL_MEMO_OPT {
             let states_subs = memo_label.get(p);

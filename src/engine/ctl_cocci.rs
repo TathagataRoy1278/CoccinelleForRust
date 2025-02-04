@@ -13,6 +13,7 @@ use crate::ctl::ctl_ast::{GenericCtl, GenericSubst, Modif};
 use crate::ctl::ctl_engine::{self, Graph, Pred, Subs, TripleList, WitnessTree, CTL_ENGINE};
 use crate::ctl::wrapper_ctl::WrappedBinding;
 use crate::engine::cocci_vs_rs::match_nodes;
+use crate::engine::cocci_vs_rs::Environment;
 use crate::parsing_cocci::ast0::{MetavarName, Snode};
 use crate::parsing_rs::ast_rs::Rnode;
 use crate::parsing_rs::control_flow::Rflow;
@@ -271,7 +272,7 @@ pub type CWitnessTree<'a> = WitnessTree<Rflow<'a>, Substitution, Predicate>;
 fn labels_for_ctl<'a>() -> fn(
     flow: &<Rflow<'a> as Graph>::Cfg,
     &<Predicate as Pred>::ty,
-    &Vec<MetavarBinding>,
+    &Vec<&Environment>,
 ) -> LinkedList<
     Rc<(
         <Rflow<'a> as Graph>::Node,
@@ -282,7 +283,7 @@ fn labels_for_ctl<'a>() -> fn(
     fn oldlabelfn<'a>(
         flow: &'a Rflow<'a>,
         p: &<Predicate as Pred>::ty,
-        inherited_bindings: &'a Vec<MetavarBinding>,
+        inherited_bindings: &Vec<&Environment>,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate> {
         match &p {
             Predicate::Match(snode, modif, pim) => {
@@ -291,38 +292,40 @@ fn labels_for_ctl<'a>() -> fn(
                         prev
                     } else {
                         let rnode = flow.node(*node).data().rnode().unwrap();
-                        let env = match_nodes(snode, rnode, &inherited_bindings);
-                        if !env.failed {
-                            // eprintln!(
-                            //     "{}:{:?} matches {}:{:?}",
-                            //     snode.getstring(),
-                            //     snode.kinds(),
-                            //     rnode.getstring(),
-                            //     rnode.kinds()
-                            // );
-                            // // eprintln!("NI - {:?};Mods - {:?}", *node, env.modifiers);
-                            // if snode
-                            let mut t = vec![];
-                            if modif.ismodif() {
-                                t.push(Rc::new(GenericSubst::Subst(
-                                    MetavarName::create_v(),
-                                    BoundValue::Mod(env.modifiers),
-                                )));
+                        let envs = match_nodes(snode, rnode, inherited_bindings);
+                        for env in envs {
+                            if !env.failed {
+                                // eprintln!(
+                                //     "{}:{:?} matches {}:{:?}",
+                                //     snode.getstring(),
+                                //     snode.kinds(),
+                                //     rnode.getstring(),
+                                //     rnode.kinds()
+                                // );
+                                // // eprintln!("NI - {:?};Mods - {:?}", *node, env.modifiers);
+                                // if snode
+                                let mut t = vec![];
+                                if modif.ismodif() {
+                                    t.push(Rc::new(GenericSubst::Subst(
+                                        MetavarName::create_v(),
+                                        BoundValue::Mod(env.modifiers),
+                                    )));
+                                }
+                                let bindings_exist = !env.bindings.is_empty();
+                                t.extend(env.bindings.into_iter().map(|s| create_subs(s)).collect_vec());
+
+                                let et = match (bindings_exist, pim) {
+                                    // !t.isempty() is true if it is a metavar
+                                    (true, false) => EdgeType::NextSibling,
+                                    (false, false) => EdgeType::Default,
+                                    (true, true) => EdgeType::Sibling,
+                                    (false, true) => EdgeType::PrevSibling,
+                                };
+
+                                let sub = Rc::new((Node(node.clone(), et), t, vec![]));
+
+                                prev.push_back(sub);
                             }
-                            let bindings_exist = !env.bindings.is_empty();
-                            t.extend(env.bindings.into_iter().map(|s| create_subs(s)).collect_vec());
-
-                            let et = match (bindings_exist, pim) {
-                                // !t.isempty() is true if it is a metavar
-                                (true, false) => EdgeType::NextSibling,
-                                (false, false) => EdgeType::Default,
-                                (true, true) => EdgeType::Sibling,
-                                (false, true) => EdgeType::PrevSibling,
-                            };
-
-                            let sub = Rc::new((Node(node.clone(), et), t, vec![]));
-
-                            prev.push_back(sub);
                         }
                         prev
                     }
@@ -562,7 +565,7 @@ pub fn model_for_ctl<'a>(
     fn(
         &<Rflow<'a> as Graph>::Cfg,
         &<Predicate as Pred>::ty,
-        &Vec<MetavarBinding>,
+        &Vec<&Environment>,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate>,
     // impl Fn(<Predicate as Pred>::ty) -> Vec<(<Rflow<'a> as Graph>::Node, SubstitutionList, Vec<WitnessTree<Rflow<'a>, Substitution, Predicate>>)> + 'a,
     fn(&<Predicate as Pred>::ty) -> bool,
@@ -586,7 +589,7 @@ pub fn processctl<'a>(
         Vec<String>,
     >,
     flow: &'a Rflow<'a>,
-    inherited_bindings: &Vec<MetavarBinding>,
+    inherited_bindings: &Vec<&Environment>,
     debug: bool,
 ) -> TripleList<Rflow<'a>, Substitution, Predicate> {
     // let inherited_bindings: Vec<Rc<GenericSubst<MetavarName, BoundValue>>> = inherited_bindings

@@ -63,6 +63,9 @@ pub struct CoccinelleForRust {
     #[arg(long)]
     pub verbose_ctl_engine: bool,
 
+    #[arg(long)]
+    pub show_ctl_graph: bool,
+
     #[arg(long, short)]
     pub verbose: bool,
 }
