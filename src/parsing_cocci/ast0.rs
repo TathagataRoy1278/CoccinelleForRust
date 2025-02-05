@@ -1072,6 +1072,10 @@ impl Wrap {
             wspaces_before: String::new(),
         }
     }
+
+    pub fn get_cend(&self) -> usize {
+        return self.info.pos_info.cend;
+    }
     
     pub fn make_dummy_with_index(disj_id: usize) -> Wrap {
         let pos_info: PositionInfo = PositionInfo::new(

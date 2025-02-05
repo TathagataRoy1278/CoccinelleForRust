@@ -255,15 +255,51 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
 
                     (is, ps)
                 }
-                _ => make_graph(
-                    &[ind],
-                    graph,
-                    rnode.kinds(),
-                    &rnode.children,
-                    label,
-                    &[],
-                    next_paren,
-                ),
+                _ if rnode.children.len() >= 2 && {
+                    // This branch checks if there is any statement that is like ( ... ) { .. } or [ ... ]
+                    let children = &rnode.children;
+                    let (_, hasattr) = rem_attr(&rnode.children.as_slice());
+                    if hasattr {
+                        L_BROS.contains(children[1].kinds().last().unwrap())
+                            && R_BROS.contains(children.last().unwrap().kinds().last().unwrap())
+                    } else {
+                        L_BROS.contains(children[0].kinds().last().unwrap())
+                            && R_BROS.contains(children.last().unwrap().kinds().last().unwrap())
+                    }
+                } =>
+                {
+                    let children = &rnode.children;
+                    let (_, hasattr) = rem_attr(&rnode.children.as_slice());
+                    let (is, ps) = make_graph(&[ind], graph, rnode.kinds(), children, label, &[], next_paren);
+
+                    assert_eq!(is.len(), 1); //the last node is the }
+                    let rc = is.last().unwrap(); //last must be rparen
+                    let lc = if hasattr {
+                        graph.successors(graph.successors(ind)[0])[0] //get the paren after the attr
+                    } else {
+                        graph.successors(ind)[0]
+                    };
+
+                    let after = Node::AfterNode;
+                    let afi = graph.add_node(after);
+
+                    graph.add_edge(lc, afi, EdgeType::Default);
+                    graph.add_edge(afi, *rc, EdgeType::Default);
+
+                    (is, ps)
+                }
+                _ => {
+                    let graph = make_graph(
+                        &[ind],
+                        graph,
+                        rnode.kinds(),
+                        &rnode.children,
+                        label,
+                        &[],
+                        next_paren,
+                    );
+                    graph
+                }
             };
             psibs = pindst;
 

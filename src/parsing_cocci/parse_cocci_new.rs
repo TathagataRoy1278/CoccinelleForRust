@@ -73,9 +73,26 @@ fn insert_dots(node: &mut Snode, dots: &usize, offset: usize) -> bool {
         return insert_dots(&mut node.children[0], dots, offset);
     } else {
         let clen = node.children.len();
+        // checking the first child before checking in between
+        // children
+        if insert_dots(&mut node.children[0], dots, offset) {
+            return true;
+        }
+        
+        // Rest of the children
         for i in 1..clen {
             let index = offset + dots + 1;
-            if index > node.children[i - 1].get_offset() && index < node.children[i].get_offset()
+            // eprintln!(
+            //     "{:?}:{} [{}] {}:{:?}",
+            //     node.children[i - 1].getstring(),
+            //     node.children[i - 1].wrapper.get_cend(),
+            //     index,
+            //     node.children[i].get_offset(),
+            //     node.children[i].getstring()
+            // );
+            let lchild = &node.children[i - 1];
+            let rchild = &node.children[i];
+            if index > lchild.wrapper.get_cend() && index < rchild.get_offset()
             //checks if the dots are present between two children
             {
                 toins = Some(i);
@@ -800,8 +817,11 @@ fn buildrule(
                 .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
             oinfo.update_all(ono, 0);
             oinfo.dots.iter().for_each(|d| {
+                // eprintln!("{} {:?}", snode.getstring(), d);
                 insert_dots(&mut snode, d, 0);
             });
+            // eprintln!("wordd");
+            // snode.print_tree_kinds();
             set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
             // eprintln!("nsnode - {}", snode.getstring());
             (snode, oinfo.dinfo)
@@ -809,6 +829,7 @@ fn buildrule(
         .collect_vec();
 
     let nsnode = resolve_snodes(n_snodes);
+    // nsnode.print_tree_kinds();
     let (patch, freevars) = parse_patch_from_snode(psnode, nsnode, &metavars, istype);
 
     // eprintln!("assimilated node - {}", patch.minus.getstring());
@@ -980,6 +1001,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     let mut nrules = smpl_grammar::SPatchParser::new()
         .parse(&minusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
+
 
     assert_eq!(prules.len(), nrules.len());
 

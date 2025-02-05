@@ -362,7 +362,8 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                 nextctl
             } else {
-                handle_dots(snode, attach_end, prev_is_mvar, ln, freevars)
+                let dots = handle_dots(snode, attach_end, prev_is_mvar, ln, freevars);
+                dots
             }
         } else if snode.is_disj {
             let clen = snode.children.len();
