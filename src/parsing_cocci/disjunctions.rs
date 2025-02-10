@@ -8,7 +8,7 @@ use crate::{
     parsing_cocci::ast0::{PositionInfo, Snode},
 };
 
-use super::smpl_grammar::{DisjBranch, DisjElem};
+use super::smpl_grammar::{DisjBranch, DisjElem, Dots};
 
 pub type DisjId = (usize, usize); //disj number, branch number
 type DisjRange = (usize, usize);
@@ -20,7 +20,7 @@ pub struct OInfo {
     pub dinfo: Vec<Dinfo>,
     pub minuses: Vec<ModRange>,
     pub pluses: Vec<ModRange>,
-    pub dots: Vec<usize>,
+    pub dots: Vec<Dots>,
 }
 
 impl OInfo {
@@ -32,7 +32,7 @@ impl OInfo {
         self.pluses.push(elem);
     }
 
-    pub fn add_dots(&mut self, elem: Vec<usize>) {
+    pub fn add_dots(&mut self, elem: Vec<Dots>) {
         self.dots.extend(elem);
     }
 
@@ -40,7 +40,7 @@ impl OInfo {
         self.dinfo.insert(0, elem);
     }
 
-    pub fn new(dinfo: Vec<Dinfo>, minuses: Vec<ModRange>, pluses: Vec<ModRange>, dots: Vec<usize>) -> Self {
+    pub fn new(dinfo: Vec<Dinfo>, minuses: Vec<ModRange>, pluses: Vec<ModRange>, dots: Vec<Dots>) -> Self {
         return OInfo {
             dinfo,
             minuses,
@@ -70,7 +70,7 @@ impl OInfo {
         });
 
         self.dots.iter_mut().for_each(|x| {
-            *x = *x + stlen + offset;
+            x.update(stlen + offset);
         });
 
         self.dinfo.iter_mut().for_each(|(_, y)| {
@@ -113,8 +113,8 @@ fn reverse_disjs(node: &mut Snode) {
 
 fn clean_mods(
     m: &String,
-    mut dots: Vec<usize>,
-) -> (String, Vec<(usize, usize)>, Vec<(usize, usize)>, Vec<usize>) {
+    mut dots: Vec<Dots>,
+) -> (String, Vec<(usize, usize)>, Vec<(usize, usize)>, Vec<Dots>) {
     let lines = m.lines().collect_vec();
     let mut ret = String::new();
     let mut minuses = vec![];
@@ -131,8 +131,8 @@ fn clean_mods(
             // Since we are removing the mod comments, we must adjuct the indices
             // of the dots which were collected by the parser before the adjustment
             dots.iter_mut()
-                .filter(|x| **x > totlen)
-                .for_each(|x| *x = *x - MINUS_MOD_START.len() - MINUS_MOD_END.len());
+                .filter(|x| x.get_index() > totlen)
+                .for_each(|x| x.update_neg(MINUS_MOD_START.len() + MINUS_MOD_END.len()));
         } else if line.starts_with(PLUS_MOD_START) && line.ends_with(PLUS_MOD_END) {
             pluses.push((
                 ret.len(),
@@ -143,8 +143,8 @@ fn clean_mods(
             // Since we are removing the mod comments, we must adjuct the indices
             // of the dots which were collected by the parser before the adjustment
             dots.iter_mut()
-                .filter(|x| **x > totlen)
-                .for_each(|x| *x = *x - PLUS_MOD_START.len() - PLUS_MOD_END.len());
+                .filter(|x| x.get_index() > totlen)
+                .for_each(|x| x.update_neg(PLUS_MOD_START.len() + PLUS_MOD_END.len()));
         } else {
             ret.push_str(line);
         }

@@ -1,4 +1,4 @@
-pub type ModType = (String, Vec<usize>); // usize are the indices where there are ellipses
+pub type ModType = (String, Vec<Dots>); // usize are the indices where there are ellipses
 pub type RuleInfo<'a> = &'a str; //rulename as of now
 pub type RuleType<'a> = (RuleInfo<'a>, Metavars<'a>, DisjBranch, bool, usize);
 pub type RuleNameType<'a> = (&'a str, bool);
@@ -15,6 +15,38 @@ pub type DisjBranch = (Option<usize>, Vec<DisjElem>);
 pub enum DisjElem {
     Mod(ModType),
     Disj(Option<usize>, Vec<DisjBranch>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dots {
+    Dots(usize),  // Normal Dots
+    MDots(usize), // Minus Dots
+}
+
+impl Dots {
+    pub fn update(&mut self, inc: usize) {
+        match self {
+            Dots::Dots(index) | Dots::MDots(index) => {
+                *index += inc;
+            }
+        }
+    }
+
+    pub fn update_neg(&mut self, inc: usize) {
+        match self {
+            Dots::Dots(index) | Dots::MDots(index) => {
+                *index = index
+                    .checked_sub(inc)
+                    .expect("Subtraction error while adjusting disjunction indices.")
+            }
+        }
+    }
+
+    pub fn get_index(&self) -> usize {
+        match self {
+            Dots::Dots(index) | Dots::MDots(index) => *index,
+        }
+    }
 }
 
 impl PartialEq for DisjElem {

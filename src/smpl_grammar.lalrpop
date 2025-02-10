@@ -70,10 +70,17 @@ Mods: ModType = {
     <pre: CODE> DOTS <mut post:Mods> => {
         let tmp = pre.to_string();
         post.0.insert_str(0, &format!("{} ", pre));
-        post.1.insert(0, 0);
-        post.1.iter_mut().for_each(|x| *x = *x + pre.len());
+        post.1.insert(0, Dots::Dots(0));
+        post.1.iter_mut().for_each(|x| x.update(pre.len()));
         post
     },
+    <pre: CODE> MDOTS <mut post:Mods> => {
+        let tmp = pre.to_string();
+        post.0.insert_str(0, &format!("{} ", pre));
+        post.1.insert(0, Dots::MDots(0));
+        post.1.iter_mut().for_each(|x| x.update(pre.len()));
+        post
+    }
 }
 
 
@@ -89,6 +96,7 @@ extern {
         DISJ_RPAREN => Token::DISJRparen,
         PIPE => Token::PIPE,
         DOTS => Token::DOTS,
+        MDOTS => Token::MinusDots,
         CODE => Token::CODE(<&'input str>),
         WORD => Token::WORD(<&'input str>),
         DOT => Token::DOT

@@ -4,8 +4,9 @@ use std::str::CharIndices;
 pub enum Token<'input> {
     AT(usize), //@ (line number)
     COMMA,
-    DOT,  //.
-    DOTS, //...
+    DOT,        //.
+    DOTS,       //...
+    MinusDots, // - ...
     PIPE,
     LINEFEED,
     SEMICOLON,
@@ -221,8 +222,31 @@ impl<'input> Iterator for CocciLexer<'input> {
                                 Token::CODE(&self.stream[tmp..bytes]),
                                 (self.line, self.col),
                             )));
-                        } else {
-                            continue;
+                        }
+                        // checking for - ...
+                        else {
+                            let line = self.stream[bytes..].lines().next().unwrap();
+                            let mut split = line.split_whitespace();
+                            if let Some(minus) = split.next() {
+                                if let Some(dots) = split.next() {
+                                    // Sadly let chains are still unstable
+                                    if !(minus == "-" && dots == "...") {
+                                        continue;
+                                    }
+                                    let tmp = self.last;
+                                    self.last = bytes + 2 + line.len(); // \n + line + \n
+                                    self.curr_token = Some(Token::MinusDots);
+                                    return Some(Ok((
+                                        (self.line, self.col),
+                                        Token::CODE(&self.stream[tmp..bytes]),
+                                        (self.line, self.col),
+                                    )));
+                                } else {
+                                    continue;
+                                }
+                            } else {
+                                continue;
+                            }
                         }
                     }
                     Some((bytes, '.')) => {

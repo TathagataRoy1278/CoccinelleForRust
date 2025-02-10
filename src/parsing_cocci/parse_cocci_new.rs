@@ -26,7 +26,7 @@ use crate::{
 use super::{
     ast0::{MetaVar, MetavarName, MetavarType, Snode},
     disjunctions::ModRange,
-    smpl_grammar::DisjElem,
+    smpl_grammar::{DisjElem, Dots},
 };
 
 #[derive(Clone)]
@@ -58,7 +58,7 @@ pub enum Dep {
     None,
 }
 
-fn insert_dots(node: &mut Snode, dots: &usize, offset: usize) -> bool {
+fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
     // eprintln!(
     //     "{} {:?} {} {}",
     //     &node.getstring().chars().take(80).collect::<String>(),
@@ -78,10 +78,10 @@ fn insert_dots(node: &mut Snode, dots: &usize, offset: usize) -> bool {
         if insert_dots(&mut node.children[0], dots, offset) {
             return true;
         }
-        
+
         // Rest of the children
         for i in 1..clen {
-            let index = offset + dots + 1;
+            let index = offset + dots.get_index() + 1;
             // eprintln!(
             //     "{:?}:{} [{}] {}:{:?}",
             //     node.children[i - 1].getstring(),
@@ -113,8 +113,11 @@ fn insert_dots(node: &mut Snode, dots: &usize, offset: usize) -> bool {
                 node.children[index].getstring(),
                 node.children[index].kinds()
             );
-            node.children
-                .insert(index, Snode::make_dots(Mcodekind::Context(vec![], vec![])));
+            let dots = match dots {
+                Dots::Dots(_) => Snode::make_dots(Mcodekind::Context(vec![], vec![])),
+                Dots::MDots(_) => Snode::make_dots(Mcodekind::Minus(vec![])),
+            };
+            node.children.insert(index, dots);
             return true;
         } else {
             return false;
@@ -521,13 +524,13 @@ impl Patch {
         return unused;
     }
 
-    pub fn insert_dots(&mut self, dots: &Vec<usize>, pno: usize, mno: usize) {
+    pub fn insert_dots(&mut self, dots: &Vec<Dots>, pno: usize, mno: usize) {
         for dot in dots {
             if !insert_dots(&mut self.minus, dot, mno) {
-                panic!("Cannot insert dot at position {dot} and offset {mno} in minus buffer.");
+                panic!("Cannot insert dot at position {dot:?} and offset {mno} in minus buffer.");
             }
             if !insert_dots(&mut self.plus, dot, pno) {
-                panic!("Cannot insert dot at position {dot} and offset {pno} in plus buffer.");
+                panic!("Cannot insert dot at position {dot:?} and offset {pno} in plus buffer.");
             }
         }
     }
@@ -1001,7 +1004,6 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     let mut nrules = smpl_grammar::SPatchParser::new()
         .parse(&minusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
-
 
     assert_eq!(prules.len(), nrules.len());
 

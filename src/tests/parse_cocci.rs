@@ -1,4 +1,4 @@
-use crate::parsing_cocci::smpl_grammar::{DisjElem, Metavar};
+use crate::parsing_cocci::smpl_grammar::{DisjElem, Dots, Metavar};
 
 macro_rules! parse {
     ($patch: expr) => {{
@@ -155,7 +155,7 @@ fn parse_test5() {
         (
             "",
             Vec::<Metavar>::new(),
-            vec![DisjElem::Mod(("-e();   +f;".to_string(), vec![6]))]
+            vec![DisjElem::Mod(("-e();   +f;".to_string(), vec![Dots::Dots(6)]))]
         )
     );
 }
