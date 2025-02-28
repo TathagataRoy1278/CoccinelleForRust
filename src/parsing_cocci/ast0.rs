@@ -64,6 +64,20 @@ impl<'a> SnodeMutRef<'a> {
         }
     }
 
+    pub fn is_dots(&self) -> bool {
+        match self {
+            SnodeMutRef::Snode(snode) => snode.is_dots,
+            SnodeMutRef::Disj(_, _) => false,
+        }
+    }
+
+    pub fn is_comment(&self) -> bool {
+        match self {
+            SnodeMutRef::Snode(snode) => snode.has_kind(&SyntaxKind::COMMENT),
+            SnodeMutRef::Disj(_, _) => false,
+        }
+    }
+
     pub fn get_snode(self) -> Option<&'a mut Snode> {
         match self {
             SnodeMutRef::Snode(snode) => return Some(snode),

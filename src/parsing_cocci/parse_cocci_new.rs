@@ -335,11 +335,21 @@ impl Patch {
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
-                // eprintln!("comparing {:?} {:?}", a, b);
+                eprintln!("comparing {:?} {:?}", a, b);
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
+                        if ak.is_comment() {
+                            a = achildren.next();
+                            b = Some(bk);
+                            continue;
+                        }
+                        if bk.is_comment() {
+                            a = Some(ak);
+                            b = bchildren.next();
+                            continue;
+                        }
                         // eprintln!("Matching {:?} with {:?}", ak, bk);
-                        if ak.is_disj() || bk.is_disj() && false {
+                        if (ak.is_disj() || bk.is_disj()) {
                             assert!(ak.is_disj() && bk.is_disj());
                             let disjid = ak.get_disj_id().unwrap();
                             let mut at = ak.get_disj().unwrap();
@@ -378,6 +388,7 @@ impl Patch {
                                     // pvec = vec![];
 
                                     if ak.get_snode_ref().unwrap().is_dots {
+                                        // This is empty because ...s arent allowed at the end of the patch *YET*
                                         lasta = vec![]
                                     } else {
                                         lasta = vec![ak.get_snode().unwrap()];
@@ -385,6 +396,25 @@ impl Patch {
                                     a = achildren.next();
                                     b = Some(bk);
                                 }
+                                // (Mcodekind::Minus(_), Mcodekind::Minus(_)) if bk.is_dots() => {
+                                //     // for -... with -...
+
+                                //     // pvec should be empty. because if plus is persent
+                                //     // before minus the minus is consumed before
+                                //     // the plus is encountered
+                                //     assert_eq!(pvec.len(), 0);
+
+                                //     // attach_pluses_front(ak, pvec);
+                                //     // pvec = vec![];
+
+                                //     if ak.get_snode_ref().unwrap().is_dots {
+                                //         lasta = vec![]
+                                //     } else {
+                                //         lasta = vec![ak.get_snode().unwrap()];
+                                //     }
+                                //     a = achildren.next();
+                                //     b = Some(bk);
+                                // }
                                 (_, Mcodekind::Plus) => {
                                     pvec.push((*bk.get_snode_ref().unwrap()).clone());
                                     a = Some(ak);
@@ -451,7 +481,7 @@ impl Patch {
                                 }
                                 _ => {
                                     panic!(
-                                    "There are plusses in the minus buffer, or minuses in the plus buffer."
+                                    "There are plusses in the minus buffer, or minuses in the plus buffer. {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind()
                                 );
                                 }
                             }
@@ -722,6 +752,10 @@ fn parse_patch_from_snode(
 
     // eprintln!("Before dots grouping");
     patch.process_dots();
+    eprintln!("===================================\nMINUS");
+    patch.minus.print_tree_kinds();
+    eprintln!("============PLUS");
+    patch.plus.print_tree_kinds();
     // patch.minus.print_tree_kinds();
     (patch, freevars)
 }
@@ -791,7 +825,9 @@ fn buildrule(
     // to comments. So when we call wrap_root, the mods will be assigned.
     // But here the mods still havent been distinguished. We dont have the plus/minus
     // snodes yet.
+    eprintln!("ppatch - {:?}", p_patch);
     let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
+    eprintln!("expanded - {:?}", expanded);
     let p_snodes = expanded
         .into_iter()
         .map(|(raw, mut oinfo)| {
@@ -800,7 +836,10 @@ fn buildrule(
                 .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
             oinfo.update_all(ono, 0);
             oinfo.dots.iter().for_each(|d| {
-                insert_dots(&mut snode, d, 0);
+                eprintln!("plus putting {} {:?}", snode.getstring(), d);
+                if !insert_dots(&mut snode, d, 0) {
+                    eprintln!("[INTERNAL ERROR] Could not insert Dot in the plus patch at position {d:?} and node {snode:?}");
+                };
             });
             set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
             // eprintln!("psnode - {}", snode.getstring());
@@ -808,9 +847,11 @@ fn buildrule(
         })
         .collect_vec();
     let psnode = resolve_snodes(p_snodes);
-    // psnode.print_tree_kinds();
+    psnode.print_tree_kinds();
 
+    eprintln!("npatch - {:?}", n_patch);
     let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
+    eprintln!("expanded - {:?}", expanded);
     let n_snodes = expanded
         .into_iter()
         .map(|(raw, mut oinfo)| {
@@ -820,8 +861,10 @@ fn buildrule(
                 .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
             oinfo.update_all(ono, 0);
             oinfo.dots.iter().for_each(|d| {
-                // eprintln!("{} {:?}", snode.getstring(), d);
-                insert_dots(&mut snode, d, 0);
+                eprintln!("putting {} {:?}", snode.getstring(), d);
+                if !insert_dots(&mut snode, d, 0) {
+                    eprintln!("[INTERNAL ERROR] Could not insert Dot in the minus patch at position {d:?} and node {snode:?}");
+                }
             });
             // eprintln!("wordd");
             // snode.print_tree_kinds();
@@ -830,9 +873,10 @@ fn buildrule(
             (snode, oinfo.dinfo)
         })
         .collect_vec();
-
+    eprintln!("nsnodes - {:?}", n_snodes);
     let nsnode = resolve_snodes(n_snodes);
-    // nsnode.print_tree_kinds();
+    nsnode.print_tree_kinds();
+
     let (patch, freevars) = parse_patch_from_snode(psnode, nsnode, &metavars, istype);
 
     // eprintln!("assimilated node - {}", patch.minus.getstring());
@@ -951,6 +995,10 @@ fn replace_mods(contents: &str) -> String {
     for line in contents.lines() {
         match line.chars().next() {
             Some('+') => new_buf.push_str(&format!("{}{}{}\n", PLUS_MOD_START, &line[1..], PLUS_MOD_END)),
+            Some('-') if line[1..].trim().eq("...") => {
+                //checks for -...
+                new_buf.push_str("-...\n");
+            }
             Some('-') => new_buf.push_str(&format!("{}{}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END)),
             Some('*') => new_buf.push_str(&format!("{}{}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END)),
             Some(_) => new_buf.push_str(&format!("{line}\n")),

@@ -126,6 +126,7 @@ pub const PLUS_MOD_END: &str = "/*_COCCI_+e_COCCI_*/";
 
 pub const WILDCARD_NAME: &str = "COCCI_DOT_DOT_DOTS";
 pub const WILDCARD: &str = "/*COCCI_DOT_DOT_DOTS*/";
+pub const MINUS_DOTS: &str = "-...";
 
 pub const COCCI_DISJ_NAME: &str = "__COCCI_DISJ__!";
 pub const COCCI_DISJ_ID: &str = "__COCCI_DISJ__";

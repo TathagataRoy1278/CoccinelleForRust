@@ -136,7 +136,7 @@ fn clean_mods(
         } else if line.starts_with(PLUS_MOD_START) && line.ends_with(PLUS_MOD_END) {
             pluses.push((
                 ret.len(),
-                ret.len() + line.len() - MINUS_MOD_START.len() - MINUS_MOD_END.len(),
+                ret.len() + line.len() - PLUS_MOD_START.len() - PLUS_MOD_END.len(),
             ));
             ret.push_str(&line[PLUS_MOD_START.len()..line.len() - PLUS_MOD_END.len()]);
 

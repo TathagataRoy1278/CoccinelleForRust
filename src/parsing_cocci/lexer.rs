@@ -1,11 +1,13 @@
 use std::str::CharIndices;
 
+use crate::commons::info::MINUS_DOTS;
+
 #[derive(Clone, Debug)]
 pub enum Token<'input> {
     AT(usize), //@ (line number)
     COMMA,
-    DOT,        //.
-    DOTS,       //...
+    DOT,       //.
+    DOTS,      //...
     MinusDots, // - ...
     PIPE,
     LINEFEED,
@@ -143,6 +145,19 @@ impl<'input> Iterator for CocciLexer<'input> {
                         self.curr_token = None;
                         return Some(Ok(((self.line, self.col), Token::DOTS, (self.line, self.col))));
                     }
+                    Some(Token::MinusDots) => {
+                        self.code.next(); //removes -
+                        self.code.next(); //removes .
+                        self.code.next(); //removes .
+                        self.code.next(); //removes .
+                        self.col += 4;
+                        self.curr_token = None;
+                        return Some(Ok((
+                            (self.line, self.col),
+                            Token::MinusDots,
+                            (self.line, self.col),
+                        )));
+                    }
                     Some(Token::PIPE) => {
                         self.code.next(); //removes |
                         self.code.next(); //removes \n
@@ -224,30 +239,47 @@ impl<'input> Iterator for CocciLexer<'input> {
                             )));
                         }
                         // checking for - ...
-                        else {
-                            let line = self.stream[bytes..].lines().next().unwrap();
-                            let mut split = line.split_whitespace();
-                            if let Some(minus) = split.next() {
-                                if let Some(dots) = split.next() {
-                                    // Sadly let chains are still unstable
-                                    if !(minus == "-" && dots == "...") {
-                                        continue;
-                                    }
-                                    let tmp = self.last;
-                                    self.last = bytes + 2 + line.len(); // \n + line + \n
-                                    self.curr_token = Some(Token::MinusDots);
-                                    return Some(Ok((
-                                        (self.line, self.col),
-                                        Token::CODE(&self.stream[tmp..bytes]),
-                                        (self.line, self.col),
-                                    )));
-                                } else {
-                                    continue;
-                                }
-                            } else {
-                                continue;
-                            }
-                        }
+                        // else {
+                        //     if let Some(line) = self.stream[bytes..].lines().nth(1) {
+                        //         if line == MINUS_DOTS {
+                        //             let tmp = self.last;
+                        //             self.last = bytes + 1 + line.len(); // \n + line
+                        //             self.curr_token = Some(Token::MinusDots);
+                        //             return Some(Ok((
+                        //                 (self.line, self.col),
+                        //                 Token::CODE(&self.stream[tmp..bytes]),
+                        //                 (self.line, self.col),
+                        //             )));
+                        //         } else {
+                        //             continue;
+                        //         }
+                        //     } else {
+                        //         continue;
+                        //     }
+
+                        //     // let line = self.stream[bytes..].lines().next().unwrap();
+                        //     // let mut split = line.split_whitespace();
+                        //     // if let Some(minus) = split.next() {
+                        //     //     if let Some(dots) = split.next() {
+                        //     //         // Sadly let chains are still unstable
+                        //     //         if !(minus == "-" && dots == "...") {
+                        //     //             continue;
+                        //     //         }
+                        //     //         let tmp = self.last;
+                        //     //         self.last = bytes + 2 + line.len(); // \n + line + \n
+                        //     //         self.curr_token = Some(Token::MinusDots);
+                        //     //         return Some(Ok((
+                        //     //             (self.line, self.col),
+                        //     //             Token::CODE(&self.stream[tmp..bytes]),
+                        //     //             (self.line, self.col),
+                        //     //         )));
+                        //     //     } else {
+                        //     //         continue;
+                        //     //     }
+                        //     // } else {
+                        //     //     continue;
+                        //     // }
+                        // }
                     }
                     Some((bytes, '.')) => {
                         if bytes + 3 > self.stream_len {
@@ -263,6 +295,29 @@ impl<'input> Iterator for CocciLexer<'input> {
                             let tmp = self.last;
                             self.last = bytes + 3;
                             self.curr_token = Some(Token::DOTS);
+                            return Some(Ok((
+                                (self.line, self.col),
+                                Token::CODE(&self.stream[tmp..bytes]),
+                                (self.line, self.col),
+                            )));
+                        } else {
+                            continue;
+                        }
+                    }
+                    Some((bytes, '-')) => {
+                        if bytes + 4 > self.stream_len {
+                            self.end_of_stream = true;
+                            return Some(Ok((
+                                (self.line, self.col),
+                                Token::CODE(&self.stream[self.last..]),
+                                (self.line, self.col),
+                            )));
+                        }
+
+                        if &self.stream[bytes..bytes + 4] == MINUS_DOTS {
+                            let tmp = self.last;
+                            self.last = bytes + 4;
+                            self.curr_token = Some(Token::MinusDots);
                             return Some(Ok((
                                 (self.line, self.col),
                                 Token::CODE(&self.stream[tmp..bytes]),
