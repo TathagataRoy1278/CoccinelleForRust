@@ -20,7 +20,7 @@ use crate::{
         disjunctions::{expand_disj, resolve_snodes},
         lexer::CocciLexer,
     },
-    smpl_grammar,
+    smpl_grammar, syntaxerror,
 };
 
 use super::{
@@ -265,6 +265,7 @@ impl Patch {
 
     pub fn process_dots(&mut self) {
         self.group_dots();
+        // Attaches pluses to dots
         process_dots_plus(&mut self.minus);
     }
 
@@ -335,7 +336,6 @@ impl Patch {
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
-                eprintln!("comparing {:?} {:?}", a, b);
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
                         if ak.is_comment() {
@@ -349,7 +349,7 @@ impl Patch {
                             continue;
                         }
                         // eprintln!("Matching {:?} with {:?}", ak, bk);
-                        if (ak.is_disj() || bk.is_disj()) {
+                        if ak.is_disj() || bk.is_disj() {
                             assert!(ak.is_disj() && bk.is_disj());
                             let disjid = ak.get_disj_id().unwrap();
                             let mut at = ak.get_disj().unwrap();
@@ -396,40 +396,12 @@ impl Patch {
                                     a = achildren.next();
                                     b = Some(bk);
                                 }
-                                // (Mcodekind::Minus(_), Mcodekind::Minus(_)) if bk.is_dots() => {
-                                //     // for -... with -...
-
-                                //     // pvec should be empty. because if plus is persent
-                                //     // before minus the minus is consumed before
-                                //     // the plus is encountered
-                                //     assert_eq!(pvec.len(), 0);
-
-                                //     // attach_pluses_front(ak, pvec);
-                                //     // pvec = vec![];
-
-                                //     if ak.get_snode_ref().unwrap().is_dots {
-                                //         lasta = vec![]
-                                //     } else {
-                                //         lasta = vec![ak.get_snode().unwrap()];
-                                //     }
-                                //     a = achildren.next();
-                                //     b = Some(bk);
-                                // }
                                 (_, Mcodekind::Plus) => {
                                     pvec.push((*bk.get_snode_ref().unwrap()).clone());
                                     a = Some(ak);
                                     b = bchildren.next();
                                 }
                                 (Mcodekind::Context(_, _), Mcodekind::Context(_, _)) => {
-                                    //context code
-                                    //with context code
-                                    // if ak.wrapper.isdisj {
-                                    //     //DISJUNCTIONS ARE THE ONLY PART
-                                    //     //WHERE PLUSES ARE ADDED TO A NODE
-                                    //     //AND NOT A TOKEN
-                                    //     ak.wrapper.mcodekind.push_pluses_front(pvec);
-                                    //     //ak.wrapper.plusesbef.extend(pvec);
-                                    // } else
                                     if ak.is_disj() || bk.is_disj() {
                                         assert!(ak.is_disj() && bk.is_disj());
                                         let disjid = ak.get_disj_id().unwrap();
@@ -451,10 +423,31 @@ impl Patch {
                                                 ),
                                             );
                                         }
-                                        lasta = tmp;
 
+                                        lasta = tmp;
                                         a = achildren.next();
                                         b = bchildren.next();
+                                    } else if ak.is_dots() && bk.is_dots() {
+                                        //basically if we see two dots in a and b (-... has not been implemented yet)
+                                        //then we check if any pluses have to be attached to it. If not we just ignore them
+                                        //if we do, we attach it to the lasta above it. It cannot also be a ...
+                                        if pvec.len() == 0 {
+                                            lasta = vec![ak.get_snode().unwrap()];
+                                            a = achildren.next();
+                                            b = bchildren.next();
+                                            continue;
+                                        } else {
+                                            if lasta.iter().any(|p| p.is_dots) {
+                                                syntaxerror!(0, "Plus between two dots not allowed.");
+                                            }
+                                            lasta
+                                                .into_iter()
+                                                .for_each(|x| attach_pluses_back(x, pvec.clone()));
+                                            pvec=vec![];
+                                            lasta = vec![ak.get_snode().unwrap()];
+                                            a=achildren.next();
+                                            b=bchildren.next();
+                                        }
                                     } else {
                                         let is_dots = ak.get_snode_ref().unwrap().is_dots;
                                         let snode = ak.get_snode().unwrap();
@@ -510,6 +503,10 @@ impl Patch {
                 //Plus statements exist after
                 //the context and need to be attached to the
                 //closes context above/before
+
+                if lasta.iter().any(|p| p.is_dots) {
+                    syntaxerror!(0, "Plus after dot at the end doesntt make sense?");
+                }
                 lasta
                     .into_iter()
                     .for_each(|x| attach_pluses_back(x, pvec.clone()));

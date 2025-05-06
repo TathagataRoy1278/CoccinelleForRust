@@ -257,7 +257,7 @@ impl<'a> Snode {
             is_fake: false,
             is_disj: false,
             asttoken: None,
-            kind: vec![SyntaxKind::COMMENT], //No meaning
+            kind: vec![SyntaxKind::SOURCE_FILE], //No meaning
             children: vec![],
         };
 
