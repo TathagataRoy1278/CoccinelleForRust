@@ -1,0 +1,2 @@
+Fix dots obv
+    -... not working properly. Find out what is happening. Im not sure, what does not work. Ughh I forgot what does not work
