@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::vec;
 
 use super::ast0::{KeepBinding, MetaVar, Snode};
-use super::parse_cocci_new::Rule;
+use super::parse_cocci::Rule;
 use crate::commons::util::worksnode_pure;
 
 type Tag = SyntaxKind;

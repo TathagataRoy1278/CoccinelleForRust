@@ -20,8 +20,8 @@
     after the . or -> is probably unusual. *)
 */
 
-use super::parse_cocci_new::Dep;
-use super::parse_cocci_new::Rule;
+use super::parse_cocci::Dep;
+use super::parse_cocci::Rule;
 use crate::commons::util::worksnode_pure;
 use crate::interface::interface::CoccinelleForRust;
 use crate::parsing_cocci::ast0::Mcodekind;

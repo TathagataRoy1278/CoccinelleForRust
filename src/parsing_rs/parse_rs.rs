@@ -6,7 +6,7 @@ use ra_syntax::{SourceFile, SyntaxElement, SyntaxError, SyntaxNode};
 
 use crate::{
     commons::info::{ParseInfo, EDITION},
-    parsing_cocci::{ast0::Snode, parse_cocci_new::process_cocci},
+    parsing_cocci::{ast0::Snode, parse_cocci::process_cocci},
     parsing_rs::visitor_ast::work_node,
 };
 

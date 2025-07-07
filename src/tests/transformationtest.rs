@@ -7,7 +7,7 @@ use crate::{
     commons::util::get_rcode,
     engine::transformation,
     interface::interface::CoccinelleForRust,
-    parsing_cocci::parse_cocci_new::process_cocci,
+    parsing_cocci::parse_cocci::process_cocci,
     parsing_rs::{ast_rs::Rcode, parse_rs::processrs},
 };
 

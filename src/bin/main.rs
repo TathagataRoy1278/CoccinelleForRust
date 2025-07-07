@@ -7,7 +7,7 @@ use coccinelleforrust::ctl::ctl_ast::{GenericSubst, GenericWitnessTree};
 use coccinelleforrust::debugcocci;
 use coccinelleforrust::engine::cocci_vs_rs::Environment;
 use coccinelleforrust::engine::ctl_cocci::{BoundValue, CWitnessTree};
-use coccinelleforrust::parsing_cocci::parse_cocci_new::process_cocci;
+use coccinelleforrust::parsing_cocci::parse_cocci::process_cocci;
 use coccinelleforrust::parsing_rs::ast_rs::Rcode;
 use coccinelleforrust::parsing_rs::parse_rs::processrs;
 use coccinelleforrust::{
