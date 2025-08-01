@@ -16,10 +16,10 @@ pub struct TransformTest<'a> {
 }
 impl<'a> TransformTest<'a> {
     fn transformfile(&self, coccifile: &str, rsfile: &str) -> Rcode {
-        let patchstring = fs::read_to_string(format!("{}{}", &self.prefix, coccifile))
-            .expect("This shouldnt be empty.");
-        let rustcode = fs::read_to_string(format!("{}{}", &self.prefix, rsfile))
-            .expect("This shouldnt be empty.");
+        let patchstring =
+            fs::read_to_string(format!("{}{}", &self.prefix, coccifile)).expect("This shouldnt be empty.");
+        let rustcode =
+            fs::read_to_string(format!("{}{}", &self.prefix, rsfile)).expect("This shouldnt be empty.");
 
         let (rules, _, _) = process_cocci(&patchstring);
         let transformedcode = transformation::transformfile(

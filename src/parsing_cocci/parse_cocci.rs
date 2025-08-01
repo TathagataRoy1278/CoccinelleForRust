@@ -272,12 +272,18 @@ impl Patch {
         //This removes the padding comments //****** which are
         // inserted during the handle_mods phase. They ensure that
         // The indices are maintianed when disjiunctions are resolved.
+
+        // But why do they need to be removed?
         fn aux(snode: &mut Snode) {
             snode.children.iter_mut().for_each(|x| aux(x));
+
+            // Removes comments
             snode
                 .children
-                .retain(|i| !i.has_kind(&SyntaxKind::COMMENT) || i.is_disj || i.is_dots || i.is_fake);
-            if snode.children.len() == 1 && !snode.is_disj && !snode.is_fake && !snode.is_dots {
+                .retain(|i| !i.has_kind(&SyntaxKind::COMMENT) || i.is_disj || i.is_dots || !i.is_not_fake());
+
+            // Collapses nodes
+            if snode.children.len() == 1 && !snode.is_disj && snode.is_not_fake() && !snode.is_dots {
                 let child = snode.children.remove(0);
                 snode.kind.extend(child.kinds());
 
@@ -318,10 +324,12 @@ impl Patch {
     }
 
     pub fn tag_plus(&mut self) {
+        eprintln!("bokul mela");
         fn tagplus_aux<'a>(
             achildren1: Vec<SnodeMutRef<'a>>,
             bchildren1: Vec<SnodeMutRef<'a>>,
         ) -> Result<Vec<&'a mut Snode>, ()> {
+            eprintln!("====================================================");
             //There is no need to propagate pluses
             //because a plus cannot exist without code around it
             //when a '+' mod is written an ast is pushed at that
@@ -335,7 +343,7 @@ impl Patch {
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
-                eprintln!("comparing {:?} {:?}", a, b);
+                eprintln!("comparing {:?}=={:?}", a, b);
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
                         if ak.is_comment() {
@@ -352,6 +360,8 @@ impl Patch {
                         if ak.is_disj() || bk.is_disj() {
                             assert!(ak.is_disj() && bk.is_disj());
                             let disjid = ak.get_disj_id().unwrap();
+
+                            // disjunction branches
                             let mut at = ak.get_disj().unwrap();
                             let mut bt = bk.get_disj().unwrap();
 
@@ -498,6 +508,7 @@ impl Patch {
                         }
                     },
                     (Some(_snode), None) => {
+                        eprintln!("here");
                         break;
                     } //means only minuses are left
                     (None, None) => {
@@ -505,7 +516,7 @@ impl Patch {
                     }
                 }
             }
-
+            eprintln!("sure here");
             if pvec.len() != 0 {
                 //Plus statements exist after
                 //the context and need to be attached to the
@@ -514,17 +525,23 @@ impl Patch {
                     .into_iter()
                     .for_each(|x| attach_pluses_back(x, pvec.clone()));
                 // attach_pluses_back(lasta.unwrap().get_last_elem_mut(), pvec);
+                eprintln!(
+                    "mayabono"
+                );
                 return Ok(vec![]);
             } else {
+                eprintln!("biharini");
                 return Ok(lasta);
             }
         }
 
         let v1 = self.minus.into_preorder_mut();
         let v2 = self.plus.into_preorder_mut();
+        eprintln!("plus preorder - {:#?}", v2);
         // // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
         tagplus_aux(v1, v2)
             .expect("[Error] Error merging plus and minus trees while parsing semantic patch.");
+        eprintln!("neil armstroing");
     }
 
     pub fn getunusedmetavars(&self, bindings: &Vec<MetaVar>) -> Vec<MetaVar> {
@@ -623,7 +640,7 @@ fn group_dots(snode: &Snode) -> Snode {
                 // x x ...
                 //starts with ...
                 let mut dots = Snode::make_dots(child.wrapper.mcodekind);
-                dots.children = vec![Snode::make_fake()];
+                dots.children = vec![Snode::make_fake(crate::parsing_cocci::ast0::FakeData::DotChildFake)];
                 prev = None;
                 prev_dot = Some(dots);
             }
@@ -644,7 +661,7 @@ fn group_dots(snode: &Snode) -> Snode {
         (true, false) => {
             //ends with ...
             let mut dot = prev_dot.unwrap();
-            dot.children.push(Snode::make_fake());
+            dot.children.push(Snode::make_fake(crate::parsing_cocci::ast0::FakeData::DotChildFake));
             nchidlren.push(dot);
         }
         (false, true) => {
@@ -744,6 +761,8 @@ fn parse_patch_from_snode(
     get_body(&mut patch.minus);
     get_body(&mut patch.plus);
     patch.striplet(hastype);
+    // patch.minus.print_tree_kinds();
+    // patch.plus.print_tree_kinds();
     patch.tag_plus();
 
     let freevars = patch.get_freevars(metavars);
@@ -752,10 +771,10 @@ fn parse_patch_from_snode(
 
     // eprintln!("Before dots grouping");
     patch.process_dots();
-    eprintln!("===================================\nMINUS");
-    patch.minus.print_tree_kinds();
-    eprintln!("============PLUS");
-    patch.plus.print_tree_kinds();
+    // eprintln!("===================================\nMINUS");
+    // patch.minus.print_tree_kinds();
+    // eprintln!("============PLUS");
+    // patch.plus.print_tree_kinds();
     // patch.minus.print_tree_kinds();
     (patch, freevars)
 }
@@ -825,9 +844,7 @@ fn buildrule(
     // to comments. So when we call wrap_root, the mods will be assigned.
     // But here the mods still havent been distinguished. We dont have the plus/minus
     // snodes yet.
-    eprintln!("ppatch - {:?}", p_patch);
     let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
-    eprintln!("expanded - {:?}", expanded);
     let p_snodes = expanded
         .into_iter()
         .map(|(raw, mut oinfo)| {
@@ -847,7 +864,7 @@ fn buildrule(
         })
         .collect_vec();
     let psnode = resolve_snodes(p_snodes);
-    psnode.print_tree_kinds();
+    // psnode.print_tree_kinds();
 
     eprintln!("npatch - {:?}", n_patch);
     let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
@@ -875,7 +892,7 @@ fn buildrule(
         .collect_vec();
     eprintln!("nsnodes - {:?}", n_snodes);
     let nsnode = resolve_snodes(n_snodes);
-    nsnode.print_tree_kinds();
+    // nsnode.print_tree_kinds();
 
     let (patch, freevars) = parse_patch_from_snode(psnode, nsnode, &metavars, istype);
 
@@ -1039,22 +1056,20 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
 
     #[cfg(debug_assertions)]
     let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
-
     let mut prules = smpl_grammar::SPatchParser::new()
         .parse(&plusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
-
+    
+    
     let lexer = CocciLexer::new(&minusbuf);
-
     #[cfg(debug_assertions)]
     let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
-
     let mut nrules = smpl_grammar::SPatchParser::new()
         .parse(&minusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
 
-    assert_eq!(prules.len(), nrules.len());
 
+    assert_eq!(prules.len(), nrules.len());
     let mut rules = vec![];
     let mut hastypes = false;
 
@@ -1106,5 +1121,5 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
 
         rules.push(newrule);
     }
-    (rules, false, hastypes)
+    (rules, hastypes, false)
 }

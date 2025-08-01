@@ -326,6 +326,38 @@ pub fn transformfile(
     );
 }
 
+pub fn transformfile_with_types(
+    args: &CoccinelleForRust,
+    rules: &Vec<Rule>,
+    node: Rcode,
+) -> Result<Rcode, ParseError> {
+    //If this passes then The rnode has been parsed successfully
+    let transformedcode = node;
+    if args.show_cfg {
+        let asts = &transformedcode
+            .0
+            .clone()
+            .into_iter()
+            .map(|x| vec![x])
+            .collect_vec();
+        let flows = asts_to_flow(asts);
+        flows.into_iter().for_each(|flow| {
+            show_cfg(&flow);
+        })
+    }
+
+    if args.show_ctl {
+        rules.iter().for_each(|rule| eprintln!("{}", rule.ctl));
+    }
+
+    return transformrnodes(
+        rules,
+        transformedcode,
+        args.verbose_ctl_engine,
+        args.show_ctl_graph,
+    );
+}
+
 fn _display(pad: String, wit: CWitnessTree) {
     match wit {
         GenericWitnessTree::Wit(_state, _subs, _, witforest) => {

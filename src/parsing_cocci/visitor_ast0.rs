@@ -130,7 +130,7 @@ pub fn work_node<'a>(
         let mut snode = Snode {
             wrapper: wrapped,
             is_dots: false,
-            is_fake: false,
+            fake_data: crate::parsing_cocci::ast0::FakeData::VeryReal,
             is_disj: false,
             asttoken: node, //Change this to SyntaxElement
             kind: kinds,
@@ -149,108 +149,110 @@ pub fn work_node<'a>(
         (snode, modkind)
     };
 
-    let df =
-        &mut |node: &NodeOrToken<SyntaxNode, SyntaxToken>, mut modkind: Modkind, s_index: &mut usize| -> (Vec<Snode>, Modkind) {
-            // // eprintln!("got {:?}", modkind);
-            let mut children: Vec<Snode> = vec![];
-            let mut whitespace = String::new();
-            //let mut children = vec![];
+    let df = &mut |node: &NodeOrToken<SyntaxNode, SyntaxToken>,
+                   mut modkind: Modkind,
+                   s_index: &mut usize|
+     -> (Vec<Snode>, Modkind) {
+        // // eprintln!("got {:?}", modkind);
+        let mut children: Vec<Snode> = vec![];
+        let mut whitespace = String::new();
+        //let mut children = vec![];
 
-            match node {
-                SyntaxElement::Node(node) => {
-                    for child in node.children_with_tokens() {
-                        // // eprintln!("next {:?}", child.kind());
-                        match child.kind() {
-                            /* */
-                            // Tag::COMMENT => {
-                            //     // let commlen: usize = child.text_range().len().into();
-                            //     let commstr = child.to_string();
-                            //     if commstr == MINUS_MOD_START
-                            //         || commstr == MINUS_MOD_END
-                            //         || commstr == PLUS_MOD_START
-                            //         || commstr == PLUS_MOD_END
-                            //     // && lindex.line_col(child.text_range().start()).col == 0
-                            //     {
-                            //         //checks for /*??*/ modifiers
-                            //         modkind = get_modkind(&commstr);
-                            //         //in the next iteration the node gets the modkind
-                            //     } else if child.to_string().eq(WILDCARD) {
-                            //         let mut wc =
-                            //             Snode::make_dots(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
+        match node {
+            SyntaxElement::Node(node) => {
+                for child in node.children_with_tokens() {
+                    // // eprintln!("next {:?}", child.kind());
+                    match child.kind() {
+                        /* */
+                        // Tag::COMMENT => {
+                        //     // let commlen: usize = child.text_range().len().into();
+                        //     let commstr = child.to_string();
+                        //     if commstr == MINUS_MOD_START
+                        //         || commstr == MINUS_MOD_END
+                        //         || commstr == PLUS_MOD_START
+                        //         || commstr == PLUS_MOD_END
+                        //     // && lindex.line_col(child.text_range().start()).col == 0
+                        //     {
+                        //         //checks for /*??*/ modifiers
+                        //         modkind = get_modkind(&commstr);
+                        //         //in the next iteration the node gets the modkind
+                        //     } else if child.to_string().eq(WILDCARD) {
+                        //         let mut wc =
+                        //             Snode::make_dots(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
 
-                            //         // if !modkind.is_context() {
-                            //         //     wc.wrapper.is_modded = true;
-                            //         // }
-                            //         // turning on is_modded in wrapper is taken care of
-                            //         // inside the setmodkind function
-                            //         wc.wrapper.setmodkind(modkind);
-                            //         children.push(wc);
-                            //         modkind = Modkind::Context;
-                            //         whitespace.push_str(&child.to_string());
-                            //     } else {
-                            //         // Comment by user
-                            //         whitespace.push_str(&child.to_string());
-                            //     }
-                            // }
-                            Tag::TOKEN_TREE
-                                if children.len() >= 2 // ..., Ident, Bang, ...
+                        //         // if !modkind.is_context() {
+                        //         //     wc.wrapper.is_modded = true;
+                        //         // }
+                        //         // turning on is_modded in wrapper is taken care of
+                        //         // inside the setmodkind function
+                        //         wc.wrapper.setmodkind(modkind);
+                        //         children.push(wc);
+                        //         modkind = Modkind::Context;
+                        //         whitespace.push_str(&child.to_string());
+                        //     } else {
+                        //         // Comment by user
+                        //         whitespace.push_str(&child.to_string());
+                        //     }
+                        // }
+                        Tag::TOKEN_TREE
+                            if children.len() >= 2 // ..., Ident, Bang, ...
                                 && children[children.len() - 2].getstring() != COCCI_DISJ_ID =>
-                            //checks if the currently processed macro is a disj
-                            {
-                                let (mut exprlist, tmpm) = match ttree_to_expr_list(
-                                    child.as_node().unwrap().to_string(),
-                                    modkind,
-                                    whitespace.clone(),
-                                    s_index,
-                                ) {
-                                    Ok(exprlist) => exprlist,
-                                    Err(_) => {
-                                        let ret = work_node(lindex, child, modkind, whitespace, s_index);
-                                        whitespace = String::new();
-                                        modkind = ret.1;
-                                        children.push(ret.0);
-                                        continue;
-                                    }
-                                };
-                                whitespace = String::new();
+                        //checks if the currently processed macro is a disj
+                        {
+                            let (mut exprlist, tmpm) = match ttree_to_expr_list(
+                                child.as_node().unwrap().to_string(),
+                                modkind,
+                                whitespace.clone(),
+                                s_index,
+                            ) {
+                                Ok(exprlist) => exprlist,
+                                Err(_) => {
+                                    let ret = work_node(lindex, child, modkind, whitespace, s_index);
+                                    whitespace = String::new();
+                                    modkind = ret.1;
+                                    children.push(ret.0);
+                                    continue;
+                                }
+                            };
+                            whitespace = String::new();
 
-                                modkind = tmpm;
-                                let info = work_node(lindex, child, modkind, String::new(), s_index)
-                                    .0
-                                    .wrapper
-                                    .info;
+                            modkind = tmpm;
+                            let info = work_node(lindex, child, modkind, String::new(), s_index)
+                                .0
+                                .wrapper
+                                .info;
 
-                                //position is fixed only for errors
-                                exprlist.iter_mut().for_each(|x| {
-                                    worksnode(x, (), &mut |node, _| {
-                                        node.wrapper.info.pos_info.add(info.pos_info.clone());
-                                    })
-                                });
-                                children.extend(exprlist);
-                            }
-                            Tag::WHITESPACE => {
-                                whitespace.push_str(&child.to_string());
-                            }
-                            _ => {
-                                let (child, md) = work_node(lindex, child, modkind, whitespace, s_index);
-                                whitespace = String::new();
-                                children.push(child);
-                                modkind = md;
-                                // modkind = None;
-                            }
+                            //position is fixed only for errors
+                            exprlist.iter_mut().for_each(|x| {
+                                worksnode(x, (), &mut |node, _| {
+                                    node.wrapper.info.pos_info.add(info.pos_info.clone());
+                                })
+                            });
+                            children.extend(exprlist);
+                        }
+                        Tag::WHITESPACE => {
+                            whitespace.push_str(&child.to_string());
+                        }
+                        _ => {
+                            let (child, md) = work_node(lindex, child, modkind, whitespace, s_index);
+                            whitespace = String::new();
+                            children.push(child);
+                            modkind = md;
+                            // modkind = None;
                         }
                     }
                 }
-                SyntaxElement::Token(_token) => {
-                    // To note
-                    // Tokens dont have children
-                    // A token is repeated after every leaf node
-                    // So the redundancy is removed here
-                }
             }
-            // // eprintln!("Leaving {:?}", modkind);
-            (children, modkind)
-        };
+            SyntaxElement::Token(_token) => {
+                // To note
+                // Tokens dont have children
+                // A token is repeated after every leaf node
+                // So the redundancy is removed here
+            }
+        }
+        // // eprintln!("Leaving {:?}", modkind);
+        (children, modkind)
+    };
 
     wrap_node(lindex, node, gmodkind, df, whitespace, gindex)
 }

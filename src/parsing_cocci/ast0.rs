@@ -121,12 +121,23 @@ impl<'a> SnodeMutRef<'a> {
     // }
 }
 
+/// Type for holders of smpl constructs
+
+// Make sure to not put any huge struct here
+// as it derives copy
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum FakeData {
+    VeryReal,
+    DisjBranchFake,
+    DotChildFake
+}
+
 #[derive(PartialEq, Eq, Clone)]
 /// Semantic Path Node
 pub struct Snode {
     pub wrapper: Wrap,
     pub is_dots: bool,
-    pub is_fake: bool,
+    pub fake_data: FakeData,
     pub is_disj: bool,
     pub asttoken: Option<SyntaxElement>,
     pub kind: Vec<SyntaxKind>,
@@ -161,6 +172,14 @@ impl Debug for Snode {
 }
 
 impl<'a> Snode {
+    pub fn is_not_fake(&self) -> bool {
+        return self.fake_data == FakeData::VeryReal;
+    }
+
+    pub fn is_fake_branch(&self) -> bool {
+        return self.fake_data == FakeData::DisjBranchFake;
+    }
+
     pub fn get_offset(&self) -> usize {
         return self.wrapper.info.pos_info.offset;
     }
@@ -191,7 +210,8 @@ impl<'a> Snode {
 
     pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<SnodeMutRef<'b>> {
         fn aux<'c>(snode: &'c mut Snode) -> Vec<SnodeMutRef<'c>> {
-            if !snode.is_dots && !snode.is_fake && !snode.is_disj && snode.has_kind(&SyntaxKind::COMMENT) {
+            if !snode.is_dots && !snode.is_disj && snode.is_not_fake() && snode.has_kind(&SyntaxKind::COMMENT)
+            {
                 //checking for filler //**** comments
                 return vec![];
             } else if snode.children.is_empty() || !snode.wrapper.metavar.isnotmeta() {
@@ -214,11 +234,11 @@ impl<'a> Snode {
     /// Fake is used in two cases
     /// 1. For denoting the of ... in case nothing follows after the ...
     /// 2. To denote the parent of a branch in a disjunction
-    pub fn make_fake() -> Snode {
+    pub fn make_fake(fake: FakeData) -> Snode {
         Snode {
             wrapper: Wrap::make_dummy(),
             is_dots: false,
-            is_fake: true,
+            fake_data: fake,
             is_disj: false,
             asttoken: None,
             kind: vec![SyntaxKind::COMMENT], //No meaning
@@ -230,7 +250,7 @@ impl<'a> Snode {
         return Snode {
             wrapper: self.wrapper.clone(),
             is_dots: self.is_dots,
-            is_fake: self.is_fake,
+            fake_data: self.fake_data,
             is_disj: self.is_disj,
             asttoken: self.asttoken.clone(),
             kind: self.kind.clone(),
@@ -242,7 +262,7 @@ impl<'a> Snode {
         return Snode {
             wrapper: Wrap::make_dummy_with_index(disj_id),
             is_dots: false,
-            is_fake: false,
+            fake_data: FakeData::VeryReal,
             is_disj: true,
             asttoken: None,
             kind: vec![SyntaxKind::MACRO_CALL], //dummy
@@ -254,7 +274,7 @@ impl<'a> Snode {
         let mut snode = Snode {
             wrapper: Wrap::make_dummy(),
             is_dots: true,
-            is_fake: false,
+            fake_data: FakeData::VeryReal,
             is_disj: false,
             asttoken: None,
             kind: vec![SyntaxKind::COMMENT], //No meaning
@@ -386,10 +406,14 @@ impl<'a> Snode {
                 "{}DOTS, {:?}: {:?} WS-{:?}",
                 pref, self.wrapper.mcodekind, self.wrapper.metavar, self.wrapper.wspaces_before
             );
-        } else if self.is_fake {
+        } else if !self.is_not_fake() {
             eprintln!(
-                "{}FAKE, {:?}: {:?} WS-{:?}",
-                pref, self.wrapper.mcodekind, self.wrapper.metavar, self.wrapper.wspaces_before
+                "{}{:?}, {:?}: {:?} WS-{:?}",
+                pref,
+                self.fake_data,
+                self.wrapper.mcodekind,
+                self.wrapper.metavar,
+                self.wrapper.wspaces_before
             );
         } else {
             eprintln!(
@@ -1090,7 +1114,7 @@ impl Wrap {
     pub fn get_cend(&self) -> usize {
         return self.info.pos_info.cend;
     }
-    
+
     pub fn make_dummy_with_index(disj_id: usize) -> Wrap {
         let pos_info: PositionInfo = PositionInfo::new(
             //all casted to usize because linecol returns u32
@@ -1256,7 +1280,7 @@ pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
         SyntaxElement::Node(root),
         Modkind::Context,
         String::new(),
-        &mut 0
+        &mut 0,
     )
     .0;
     Ok(snode)

@@ -233,19 +233,6 @@ impl<'a, 'b> Looper {
         Looper {}
     }
 
-    //actual matching function. Takes two nodes and recursively matches them
-
-    pub fn matchnodes(
-        &self,
-        _nodevec1: &Vec<&Snode>,
-        _nodevec2: &Vec<&'a Rnode>,
-        _env: Environment,
-        _strict: bool,
-    ) -> Environment {
-        unimplemented!();
-        //env.add() has been changed be careful if reincorporating this code
-    }
-
     //this function decides if two nodes match, fail or have a chance of matching, without
     //going deeper into the node.
     fn workon(
@@ -254,6 +241,7 @@ impl<'a, 'b> Looper {
         node2: &'a Rnode,
         inherited_environments: &Vec<&Environment>,
     ) -> MetavarMatch<'a, 'b> {
+        // STALE COMMENT v
         // Metavar checking will be done inside the match
         // block below
         // to note: node1 and node2 are of the same SyntaxKind(probably)
@@ -265,7 +253,7 @@ impl<'a, 'b> Looper {
                 if node2.children.is_empty()
                 //end of node
                 {
-                    //println!("{:?}========{}", node2.kind(), node2.astnode.to_string());
+                    // println!("{:?}========{}", node2.kind(), node2.astnode.to_string());
 
                     if node1.totoken() != node2.totoken() {
                         // // eprintln!("FAILED==== {}:{:?} {}:{:?}",
@@ -340,6 +328,7 @@ impl<'a, 'b> Looper {
                         return MetavarMatch::Maybe(node1, node2);
                     }
                     MetaVar::Adt(tyname1, _info) => {
+                        // panic!("{} --- {:?}", tyname1, &node2.wrapper.get_type());
                         if let Some(tyname2) = &node2.wrapper.get_type() {
                             if types_equal(tyname1, tyname2) {
                                 return MetavarMatch::MetavarMatch;
@@ -357,42 +346,6 @@ impl<'a, 'b> Looper {
                 }
             }
         }
-    }
-
-    pub fn handledisjunctions(
-        &self,
-        disjs: &Vec<Vec<Snode>>,
-        node2: &Vec<&'a Rnode>,
-        inheritedbindings: Vec<&MetavarBinding>,
-    ) -> (Vec<Environment>, bool) {
-        let mut environments: Vec<Environment> = vec![];
-        let mut matched = false;
-        let dnum = disjs.len();
-
-        'outer: for din in 0..dnum {
-            let disj = &disjs[din];
-            let mut inheritedenv = Environment::new();
-            inheritedenv.addbindings(&inheritedbindings);
-
-            //this part makes sure that if any previous disjunctions
-            //match for the current piece of code, we shall abort the matching
-            //(a | b) is converted into (a | (not a) and b)
-
-            for prevdisj in &disjs[0..din] {
-                let penv =
-                    self.matchnodes(&prevdisj.iter().collect_vec(), node2, inheritedenv.clone(), false);
-                if !penv.failed {
-                    continue 'outer;
-                }
-            }
-
-            let env = self.matchnodes(&disj.iter().collect_vec(), node2, inheritedenv, false);
-            matched = matched || !env.failed;
-            if !env.failed {
-                environments.push(env);
-            }
-        }
-        (environments, matched)
     }
 }
 

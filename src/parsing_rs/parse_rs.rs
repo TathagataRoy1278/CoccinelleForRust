@@ -13,9 +13,12 @@ use crate::{
 use super::ast_rs::{Rcode, Rnode, Wrap};
 
 pub fn fill_wrap(lindex: &LineIndex, node: &SyntaxElement) -> Wrap {
-    let sindex =
-        lindex.try_line_col(node.text_range().start()).unwrap_or(lindex.line_col(0.into()));
-    let eindex = lindex.try_line_col(node.text_range().end()).unwrap_or(lindex.line_col(0.into()));
+    let sindex = lindex
+        .try_line_col(node.text_range().start())
+        .unwrap_or(lindex.line_col(0.into()));
+    let eindex = lindex
+        .try_line_col(node.text_range().end())
+        .unwrap_or(lindex.line_col(0.into()));
 
     let parse_info = ParseInfo::new(
         String::new(),
@@ -31,20 +34,36 @@ pub fn fill_wrap(lindex: &LineIndex, node: &SyntaxElement) -> Wrap {
     wrap
 }
 
-pub fn processrswithsemantics(contents: &str, _rnode: SyntaxNode) -> Result<Rnode, String> {
+pub fn processrswithsemantics(contents: &str, rnode: SyntaxNode) -> Result<Rcode, String> {
     //TODO put this in ast_rs.rs
     let lindex = LineIndex::new(contents);
 
-    let _wrap_node = &|node: SyntaxElement, df: &dyn Fn(&SyntaxElement) -> Vec<Rnode>| -> Rnode {
-        let wrapped = fill_wrap(&lindex, &node);
-        let kind = node.kind();
-        let children = df(&node);
-        let rnode = Rnode::new(wrapped, Some(node), vec![kind], children);
+    let wrap_node = &|node: SyntaxElement, df: &dyn Fn(&SyntaxElement) -> Vec<Rnode>| -> Rnode {
+        let mut wrapped = fill_wrap(&lindex, &node);
+        let mut children = df(&node);
+        let mut kinds = vec![node.kind()];
+        // let mut node = if children.len() == 0 { Some(node) } else { None };
+
+        if children.len() == 1 {
+            let child = children.remove(0);
+            kinds.extend(child.kinds());
+
+            // node = child.astnode;
+            children = child.children;
+            wrapped.wspaces = child.wrapper.wspaces;
+        }
+
+        let rnode = Rnode::new(
+            wrapped,
+            Some(node), //Change this to SyntaxElement
+            kinds,
+            children,
+        );
+
         rnode
     };
-    // Ok::<Rnode, String>(work_node(wrap_node, SyntaxElement::Node(rnode)));
-    todo!() //I changed the above code during the conversion of SyntaxKind to Vec<SyntaxKind>
-            //So check how stuff will work beforer removing this todo
+    let rnode = work_node(wrap_node, SyntaxElement::Node(rnode));
+    Ok(split_into_fns(rnode))
 }
 
 fn pretty_print_errors(errors: &[SyntaxError], code: &str, lindex: &LineIndex) -> String {
@@ -56,8 +75,11 @@ fn pretty_print_errors(errors: &[SyntaxError], code: &str, lindex: &LineIndex) -
         let line_char = linecol.col as usize;
         let lines: Vec<&str> = code.lines().collect();
         let start_line = if line_number > 2 { line_number - 2 } else { 0 };
-        let end_line =
-            if line_number + 2 < lines.len() { line_number + 2 } else { lines.len() - 1 };
+        let end_line = if line_number + 2 < lines.len() {
+            line_number + 2
+        } else {
+            lines.len() - 1
+        };
 
         ret.push_str(&format!("Error: {} at char {}\n", error, line_char));
         for (i, line) in lines[start_line..=end_line].iter().enumerate() {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 
 use clap::Parser;
-use coccinelleforrust::commons::info::ParseError::*;
+use coccinelleforrust::commons::info::{ParseError::*, EDITION};
 use coccinelleforrust::commons::util::attach_spaces_right;
 use coccinelleforrust::ctl::ctl_ast::{GenericSubst, GenericWitnessTree};
 use coccinelleforrust::debugcocci;
@@ -9,18 +9,27 @@ use coccinelleforrust::engine::cocci_vs_rs::Environment;
 use coccinelleforrust::engine::ctl_cocci::{BoundValue, CWitnessTree};
 use coccinelleforrust::parsing_cocci::parse_cocci::process_cocci;
 use coccinelleforrust::parsing_rs::ast_rs::Rcode;
-use coccinelleforrust::parsing_rs::parse_rs::processrs;
+use coccinelleforrust::parsing_rs::parse_rs::{processrs, processrswithsemantics};
+use coccinelleforrust::parsing_rs::type_inference::{gettypedb, set_types};
 use coccinelleforrust::{
     engine::cocci_vs_rs::MetavarBinding, engine::transformation, interface::interface::CoccinelleForRust,
     parsing_cocci::ast0::Snode, parsing_rs::ast_rs::Rnode,
 };
 use env_logger::{Builder, Env};
 use itertools::{izip, Itertools};
+use ra_hir::{Crate, HirFileId, Semantics};
+use ra_ide::AnalysisHost;
+use ra_ide_db::FxHashSet;
+use ra_load_cargo::{load_workspace, LoadCargoConfig, ProcMacroServerChoice};
+use ra_project_model::{CargoConfig, ProjectManifest, ProjectWorkspace, RustLibSource};
+use ra_syntax::AstNode;
+use ra_vfs::{AbsPathBuf, VfsPath};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use std::borrow::Borrow;
 use std::fs::{canonicalize, DirEntry};
 use std::io;
 use std::io::Write;
+use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::{fs, path::Path, process::exit};
 
@@ -264,42 +273,154 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
     let patchstring = fs::read_to_string(&args.coccifile).expect("Could not read file.");
 
     //Running this once in to check if the patch is valid
-    let _ = process_cocci(&patchstring);
+    let (_, needs_types, _) = process_cocci(&patchstring);
 
-    let transform = |targetpath: &String| {
-        if args.verbose {
-            eprintln!("Processing {}", targetpath);
-        }
-        let (rules, _, hasstars) = process_cocci(&patchstring);
-        //Currently have to parse cocci again because Rule has SyntaxNode which which has
-        //rowan `NonNull<rowan::cursor::NodeData>` which cannot be shared between threads safely
-        // let files_tmp = do_get_files(&args, &args.targetpath, &rules);
-        // // eprintln!("{:?}", files_tmp);
-        // rules[0].patch.minus.print_tree();
-        let rcode =
-            fs::read_to_string(&targetpath).expect(&format!("{} {}", "Could not read file", targetpath));
-        let transformedcode = transformation::transformfile(args, &rules, rcode);
-        let mut transformedcode = match transformedcode {
-            Ok(node) => node,
-            Err(error) => {
-                //failedfiles.push((error, targetpath));
-                match error {
-                    TARGETERROR(msg, _) => eprintln!("{}", msg),
-                    RULEERROR(msg, error, _) => {
-                        println!("Transformation Error at rule {} : {}", msg, error)
-                    }
-                }
-                println!("Failed to transform {}", targetpath);
-                return;
-            }
+    if needs_types {
+        let (rules, _, _) = process_cocci(&patchstring);
+
+        let target_paths = files.iter().map(|x| PathBuf::from(x.clone())).collect_vec();
+        let targetpath = &target_paths[0]; //Just taking one file. I am assuming all files must be in the same cargo project
+        let root = targetpath
+            .ancestors()
+            .find(|p| p.file_name().and_then(|s| s.to_str()) == Some("src"))
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .expect("Could not find the source directory for the file to transform.");
+
+        let manifest = ProjectManifest::discover_single(&AbsPathBuf::assert_utf8(root))
+            .expect("Could not get manifest.");
+
+        // 2. Configure Cargo to include the Rust sysroot and all targets
+        let cargo_config = CargoConfig {
+            sysroot: Some(RustLibSource::Discover),
+            all_targets: true,
+            ..Default::default()
         };
-        showdiff(args, &mut transformedcode, targetpath, hasstars);
-    };
 
-    if !args.no_parallel {
-        files.par_iter().for_each(transform);
+        // 3. Load project metadata (does not run build scripts yet)
+        let workspace =
+            ProjectWorkspace::load(manifest, &cargo_config, &|_| {}).expect("Could not load workspace.");
+
+        // 4. Prepare how to load build-script outputs and proc-macros
+        let load_cargo_cfg = LoadCargoConfig {
+            load_out_dirs_from_check: true,
+            with_proc_macro_server: ProcMacroServerChoice::Sysroot,
+            prefill_caches: false,
+        };
+
+        // 5. Populate the Salsa database (`db`) and virtual file system (`vfs`)
+        let (db, vfs, _proc_macro) = load_workspace(workspace, &cargo_config.extra_env, &load_cargo_cfg)
+            .expect("Could not load workspace. Please check if the projecy builds with cargo. To use type inference, the project needs to be semantically correct.");
+        let mut todo = Crate::all(&db)
+            .into_iter()
+            .filter_map(|krate| {
+                let fileid = krate.root_file(&db);
+                let name = vfs.file_path(fileid.into()).to_string();
+
+                if !name.contains("/.cargo/") && !name.contains("/.rustup/") {
+                    //basically checks if it is a cargo dependancy or a part of the project
+                    println!("added - {}", name);
+                    Some((krate, krate.root_module()))
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let semantics = Semantics::new(&db);
+
+        let mut seen = FxHashSet::default();
+        while let Some((krate, module)) = todo.pop() {
+            // Skip modules we’ve already visited
+            if !seen.insert(module) {
+                continue;
+            }
+
+            if let Some(id) = module.as_source_file_id(&db) {
+                todo.extend(
+                    module
+                        .children(&db)
+                        .into_iter()
+                        .map(|module| (module.krate(), module)),
+                );
+                let file_id = id.file_id(&db);
+                let path = vfs.file_path(file_id);
+                eprintln!("{:#?}    {}", target_paths, path);
+
+                if target_paths.iter().any(|pp| path.as_path().unwrap().eq(pp)) {
+                    let hirfd = HirFileId::FileId(id);
+                    let rootnode = semantics.parse_or_expand(hirfd);
+
+                    println!("rootnode - {}", rootnode.to_string());
+                    let rcode = fs::read_to_string(&targetpath).expect(&format!(
+                        "{} {}",
+                        "Could not read file",
+                        targetpath.to_str().unwrap()
+                    ));
+                    let mut rcode = processrswithsemantics(&rcode, rootnode)
+                        .expect("Could not make Rnode with Semantics Types Enabled.");
+                    let hircrate: ra_ide::Crate = krate.into();
+                    rcode
+                        .0
+                        .iter_mut()
+                        .for_each(|rnode| set_types(rnode, &semantics, &db, hircrate));
+                    let transformedcode = transformation::transformfile_with_types(args, &rules, rcode);
+                    let mut transformedcode = match transformedcode {
+                        Ok(node) => node,
+                        Err(error) => {
+                            //failedfiles.push((error, targetpath));
+                            match error {
+                                TARGETERROR(msg, _) => eprintln!("{}", msg),
+                                RULEERROR(msg, error, _) => {
+                                    println!("Transformation Error at rule {} : {}", msg, error)
+                                }
+                            }
+                            println!("Failed to transform {}", targetpath.to_str().unwrap());
+                            return;
+                        }
+                    };
+                    showdiff(args, &mut transformedcode, targetpath.to_str().unwrap(), false);
+                }
+            }
+        }
     } else {
-        files.iter().for_each(transform);
+        let transform = |targetpath: &String| {
+            if args.verbose {
+                eprintln!("Processing {}", targetpath);
+            }
+            let (rules, _, hasstars) = process_cocci(&patchstring);
+
+            let rcode =
+                fs::read_to_string(&targetpath).expect(&format!("{} {}", "Could not read file", targetpath));
+
+            //Currently have to parse cocci again because Rule has SyntaxNode which which has
+            //rowan `NonNull<rowan::cursor::NodeData>` which cannot be shared between threads safely
+            // let files_tmp = do_get_files(&args, &args.targetpath, &rules);
+            // // eprintln!("{:?}", files_tmp);
+            // rules[0].patch.minus.print_tree();
+
+            let transformedcode = transformation::transformfile(args, &rules, rcode);
+            let mut transformedcode = match transformedcode {
+                Ok(node) => node,
+                Err(error) => {
+                    //failedfiles.push((error, targetpath));
+                    match error {
+                        TARGETERROR(msg, _) => eprintln!("{}", msg),
+                        RULEERROR(msg, error, _) => {
+                            println!("Transformation Error at rule {} : {}", msg, error)
+                        }
+                    }
+                    println!("Failed to transform {}", targetpath);
+                    return;
+                }
+            };
+            showdiff(args, &mut transformedcode, targetpath, hasstars);
+        };
+
+        if !args.no_parallel {
+            files.par_iter().for_each(transform);
+        } else {
+            files.iter().for_each(transform);
+        }
     }
 }
 

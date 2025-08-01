@@ -2091,7 +2091,7 @@ where
                 }
                 GenericCtl::And(strict, phi1, phi2) => {
                     let pm = self.ctl_flags.partial_match; //PARTIAL_MATCH
-                    let st = format!("AND {} & {}", phi1, phi2);
+                    let st = format!("AND {} \x1b[31mAND\x1b[0m {}", phi1, phi2);
                     match (pm, satv!(unchecked, required, required_states, phi1, env)) {
                         (false, (child1, res)) if res.is_empty() => anno(st, LinkedList::new(), vec![child1]),
                         (_, (child1, res1)) => {

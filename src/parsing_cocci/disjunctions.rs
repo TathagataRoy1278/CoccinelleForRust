@@ -306,7 +306,7 @@ fn merge_snodes(
         let mdisj =
             extract_disj_mut(&mut main_node, did.0).expect("Disjunction cannot be found while merging");
         let parsed_nodes2 = extract_braches(&tmd, tminfo);
-        let mut branch2 = Snode::make_fake();
+        let mut branch2 = Snode::make_fake(super::ast0::FakeData::DisjBranchFake);
         branch2.children = parsed_nodes2;
         mdisj.children.push(branch2);
         did.1.push(bno);
@@ -431,7 +431,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
                 node.children[end.unwrap() - 1].wrapper.info.pos_info.cend,
             );
             let disj_children = node.children.drain(start.unwrap()..end.unwrap()).collect_vec();
-            let mut disj_branch = Snode::make_fake();
+        let mut disj_branch = Snode::make_fake(crate::parsing_cocci::ast0::FakeData::DisjBranchFake);
             disj_branch.wrapper.info.pos_info =
                 PositionInfo::new(0, 0, 0, 0, 0, new_pos.0, new_pos.1, new_pos.0);
             disj_branch.children = disj_children;

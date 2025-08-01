@@ -1,55 +1,59 @@
 #![allow(unused)]
 use itertools::Itertools;
+use ra_hir::DisplayTarget;
 use ra_hir_ty::display::HirDisplay;
 use ra_ide::{AnalysisHost, Semantics};
-use ra_ide_db::{base_db::SourceDatabaseExt, symbol_index::SymbolsDatabase, RootDatabase};
+use ra_ide_db::{base_db::SourceDatabase, RootDatabase};
+use ra_load_cargo::{load_workspace, LoadCargoConfig, ProcMacroServerChoice};
 use ra_paths::AbsPathBuf;
 use ra_project_model::{CargoConfig, ProjectManifest, ProjectWorkspace, RustLibSource};
-use ra_rust_analyzer::cli::load_cargo::{load_workspace, LoadCargoConfig, ProcMacroServerChoice};
 use ra_syntax::{ast, AstNode, SyntaxNode};
 use ra_vfs::Vfs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::commons::util::workrnode;
+use crate::commons::{info::EDITION, util::workrnode};
 
 use super::ast_rs::Rnode;
 
-pub fn gettypedb(targetpath: &str) -> (AnalysisHost, Vfs) {
-    let root = Path::new(targetpath);
-    let path_buf = &AbsPathBuf::assert(root.into());
+pub fn gettypedb(targetpath: &str) -> (RootDatabase, Vfs) {
+    let root = PathBuf::from(targetpath);
+    let path_buf = &AbsPathBuf::assert_utf8(root);
     let manifest = ProjectManifest::discover_single(path_buf).unwrap();
 
-    let mut cargo_config = CargoConfig::default();
-    cargo_config.sysroot = Some(RustLibSource::Discover);
-    let workspace = ProjectWorkspace::load(
-        manifest,
-        &cargo_config,
-        &(|s| {
-            println!("{}", s);
-        }),
-    )
-    .unwrap();
-
-    let load_cargo_config = LoadCargoConfig {
-        load_out_dirs_from_check: true,
-        prefill_caches: false,
-        with_proc_macro_server: ProcMacroServerChoice::Sysroot,
+    let cargo_config = CargoConfig {
+        sysroot: Some(RustLibSource::Discover),
+        all_targets: true,
+        ..Default::default()
     };
 
-    let (host, vfs, _) =
-        load_workspace(workspace, &Default::default(), &load_cargo_config).unwrap();
-    //vfs.
-    return (host, vfs);
+    let workspace = ProjectWorkspace::load(manifest, &cargo_config, &|_| {}).unwrap();
+
+    // 4. Prepare how to load build-script outputs and proc-macros
+    let load_cargo_cfg = LoadCargoConfig {
+        load_out_dirs_from_check: true,
+        with_proc_macro_server: ProcMacroServerChoice::Sysroot,
+        prefill_caches: false,
+    };
+
+    let (db, vfs, _proc_macro) = load_workspace(workspace, &cargo_config.extra_env, &load_cargo_cfg).unwrap();
+
+    return (db, vfs);
     //let semantics = &mut Semantics::new(db);
 }
 
-pub fn set_types(rnode: &mut Rnode, semantics: &Semantics<'_, RootDatabase>, db: &RootDatabase) {
+pub fn set_types(
+    rnode: &mut Rnode,
+    semantics: &Semantics<'_, RootDatabase>,
+    db: &RootDatabase,
+    krate: ra_ide::Crate,
+) {
     workrnode(rnode, &mut |node| {
         //Checking if the node is an expression and if it is an expression
         //Then getting its type
-        if !node.isexpr() {
+        if !node.isexpr() || node.astnode().is_none() {
             return true;
         }
+        let displaytarget = DisplayTarget::from_crate(db, krate);
 
         let ty = ast::Expr::cast(node.astnode().unwrap().clone())
             .and_then(|ex| semantics.type_of_expr(&ex.into()))
@@ -65,22 +69,30 @@ pub fn set_types(rnode: &mut Rnode, semantics: &Semantics<'_, RootDatabase>, db:
                         .path_to_root(semantics.db)
                         .into_iter()
                         .rev()
-                        .flat_map(|it| it.name(db).map(|name| name.display(db).to_string()))
+                        .flat_map(|it| it.name(db).map(|name| name.display(db, EDITION).to_string()))
                         .join("::");
-                    let typename = adt.ty(semantics.db).display(semantics.db).to_string();
+
+                    let typename = adt
+                        .ty(semantics.db)
+                        .display(semantics.db, displaytarget)
+                        .to_string();
+
+                    eprintln!("====Setting {} to {}", node.getstring(), typename);
 
                     if namespace == "" {
                         node.wrapper.set_type(Some(typename));
                     } else {
-                        node.wrapper.set_type(Some(format!("{}::{}", namespace, typename)));
+                        let tt = Some(format!("{}::{}", namespace, typename));
+                        println!("Setting {} to {}", node.to_string(), tt.as_ref().unwrap());
+                        node.wrapper.set_type(tt);
                     }
                 }
                 None => {
-                    //I am asuming everything non-ADT does
-                    //not have to be explicitly imported and is a part of the language
-                    //Subject to change TODO
+                    // I am asuming everything non-ADT does
+                    // not have to be explicitly imported and is a part of the language
+                    // Subject to change TODO
 
-                    let typename = ty.display(semantics.db).to_string();
+                    let typename = ty.display(semantics.db, displaytarget).to_string();
                     node.wrapper.set_type(Some(typename));
                 }
             },
@@ -97,89 +109,4 @@ pub fn set_types(rnode: &mut Rnode, semantics: &Semantics<'_, RootDatabase>, db:
 
         true
     });
-}
-
-#[allow(unused)]
-pub fn t(targetpath: &str) {
-    let root = Path::new(targetpath);
-    let path_buf = &AbsPathBuf::assert(root.into());
-
-    let manifest = ProjectManifest::discover_single(path_buf).unwrap();
-
-    let mut cargo_config = CargoConfig::default();
-    cargo_config.sysroot = Some(RustLibSource::Discover);
-    let workspace = ProjectWorkspace::load(
-        manifest,
-        &cargo_config,
-        &(|s| {
-            println!("At {}", s);
-        }),
-    )
-    .unwrap();
-
-    let load_cargo_config = LoadCargoConfig {
-        load_out_dirs_from_check: true,
-        prefill_caches: false,
-        with_proc_macro_server: ProcMacroServerChoice::Sysroot,
-    };
-
-    let (host, vfs, _) =
-        load_workspace(workspace, &Default::default(), &load_cargo_config).unwrap();
-
-    // Preparing running wrapper
-    let db = host.raw_database();
-    //host
-    //db.modul
-    let semantics = &mut Semantics::new(db);
-
-    for source_root_id in db.local_roots().iter() {
-        println!("Local root: {:#?}", source_root_id);
-        let source_root = db.source_root(*source_root_id);
-        //let krates = db.source_root_crates(*source_root_id);
-
-        for file_id in source_root.iter() {
-            let file = vfs.file_path(file_id);
-            println!("Walking: {}", file.as_path().expect(""));
-
-            let source_file = semantics.parse(file_id);
-            let syntax = source_file.syntax();
-
-            fn dfs(node: SyntaxNode, prefix: &str, semantics: &mut Semantics<'_, RootDatabase>) {
-                println!("infinite");
-
-                let _typename = ast::Expr::cast(node.clone())
-                    .and_then(|ex| semantics.type_of_expr(&ex.into()))
-                    .map(|ex| ex.original)
-                    .map(|og| og.display(semantics.db).to_string())
-                    .unwrap_or("[Ty ty]".to_string());
-                println!("dem");
-                let tyn = match ast::Expr::cast(node.clone()) {
-                    Some(exp) => match semantics.type_of_expr(&exp) {
-                        Some(ty) => ty.original.display(semantics.db).to_string(),
-                        None => "no type".to_string(),
-                    },
-                    _ => "No expression".to_string(),
-                };
-
-                let num_children = node.children().count();
-
-                if num_children == 0 {
-                    println!(" {}  {:#?} ({})", &(prefix.to_owned() + "--"), node.kind(), tyn);
-                } else {
-                    println!(" {}  {:#?} ({})", &(prefix.to_owned() + "+-"), node.kind(), tyn);
-                }
-                println!("here");
-                for child in node.children() {
-                    if let Some(last_child) = node.children().last() {
-                        if child == last_child {
-                            dfs(child, &(prefix.to_owned() + "  "), semantics);
-                        } else {
-                            dfs(child, &(prefix.to_owned() + "| "), semantics);
-                        }
-                    }
-                }
-            }
-            dfs(syntax.clone(), "", semantics);
-        }
-    }
 }

@@ -225,7 +225,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         //     return Box::new(CTL::True)
         // }
 
-        let mut nextctl = if snode.is_fake {
+        let mut nextctl = if snode.is_fake_branch() {
             // A fake node is a as a wrapper for a disjunction branch
 
             if snode.children.len() == 0 {

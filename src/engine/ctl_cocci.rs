@@ -280,7 +280,7 @@ fn labels_for_ctl<'a>() -> fn(
         Vec<WitnessTree<Rflow<'a>, Substitution, Predicate>>,
     )>,
 > {
-    fn oldlabelfn<'a>(
+    fn match_label<'a>(
         flow: &'a Rflow<'a>,
         p: &<Predicate as Pred>::ty,
         inherited_bindings: &Vec<&Environment>,
@@ -440,56 +440,7 @@ fn labels_for_ctl<'a>() -> fn(
         }
     }
 
-    // let nf = |p: <Predicate as Pred>::ty| {
-    //     let (p, predvar) = p;
-    //     let penv = |pp: <Predicate as Pred>::ty| match predvar {
-    //         Modif::Modif(x) => {
-    //             vec![GenericSubst::Subst(x, WB::<Rc<Rnode>>::PredVal(Modif::Modif(pp)))]
-    //         }
-    //         Modif::Unmodif(x) => {
-    //             vec![GenericSubst::Subst(x, WB::<Rc<Rnode>>::PredVal(Modif::Unmodif(pp)))]
-    //         }
-    //         Modif::Control => vec![],
-    //     };
-    //     fn conv_sub<Mvar: Clone + Eq, Val: Clone>(
-    //         sub: GenericSubst<Mvar, Val>,
-    //     ) -> GenericSubst<Mvar, WB<Val>> {
-    //         match sub {
-    //             GenericSubst::Subst(x, v) => GenericSubst::Subst(x, WB::ClassicVal(v)),
-    //             GenericSubst::NegSubst(x, v) => GenericSubst::NegSubst(x, WB::<Val>::ClassicVal(v)),
-    //         }
-    //     }
-    //     fn conv_trip<Mvar: Clone + Eq>(
-    //         s: (Predicate, Modif<MetavarName>),
-    //         env: GenericSubstList<Mvar, (Predicate, Modif<MetavarName>)>,
-    //         penv: impl FnOnce(
-    //             (Predicate, Modif<MetavarName>),
-    //         ) -> Vec<
-    //             GenericSubst<
-    //                 MetavarName,
-    //                 WrappedBinding<(Predicate, Modif<MetavarName>), Rc<Rnode>>,
-    //             >,
-    //         >,
-    //     ) -> (
-    //         (Predicate, Modif<MetavarName>),
-    //         Vec<
-    //             GenericSubst<
-    //                 Mvar,
-    //                 WrappedBinding<
-    //                     (Predicate, Modif<MetavarName>),
-    //                     (Predicate, Modif<MetavarName>),
-    //                 >,
-    //             >,
-    //         >,
-    //         Vec<(Predicate, Modif<MetavarName>)>,
-    //     ) {
-    //         todo!()
-    //         // (s, env.into_iter().map(|x| conv_sub(x)).collect_vec(), vec![])
-    //     }
-    //     // oldlabelfn(p).into_iter().map(|(a, env)| conv_trip(a, env, penv))
-    // };
-
-    return oldlabelfn;
+    return match_label;
 
     // todo!()
 }
