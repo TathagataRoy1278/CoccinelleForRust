@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 
 use clap::Parser;
-use coccinelleforrust::commons::info::{ParseError::*, EDITION};
+use coccinelleforrust::commons::info::ParseError::*;
 use coccinelleforrust::commons::util::attach_spaces_right;
 use coccinelleforrust::ctl::ctl_ast::{GenericSubst, GenericWitnessTree};
 use coccinelleforrust::debugcocci;
@@ -10,7 +10,7 @@ use coccinelleforrust::engine::ctl_cocci::{BoundValue, CWitnessTree};
 use coccinelleforrust::parsing_cocci::parse_cocci::process_cocci;
 use coccinelleforrust::parsing_rs::ast_rs::Rcode;
 use coccinelleforrust::parsing_rs::parse_rs::{processrs, processrswithsemantics};
-use coccinelleforrust::parsing_rs::type_inference::{gettypedb, set_types};
+use coccinelleforrust::parsing_rs::type_inference::set_types;
 use coccinelleforrust::{
     engine::cocci_vs_rs::MetavarBinding, engine::transformation, interface::interface::CoccinelleForRust,
     parsing_cocci::ast0::Snode, parsing_rs::ast_rs::Rnode,
@@ -18,12 +18,10 @@ use coccinelleforrust::{
 use env_logger::{Builder, Env};
 use itertools::{izip, Itertools};
 use ra_hir::{Crate, HirFileId, Semantics};
-use ra_ide::AnalysisHost;
 use ra_ide_db::FxHashSet;
 use ra_load_cargo::{load_workspace, LoadCargoConfig, ProcMacroServerChoice};
 use ra_project_model::{CargoConfig, ProjectManifest, ProjectWorkspace, RustLibSource};
-use ra_syntax::AstNode;
-use ra_vfs::{AbsPathBuf, VfsPath};
+use ra_vfs::AbsPathBuf;
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use std::borrow::Borrow;
 use std::fs::{canonicalize, DirEntry};

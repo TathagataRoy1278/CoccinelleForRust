@@ -434,8 +434,7 @@ pub fn match_nodes(
                 Mcodekind::Minus(_) | Mcodekind::Star => {
                     ienv.modifiers.minuses.push(nodeb.getpos());
                 }
-                Mcodekind::Plus => {}
-                Mcodekind::Context(_, _) => {}
+                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod => {}
             }
 
             addplustoenv(nodea, nodeb, &mut ienv);
@@ -448,8 +447,7 @@ pub fn match_nodes(
                         ienv.modifiers.minuses.push(nodeb.getpos());
                     });
                 }
-                Mcodekind::Plus => {}
-                Mcodekind::Context(_, _) => {}
+                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod => {}
             }
 
             newenvs.iter_mut().for_each(|ienv| {
@@ -463,8 +461,7 @@ pub fn match_nodes(
                 Mcodekind::Minus(_) | Mcodekind::Star => {
                     ienv.modifiers.minuses.push(nodeb.getpos());
                 }
-                Mcodekind::Plus => {}
-                Mcodekind::Context(_, _) => {}
+                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod => {}
             }
         }
     }

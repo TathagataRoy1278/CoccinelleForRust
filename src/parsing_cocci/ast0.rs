@@ -64,16 +64,26 @@ impl<'a> SnodeMutRef<'a> {
         }
     }
 
-    pub fn is_dots(&self) -> bool {
+    pub fn _is_dots(&self) -> bool {
         match self {
             SnodeMutRef::Snode(snode) => snode.is_dots,
             SnodeMutRef::Disj(_, _) => false,
         }
     }
 
-    pub fn is_comment(&self) -> bool {
+    pub fn _is_modfake(&self) -> bool {
         match self {
-            SnodeMutRef::Snode(snode) => snode.has_kind(&SyntaxKind::COMMENT),
+            SnodeMutRef::Snode(snode) => snode.is_modfake(),
+            SnodeMutRef::Disj(_, _items) => false,
+        }
+    }
+
+    pub fn _is_real_comment(&self) -> bool {
+        match self {
+            SnodeMutRef::Snode(snode) => {
+                snode.has_kind(&SyntaxKind::COMMENT)
+                    && !(snode.is_disj || snode.is_dots || !snode.is_not_fake())
+            }
             SnodeMutRef::Disj(_, _) => false,
         }
     }
@@ -129,7 +139,8 @@ impl<'a> SnodeMutRef<'a> {
 pub enum FakeData {
     VeryReal,
     DisjBranchFake,
-    DotChildFake
+    DotChildFake,
+    ModFake, // for the dummy nodes to making the plus and minus nodes siimlar
 }
 
 #[derive(PartialEq, Eq, Clone)]
@@ -172,6 +183,15 @@ impl Debug for Snode {
 }
 
 impl<'a> Snode {
+    // Comments inserted externally and not special constructs
+    pub fn is_real_comment(&self) -> bool {
+        return self.has_kind(&SyntaxKind::COMMENT) && !(self.is_dots || self.is_disj || !self.is_not_fake());
+    }
+
+    pub fn is_modfake(&self) -> bool {
+        return self.fake_data == FakeData::ModFake;
+    }
+
     pub fn is_not_fake(&self) -> bool {
         return self.fake_data == FakeData::VeryReal;
     }
@@ -235,8 +255,16 @@ impl<'a> Snode {
     /// 1. For denoting the of ... in case nothing follows after the ...
     /// 2. To denote the parent of a branch in a disjunction
     pub fn make_fake(fake: FakeData) -> Snode {
+        let wrapped = match fake {
+            FakeData::ModFake => {
+                let mut wrapped = Wrap::make_dummy();
+                wrapped.setmodkind(Modkind::FakeMod);
+                wrapped
+            }
+            _ => Wrap::make_dummy(),
+        };
         Snode {
-            wrapper: Wrap::make_dummy(),
+            wrapper: wrapped,
             is_dots: false,
             fake_data: fake,
             is_disj: false,
@@ -593,6 +621,7 @@ impl<'a> Snode {
             Mcodekind::Plus => (vec![], vec![]),
             Mcodekind::Context(p1, p2) => (p1.clone(), p2.clone()),
             Mcodekind::Star => todo!(),
+            Mcodekind::FakeMod => panic!("Should not be called"),
         }
     }
 
@@ -757,6 +786,7 @@ pub enum Mcodekind {
     Plus,
     Context(Vec<Snode>, Vec<Snode>), //pluses before and after context
     Star,
+    FakeMod,
 }
 
 impl<'a> Mcodekind {
@@ -766,6 +796,7 @@ impl<'a> Mcodekind {
             Mcodekind::Plus => Modkind::Plus,
             Mcodekind::Context(_, _) => Modkind::Context,
             Mcodekind::Star => Modkind::Star,
+            Mcodekind::FakeMod => Modkind::FakeMod,
         }
     }
 
@@ -779,6 +810,13 @@ impl<'a> Mcodekind {
     pub fn is_minus(&self) -> bool {
         match self {
             Mcodekind::Minus(_) => true,
+            _ => false,
+        }
+    }
+
+    pub fn is_plus(&self) -> bool {
+        match self {
+            Mcodekind::Plus => true,
             _ => false,
         }
     }
@@ -1192,13 +1230,9 @@ impl Wrap {
                 self.is_modded = false;
                 self.mcodekind = Mcodekind::Context(vec![], vec![])
             }
-        }
-    }
-
-    pub fn _set_ismodded(&mut self, modkind: Modkind) {
-        match modkind {
-            Modkind::Minus | Modkind::Plus => self.is_modded = true,
-            Modkind::Star | Modkind::Context => self.is_modded = false,
+            Modkind::FakeMod => {
+                self.mcodekind = Mcodekind::FakeMod;
+            }
         }
     }
 }

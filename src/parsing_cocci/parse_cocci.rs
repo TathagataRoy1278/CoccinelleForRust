@@ -16,7 +16,7 @@ use crate::{
     debugcocci,
     engine::ctl_cocci::{BoundValue, Predicate},
     parsing_cocci::{
-        ast0::{wrap_root, Mcodekind, SnodeMutRef},
+        ast0::{wrap_root, FakeData, Mcodekind, SnodeMutRef},
         disjunctions::{expand_disj, resolve_snodes},
         lexer::CocciLexer,
     },
@@ -268,7 +268,7 @@ impl Patch {
         process_dots_plus(&mut self.minus);
     }
 
-    pub fn remove_comments(&mut self) {
+    pub fn replace_mod_comments(&mut self) {
         //This removes the padding comments //****** which are
         // inserted during the handle_mods phase. They ensure that
         // The indices are maintianed when disjiunctions are resolved.
@@ -278,12 +278,21 @@ impl Patch {
             snode.children.iter_mut().for_each(|x| aux(x));
 
             // Removes comments
-            snode
-                .children
-                .retain(|i| !i.has_kind(&SyntaxKind::COMMENT) || i.is_disj || i.is_dots || !i.is_not_fake());
+            // Basically keeps nodes if they are not comments or are one of the following: disj, dots, fake-node
+            for child in snode.children.iter_mut() {
+                if child.is_real_comment() {
+                    *child = Snode::make_fake(FakeData::ModFake);
+                }
+            }
 
             // Collapses nodes
-            if snode.children.len() == 1 && !snode.is_disj && snode.is_not_fake() && !snode.is_dots {
+            if snode.children.len() == 1
+                && !snode.is_disj
+                && snode.is_not_fake()
+                && !snode.is_dots
+                && !(snode.has_kind(&SyntaxKind::BLOCK_EXPR) && snode.has_kind(&SyntaxKind::STMT_LIST))
+            {
+                // So that it doesnt collapse the top level stmtlist whose braces have been removed
                 let child = snode.children.remove(0);
                 snode.kind.extend(child.kinds());
 
@@ -323,13 +332,54 @@ impl Patch {
         striplet_aux(&mut self.minus);
     }
 
+    pub fn remove_fake_mods(&mut self) {
+        //This removes the padding comments //****** which are
+        // inserted during the handle_mods phase. They ensure that
+        // The indices are maintianed when disjiunctions are resolved.
+
+        // But why do they need to be removed?
+        fn aux(snode: &mut Snode) {
+            snode.children.iter_mut().for_each(|x| aux(x));
+
+            // Removes comments
+            snode.children.retain(|i| !i.is_modfake());
+
+            // Collapses nodes
+            if snode.children.len() == 1
+                && !snode.is_disj
+                && snode.is_not_fake()
+                && !snode.is_dots
+                && !(snode.has_kind(&SyntaxKind::BLOCK_EXPR) && snode.has_kind(&SyntaxKind::STMT_LIST))
+            {
+                let child = snode.children.remove(0);
+                snode.kind.extend(child.kinds());
+
+                snode.children = child.children;
+                snode.wrapper.setmodkind(child.wrapper.mcodekind.to_modkind());
+                snode.asttoken = child.asttoken;
+            }
+        }
+        // Only minus is done and not plus because all the information has been transferred to the minus
+        // tree from the tagplus function
+        aux(&mut self.minus);
+    }
+
+    // This is how it works
+    // We have two lists of minus and plus nodes. We loop through the two lists in the following manner
+    // At a high level, if two nodes are context nodes we advance the pointers in both the lists
+    // context and plus -> plus is advanced
+    // minus and anything -> minus is advanced. This has higher precedence than plus, thus
+    // if the there is a minus modkind, we assert that all previous pluses have already been attached
+    //
     pub fn tag_plus(&mut self) {
-        eprintln!("bokul mela");
         fn tagplus_aux<'a>(
             achildren1: Vec<SnodeMutRef<'a>>,
             bchildren1: Vec<SnodeMutRef<'a>>,
         ) -> Result<Vec<&'a mut Snode>, ()> {
-            eprintln!("====================================================");
+            // Two important variables to update manually
+            // pvec -> holds the current plus buffer
+            // lasta -> the last snode to which stuff will be attached if we run out.
+            //
             //There is no need to propagate pluses
             //because a plus cannot exist without code around it
             //when a '+' mod is written an ast is pushed at that
@@ -337,26 +387,29 @@ impl Patch {
             //statement after a minus or context code and not have it
             //in a level same as the statement above it even around braces
             let mut pvec: Vec<Snode> = vec![];
-            let mut achildren = achildren1.into_iter();
-            let mut bchildren = bchildren1.into_iter();
+            let mut achildren = achildren1.into_iter().peekable();
+            let mut bchildren = bchildren1.into_iter().peekable();
             let mut lasta = vec![];
             let mut a = achildren.next();
             let mut b = bchildren.next();
             loop {
-                eprintln!("comparing {:?}=={:?}", a, b);
+                // This is to skip the FakeNodes after processing a batch
+                // of mods is done
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
-                        if ak.is_comment() {
-                            a = achildren.next();
-                            b = Some(bk);
-                            continue;
-                        }
-                        if bk.is_comment() {
-                            a = Some(ak);
-                            b = bchildren.next();
-                            continue;
-                        }
-                        // eprintln!("Matching {:?} with {:?}", ak, bk);
+                        eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
+                        // These checks basically ignore any filler mod comments
+                        // if ak.is_modfake() {
+                        //     a = achildren.next();
+                        //     b = Some(bk);
+                        //     continue;
+                        // }
+                        // if bk.is_modfake() {
+                        //     a = Some(ak);
+                        //     b = bchildren.next();
+                        //     continue;
+                        // }
+
                         if ak.is_disj() || bk.is_disj() {
                             assert!(ak.is_disj() && bk.is_disj());
                             let disjid = ak.get_disj_id().unwrap();
@@ -384,62 +437,48 @@ impl Patch {
                             b = bchildren.next();
                         } else {
                             match (&ak.get_mcodekind(), &bk.get_mcodekind()) {
-                                (Mcodekind::Minus(_), _) => {
+                                (Mcodekind::Minus(_), Mcodekind::FakeMod) => {
                                     //minus code
-                                    //with any thing other than a plus
-                                    // // eprintln!("Comes with {:?}", pvec);
 
-                                    // pvec should be empty. because if plus is persent
-                                    // before minus the minus is consumed before
-                                    // the plus is encountered
-                                    assert_eq!(pvec.len(), 0);
+                                    let msnode = ak.get_snode().unwrap();
+                                    attach_pluses_front(msnode, pvec);
+                                    pvec = vec![];
 
-                                    // attach_pluses_front(ak, pvec);
-                                    // pvec = vec![];
-
-                                    if ak.get_snode_ref().unwrap().is_dots {
+                                    if msnode.is_dots {
                                         // This is empty because ...s arent allowed at the end of the patch *YET*
                                         lasta = vec![]
                                     } else {
-                                        lasta = vec![ak.get_snode().unwrap()];
+                                        lasta = vec![msnode];
                                     }
                                     a = achildren.next();
-                                    b = Some(bk);
+                                    if let Some(achild) = a.as_ref() {
+                                        if !achild.get_mcodekind().is_minus() {
+                                            // So context or fake
+                                            b = bchildren.next();
+                                        } else {
+                                            b = Some(bk);
+                                        }
+                                    } else {
+                                        b = Some(bk);
+                                    }
                                 }
-                                // (Mcodekind::Minus(_), Mcodekind::Minus(_)) if bk.is_dots() => {
-                                //     // for -... with -...
-
-                                //     // pvec should be empty. because if plus is persent
-                                //     // before minus the minus is consumed before
-                                //     // the plus is encountered
-                                //     assert_eq!(pvec.len(), 0);
-
-                                //     // attach_pluses_front(ak, pvec);
-                                //     // pvec = vec![];
-
-                                //     if ak.get_snode_ref().unwrap().is_dots {
-                                //         lasta = vec![]
-                                //     } else {
-                                //         lasta = vec![ak.get_snode().unwrap()];
-                                //     }
-                                //     a = achildren.next();
-                                //     b = Some(bk);
-                                // }
-                                (_, Mcodekind::Plus) => {
+                                (Mcodekind::FakeMod, Mcodekind::Plus) => {
                                     pvec.push((*bk.get_snode_ref().unwrap()).clone());
-                                    a = Some(ak);
+
                                     b = bchildren.next();
+
+                                    if let Some(bchild) = b.as_ref() {
+                                        if !bchild.get_mcodekind().is_plus() {
+                                            // So context or fakez
+                                            a = achildren.next();
+                                        } else {
+                                            a = Some(ak);
+                                        }
+                                    } else {
+                                        a = Some(ak);
+                                    }
                                 }
                                 (Mcodekind::Context(_, _), Mcodekind::Context(_, _)) => {
-                                    //context code
-                                    //with context code
-                                    // if ak.wrapper.isdisj {
-                                    //     //DISJUNCTIONS ARE THE ONLY PART
-                                    //     //WHERE PLUSES ARE ADDED TO A NODE
-                                    //     //AND NOT A TOKEN
-                                    //     ak.wrapper.mcodekind.push_pluses_front(pvec);
-                                    //     //ak.wrapper.plusesbef.extend(pvec);
-                                    // } else
                                     if ak.is_disj() || bk.is_disj() {
                                         assert!(ak.is_disj() && bk.is_disj());
                                         let disjid = ak.get_disj_id().unwrap();
@@ -481,9 +520,6 @@ impl Patch {
                                     }
                                 }
                                 (Mcodekind::Star, Mcodekind::Star) => {
-                                    // lasta = vec![ak.get_snode().unwrap()];
-                                    // a = achildren.next();
-                                    // b = bchildren.next();
                                     panic!("The star modifier is under maintainance");
                                 }
                                 (Mcodekind::Star, _) | (_, Mcodekind::Star) => {
@@ -525,9 +561,7 @@ impl Patch {
                     .into_iter()
                     .for_each(|x| attach_pluses_back(x, pvec.clone()));
                 // attach_pluses_back(lasta.unwrap().get_last_elem_mut(), pvec);
-                eprintln!(
-                    "mayabono"
-                );
+                eprintln!("mayabono");
                 return Ok(vec![]);
             } else {
                 eprintln!("biharini");
@@ -640,7 +674,9 @@ fn group_dots(snode: &Snode) -> Snode {
                 // x x ...
                 //starts with ...
                 let mut dots = Snode::make_dots(child.wrapper.mcodekind);
-                dots.children = vec![Snode::make_fake(crate::parsing_cocci::ast0::FakeData::DotChildFake)];
+                dots.children = vec![Snode::make_fake(
+                    crate::parsing_cocci::ast0::FakeData::DotChildFake,
+                )];
                 prev = None;
                 prev_dot = Some(dots);
             }
@@ -661,7 +697,9 @@ fn group_dots(snode: &Snode) -> Snode {
         (true, false) => {
             //ends with ...
             let mut dot = prev_dot.unwrap();
-            dot.children.push(Snode::make_fake(crate::parsing_cocci::ast0::FakeData::DotChildFake));
+            dot.children.push(Snode::make_fake(
+                crate::parsing_cocci::ast0::FakeData::DotChildFake,
+            ));
             nchidlren.push(dot);
         }
         (false, true) => {
@@ -699,6 +737,13 @@ pub fn handlemods(block: &Vec<&str>) -> (String, String) {
 
             plusbuf.push_str("//");
             plusbuf.push_str(&"*".repeat(to_add_line)); //to make the indices match up for both the buffers
+            plusbuf.push('\n');
+        } else if line.trim() == "-..." {
+            minusbuf.push_str(line);
+            minusbuf.push('\n');
+
+            plusbuf.push_str("//");
+            plusbuf.push_str(&"*".repeat(2)); //to make the indices match up for both the buffers
             plusbuf.push('\n');
         } else {
             plusbuf.push_str(line);
@@ -741,7 +786,9 @@ fn process_dots_plus(snode: &mut Snode) {
 fn get_body(snode: &mut Snode) {
     let stmtlist = &mut snode.children[3];
     let _bef = stmtlist.children.remove(0);
+    eprintln!("FREMOVEV _ {:?}", _bef);
     let _aft = stmtlist.children.remove(stmtlist.children.len() - 1);
+    eprintln!("FREMOVEV _ {:?}", _aft);
 }
 
 fn parse_patch_from_snode(
@@ -756,14 +803,17 @@ fn parse_patch_from_snode(
     };
 
     patch.setmetavars(metavars);
-    patch.remove_comments(); // Keep this before get_body else, it will mess it up
-                             // patch.minus.print_tree_kinds();
+    // patch.remove_comments(); // Keep this before get_body else, it will mess it up
+    // patch.minus.print_tree_kinds();
+
     get_body(&mut patch.minus);
     get_body(&mut patch.plus);
+    patch.replace_mod_comments();
     patch.striplet(hastype);
-    // patch.minus.print_tree_kinds();
-    // patch.plus.print_tree_kinds();
+    patch.minus.print_tree_kinds();
+    patch.plus.print_tree_kinds();
     patch.tag_plus();
+    patch.remove_fake_mods();
 
     let freevars = patch.get_freevars(metavars);
     // patch.minus.print_tree_kinds();
@@ -771,6 +821,9 @@ fn parse_patch_from_snode(
 
     // eprintln!("Before dots grouping");
     patch.process_dots();
+    eprintln!("{}", patch.minus.getstring());
+    patch.minus.print_tree_kinds();
+    patch.plus.print_tree_kinds();
     // eprintln!("===================================\nMINUS");
     // patch.minus.print_tree_kinds();
     // eprintln!("============PLUS");
@@ -1059,15 +1112,13 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     let mut prules = smpl_grammar::SPatchParser::new()
         .parse(&plusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
-    
-    
+
     let lexer = CocciLexer::new(&minusbuf);
     #[cfg(debug_assertions)]
     let lexer = lexer.inspect(|x| eprintln!("{:?}", x));
     let mut nrules = smpl_grammar::SPatchParser::new()
         .parse(&minusbuf, lexer)
         .expect("ERROR HANDLING NOT IMPLEMENTED");
-
 
     assert_eq!(prules.len(), nrules.len());
     let mut rules = vec![];

@@ -99,12 +99,13 @@ pub enum Modkind {
     Plus,
     Star,
     Context,
+    FakeMod, // For FakeData::ModFake s
 }
 
 impl Modkind {
     pub fn is_context(&self) -> bool {
         match self {
-            Modkind::Minus | Modkind::Plus | Modkind::Star => false,
+            Modkind::Minus | Modkind::Plus | Modkind::Star | Modkind::FakeMod => false,
             Modkind::Context => true,
         }
     }
@@ -142,7 +143,11 @@ pub const L_BROS: [SyntaxKind; 4] = [
     SyntaxKind::L_PAREN,
 ];
 
-pub const R_BROS: [SyntaxKind; 4] =
-    [SyntaxKind::R_BRACK, SyntaxKind::R_ANGLE, SyntaxKind::R_CURLY, SyntaxKind::R_PAREN];
+pub const R_BROS: [SyntaxKind; 4] = [
+    SyntaxKind::R_BRACK,
+    SyntaxKind::R_ANGLE,
+    SyntaxKind::R_CURLY,
+    SyntaxKind::R_PAREN,
+];
 
 pub const EDITION: Edition = Edition::Edition2024;
