@@ -36,9 +36,11 @@ macro_rules! check_parsed {
     ($parsed1: expr, $parsed2: expr) => {
         assert_eq!($parsed1.0, $parsed2.0);
         assert_eq!($parsed1.1, $parsed2.1);
-
-        for _ in 0..3 {
-            assert_disj(&$parsed1.2 .1, &$parsed2.2)
+        use crate::parsing_cocci::smpl_grammar::PatchBody;
+        if let PatchBody::DisjBranch(branch) = &$parsed1.2 {
+            for _ in 0..3 {
+                assert_disj(&branch.1, &$parsed2.2)
+            }
         }
     };
 }
@@ -59,7 +61,7 @@ fn parse_test1() {
         parsed[0],
         (
             "rule1",
-            vec![("expression", vec![("", "x1")])],
+            vec![("expression", vec![("", "x1", "x1")])],
             vec![DisjElem::Mod(("".to_string(), vec![]))],
         )
     );

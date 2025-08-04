@@ -120,7 +120,9 @@ impl<'c, 's> IntoIterator for &'c Combine<'s> {
     type IntoIter = CombineIterator<'c, 's>;
 
     fn into_iter(self) -> Self::IntoIter {
-        CombineIterator { stack: Vec::from([self]) }
+        CombineIterator {
+            stack: Vec::from([self]),
+        }
     }
 }
 
@@ -225,7 +227,8 @@ fn cnf<'a>(strict: bool, dep: &Combine<'a>) -> Result<CNF<'a>, ()> {
             Ok(l.into_iter()
                 .reduce(|acc, cur| {
                     big_and(
-                        cur.iter().flat_map(|x| acc.iter().map(|y| x.union(&y).cloned().collect())),
+                        cur.iter()
+                            .flat_map(|x| acc.iter().map(|y| x.union(&y).cloned().collect())),
                     )
                 })
                 .unwrap_or_else(mk_false))
@@ -350,10 +353,7 @@ fn orify<'a>(l: &BTreeSet<&'a str>) -> Regex {
     Regex::new(str.as_str()).unwrap()
 }
 
-fn interpret_cocci_git_grep<'a>(
-    strict: bool,
-    x: &Combine<'a>,
-) -> Option<(Regex, Vec<Regex>, Vec<String>)> {
+fn interpret_cocci_git_grep<'a>(strict: bool, x: &Combine<'a>) -> Option<(Regex, Vec<Regex>, Vec<String>)> {
     match x {
         True => None,
         False if strict => syntaxerror!(0, FALSE_ON_TOP_ERR),
@@ -369,9 +369,7 @@ fn interpret_cocci_git_grep<'a>(
                     .iter()
                     .map(|x| format!("\\( -e {} \\)", separated_list(" -e ", x)))
                     .collect();
-                Ok::<(regex::Regex, Vec<regex::Regex>, Vec<std::string::String>), ()>((
-                    res1, res2, res3,
-                ))
+                Ok::<(regex::Regex, Vec<regex::Regex>, Vec<std::string::String>), ()>((res1, res2, res3))
             })()
             .ok()
         }
@@ -390,8 +388,10 @@ fn interpret_idutils<'a>(dep: Combine<'a>) -> Option<Combine<'a>> {
 // -------------------------------------------------------------------------
 
 fn build_and_nested<'a>(l: BTreeSet<Combine<'a>>, x: Combine<'a>) -> Combine<'a> {
-    let mut others: BTreeSet<Combine<'a>> =
-        l.into_iter().filter(|y| if let Or(l) = y { !l.contains(&x) } else { true }).collect();
+    let mut others: BTreeSet<Combine<'a>> = l
+        .into_iter()
+        .filter(|y| if let Or(l) = y { !l.contains(&x) } else { true })
+        .collect();
     others.insert(x);
     And(Box::new(others))
 }
@@ -433,8 +433,10 @@ fn build_and<'a>(x: Combine<'a>, y: &Combine<'a>) -> Combine<'a> {
 }
 
 fn build_or_nested<'a>(l: BTreeSet<Combine<'a>>, x: Combine<'a>) -> Combine<'a> {
-    let mut others: BTreeSet<Combine<'a>> =
-        l.into_iter().filter(|y| if let And(l) = y { !l.contains(&x) } else { true }).collect();
+    let mut others: BTreeSet<Combine<'a>> = l
+        .into_iter()
+        .filter(|y| if let And(l) = y { !l.contains(&x) } else { true })
+        .collect();
     others.insert(x);
     Or(Box::new(others))
 }
@@ -475,11 +477,7 @@ fn build_or<'a>(x: Combine<'a>, y: &Combine<'a>) -> Combine<'a> {
     }
 }
 
-fn do_get_constants<'a>(
-    node: &'a Snode,
-    kwds: bool,
-    env: &HashMap<&str, Combine<'a>>,
-) -> Combine<'a> {
+fn do_get_constants<'a>(node: &'a Snode, kwds: bool, env: &HashMap<&str, Combine<'a>>) -> Combine<'a> {
     if kwds && node.is_keyword() {
         Elem(node.totokenrec())
     } else if node.has_kind(&Tag::PATH_EXPR) {
@@ -495,9 +493,9 @@ fn do_get_constants<'a>(
             True
         }
     } else if node.wrapper.isdisj {
-        node.children
-            .iter()
-            .fold(False, |acc, child: &'a Snode| build_or(acc, &do_get_constants(child, kwds, env)))
+        node.children.iter().fold(False, |acc, child: &'a Snode| {
+            build_or(acc, &do_get_constants(child, kwds, env))
+        })
     } else {
         node.children.iter().fold(False, |acc, child: &'a Snode| {
             build_and(acc, &do_get_constants(child, kwds, env))
@@ -506,7 +504,7 @@ fn do_get_constants<'a>(
 }
 
 fn find_constants<'a>(rule: &'a Rule, kwds: bool, env: &HashMap<&str, Combine<'a>>) -> Combine<'a> {
-    do_get_constants(&rule.patch.minus, kwds, env)
+    do_get_constants(&rule.body.to_patch_ref().minus, kwds, env)
 }
 
 // it would be nice if one could just abort when False
@@ -521,7 +519,7 @@ fn all_context<'a>(rule: &'a Rule) -> bool {
         }
         _ => res = false,
     };
-    worksnode_pure(&rule.patch.minus, &mut work);
+    worksnode_pure(&rule.body.to_patch_ref().minus, &mut work);
     res
 }
 
@@ -592,7 +590,11 @@ fn get_files(dir: &String) -> Vec<String> {
         .stdout(Stdio::piped())
         .output()
         .expect(&msg.as_str());
-    String::from_utf8(output.stdout).expect(&msg).lines().map(|x| x.to_string()).collect()
+    String::from_utf8(output.stdout)
+        .expect(&msg)
+        .lines()
+        .map(|x| x.to_string())
+        .collect()
 }
 
 fn call_grep(files: Vec<String>, query: Vec<String>) -> Vec<String> {
@@ -638,11 +640,7 @@ fn call_git_grep(dir: &String, query: String) -> HashSet<String> {
     }
 }
 
-pub fn do_get_files<'a>(
-    cfr: &CoccinelleForRust,
-    dir: &String,
-    rules: &'a Vec<Rule>,
-) -> Vec<String> {
+pub fn do_get_files<'a>(cfr: &CoccinelleForRust, dir: &String, rules: &'a Vec<Rule>) -> Vec<String> {
     if cfr.worth_trying == Scanner::NoScanner {
         get_files(dir)
     } else {

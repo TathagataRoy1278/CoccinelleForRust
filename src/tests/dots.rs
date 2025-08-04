@@ -36,9 +36,11 @@ macro_rules! check_parsed {
     ($parsed1: expr, $parsed2: expr) => {
         assert_eq!($parsed1.0, $parsed2.0);
         assert_eq!($parsed1.1, $parsed2.1);
-
-        for _ in 0..3 {
-            assert_disj(&$parsed1.2 .1, &$parsed2.2)
+        use crate::parsing_cocci::smpl_grammar::PatchBody;
+        if let PatchBody::DisjBranch(branch) = &$parsed1.2 {
+            for _ in 0..3 {
+                assert_disj(&branch.1, &$parsed2.2)
+            }
         }
     };
 }
@@ -54,7 +56,6 @@ fn dots_test1() {
     ";
 
     let parsed = parse!(patch);
-
     println!("{:?}", parsed);
     check_parsed!(
         parsed[0],

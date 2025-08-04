@@ -8,24 +8,40 @@ pub SPatch: Vec<RuleType<'input>> = {
     <mut s:SPatch> <r:Rule> => {s.push(r); s}
 }
 
-RuleName: (&'input str, bool) = {
-    <r: WORD> => (r, false),
+RuleName: (&'input str, &'input str) = {
+    <r: WORD> => (r, ""),
     <r: WORD> <t:WORD> => {
         assert_eq!(t, "type");
-        (r, true)
+        (r, t)
     },
 }
 
 Rule: RuleType<'input> = {
-    AT <r:RuleName> AT <h:Header> AT <lno:AT> => (r.0, h, (None, vec![]), r.1, lno+1),
-    AT <r:RuleName> AT <h:Header> AT <lno:AT> <d:Glob> => (r.0, h, (None, d), r.1, lno+1),
-    AT AT <h:Header> AT <lno:AT> => ("", h, (None, vec![]), false, lno+1),
-    AT AT <h:Header> AT <lno:AT> <d:Glob> => ("", h, (None, d), false, lno+1),
+    AT <r:RuleName> AT <h:Header> AT <lno:AT> => (r.0, h, PatchBody::from((None, vec![])), r.1, lno+1),
+    AT <r:RuleName> AT <h:Header> AT <lno:AT> <d:Glob> => (r.0, h, PatchBody::from((None, d)), r.1, lno+1),
+    AT <script:WORD> COLON <python:WORD> <r:WORD> AT AT <h:Header> <lno:AT> => {
+        assert!(python == "python" && (script=="script" || script == "initialize" || script=="finalize"), "Invalid script. Usage: @script:python rulename@ or @initialize:python rulename@ or @finalize:python rulename@...");
+        (r, h, PatchBody::from(String::new()), script, lno+1)
+    },
+    AT <script:WORD> COLON <python:WORD> <r:WORD> AT <h:Header> <lno:AT> <code:CODE> => {
+        assert!(python == "python" && (script=="script" || script == "initialize" || script=="finalize"), "Invalid script. Usage: @script:python rulename@ or @initialize:python rulename@ or @finalize:python rulename@...");
+        (r, h, PatchBody::from(code.to_owned()), script, lno+1)
+    },
+    AT AT <h:Header> AT <lno:AT> => ("", h, PatchBody::from((None, vec![])), "", lno+1),
+    AT AT <h:Header> AT <lno:AT> <d:Glob> => ("", h, PatchBody::from((None, d)), "", lno+1),
 
-    AT <r:RuleName> AT AT <lno:AT> => (r.0, vec![], (None, vec![]), r.1, lno+1),
-    AT <r:RuleName> AT AT <lno:AT> <d:Glob> => (r.0, vec![], (None, d), r.1, lno+1),
-    AT AT AT <lno:AT> => ("", vec![], (None, vec![]), false, lno+1),
-    AT AT AT <lno:AT> <d:Glob> => ("", vec![], (None, d), false, lno+1),
+    AT <r:RuleName> AT AT <lno:AT> => (r.0, vec![], PatchBody::from((None, vec![])), r.1, lno+1),
+    AT <r:RuleName> AT AT <lno:AT> <d:Glob> => (r.0, vec![], PatchBody::from((None, d)), r.1, lno+1),
+    AT <script:WORD> COLON <python:WORD> <r:WORD> AT AT <lno:AT> => {
+        assert!(python == "python" && (script=="script" || script == "initialize" || script=="finalize"), "Invalid script. Usage: @script:python rulename@ or @initialize:python rulename@ or @finalize:python rulename@...");
+        (r, vec![], PatchBody::from(String::new()), script, lno+1)
+    },
+    AT <script:WORD> COLON <python:WORD> <r:WORD> AT <lno:AT> <code:CODE> => {
+        assert!(python == "python" && (script=="script" || script == "initialize" || script=="finalize"), "Invalid script. Usage: @script:python rulename@ or @initialize:python rulename@ or @finalize:python rulename@...");
+        (r, vec![], PatchBody::from(code.to_owned()), script, lno+1)
+    },
+    AT AT AT <lno:AT> => ("", vec![], PatchBody::from((None, vec![])), "", lno+1),
+    AT AT AT <lno:AT> <d:Glob> => ("", vec![], PatchBody::from((None, d)), "", lno+1),
 }
 
 Header = {
@@ -41,11 +57,11 @@ MetavarType: &'input str = {
     WORD => <>.trim()
 }
 
-MetavarDef: Vec<(&'input str, &'input str)> = {
-    <prule:WORD> DOT <ident:WORD> => vec![(prule, ident)],
-    WORD => vec![("", <>)],
-    <mut defs:MetavarDef> COMMA <ident:WORD> => { defs.push(("", ident)); defs },
-    <mut defs:MetavarDef> COMMA <prule:WORD> DOT <ident:WORD> => { defs.push((prule, ident)); defs }
+MetavarDef: Vec<(&'input str, &'input str, &'input str)> = {
+    <prule:WORD> DOT <ident:WORD> => vec![(prule, ident, ident)],
+    WORD => vec![("", <>, <>)],
+    <mut defs:MetavarDef> COMMA <ident:WORD> => { defs.push(("", ident, ident)); defs },
+    <mut defs:MetavarDef> COMMA <prule:WORD> DOT <ident:WORD> => { defs.push((prule, ident, ident)); defs }
 }
 
 DisjBranches: Vec<DisjBranch> = {
@@ -91,6 +107,7 @@ extern {
     enum Token<'input> {
         AT => Token::AT(<usize>),
         SEMICOLON => Token::SEMICOLON,
+        COLON => Token::COLON,
         COMMA => Token::COMMA,
         DISJ_LPAREN => Token::DISJLparen,
         DISJ_RPAREN => Token::DISJRparen,
@@ -99,6 +116,7 @@ extern {
         MDOTS => Token::MinusDots,
         CODE => Token::CODE(<&'input str>),
         WORD => Token::WORD(<&'input str>),
-        DOT => Token::DOT
+        DOT => Token::DOT, 
+        TWOLEFT => Token::TWOLEFT
     }
 }

@@ -1,11 +1,46 @@
 pub type ModType = (String, Vec<Dots>); // usize are the indices where there are ellipses
 pub type RuleInfo<'a> = &'a str; //rulename as of now
-pub type RuleType<'a> = (RuleInfo<'a>, Metavars<'a>, DisjBranch, bool, usize);
+pub type RuleType<'a> = (RuleInfo<'a>, Metavars<'a>, PatchBody, &'a str, usize); //DisjBranch  because the rop level patch can be thought of as one branch
 pub type RuleNameType<'a> = (&'a str, bool);
-pub type Metavar<'a> = (&'a str, Vec<(&'a str, &'a str)>); // MetavarType, Metavars
+pub type Metavar<'a> = (&'a str, Vec<(&'a str, &'a str, &'a str)>); // MetavarType, (Parent rule, mvarname, mvar alias) The alias is only used for scripts
 pub type Metavars<'a> = Vec<Metavar<'a>>;
 pub type DisjBranch = (Option<usize>, Vec<DisjElem>);
 
+#[derive(Debug)]
+pub enum PatchBody {
+    DisjBranch(DisjBranch),
+    Python(String),
+}
+
+impl Into<DisjBranch> for PatchBody {
+    fn into(self) -> DisjBranch {
+        match self {
+            PatchBody::DisjBranch(branch) => return branch,
+            PatchBody::Python(_) => panic!("Cannot convert Python code into DisjBranch"),
+        }
+    }
+}
+
+impl Into<String> for PatchBody {
+    fn into(self) -> String {
+        match self {
+            PatchBody::Python(code) => return code,
+            PatchBody::DisjBranch(_) => panic!("Cannot convert Disjbranch into Python code"),
+        }
+    }
+}
+
+impl From<String> for PatchBody {
+    fn from(code: String) -> Self {
+        return PatchBody::Python(code);
+    }
+}
+
+impl From<DisjBranch> for PatchBody {
+    fn from(disjbranch: DisjBranch) -> Self {
+        return PatchBody::DisjBranch(disjbranch);
+    }
+}
 /// A Mod is a string of contiguous characters that dont have any disjunction in them
 /// A DisjBranches element contains vector of posisble branches
 /// Each branch is made up of a vector of DisjElems which mean that there can be
@@ -130,11 +165,15 @@ impl<'a> DisjElem {
 //     }
 // }
 
-pub fn make_metavar<'a>(t: &'a str, def: Vec<(&'a str, &'a str)>) -> Metavar<'a> {
+pub fn make_metavar<'a>(t: &'a str, def: Vec<(&'a str, &'a str, &'a str)>) -> Metavar<'a> {
     return (t, def);
 }
 
-pub fn add_metavar<'a>(mut mvars: Metavars<'a>, t: &'a str, def: Vec<(&'a str, &'a str)>) -> Metavars<'a> {
+pub fn add_metavar<'a>(
+    mut mvars: Metavars<'a>,
+    t: &'a str,
+    def: Vec<(&'a str, &'a str, &'a str)>,
+) -> Metavars<'a> {
     mvars.push((t, def));
     return mvars;
 }

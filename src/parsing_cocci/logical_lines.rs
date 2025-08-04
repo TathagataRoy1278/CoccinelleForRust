@@ -29,7 +29,7 @@ pub fn set_logilines_aux(mut prevline: usize, node: &mut Snode, mut bnos: usize)
 pub fn set_logilines(rules: &mut Vec<Rule>) {
     let mut offsetline = 0;
     for rule in rules {
-        set_logilines_aux(offsetline, &mut rule.patch.minus, 0);
-        offsetline = rule.patch.minus.wrapper.getlogilinenos().1 - 1;
+        set_logilines_aux(offsetline, &mut rule.body.to_patch_mut_ref().minus, 0);
+        offsetline = rule.body.to_patch_ref().minus.wrapper.getlogilinenos().1 - 1;
     }
 }

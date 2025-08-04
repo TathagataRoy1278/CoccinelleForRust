@@ -77,7 +77,7 @@ pub fn set_types(
                         .display(semantics.db, displaytarget)
                         .to_string();
 
-                    eprintln!("====Setting {} to {}", node.getstring(), typename);
+                    // eprintln!("====Setting {} to {}", node.getstring(), typename);
 
                     if namespace == "" {
                         node.wrapper.set_type(Some(typename));

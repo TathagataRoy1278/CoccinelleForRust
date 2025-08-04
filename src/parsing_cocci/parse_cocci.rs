@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
+use regex::Regex;
 
 use crate::{
     commons::{
@@ -16,9 +17,10 @@ use crate::{
     debugcocci,
     engine::ctl_cocci::{BoundValue, Predicate},
     parsing_cocci::{
-        ast0::{wrap_root, FakeData, Mcodekind, SnodeMutRef},
+        ast0::{wrap_root, FakeData, Mcodekind, RuleType, SnodeMutRef},
         disjunctions::{expand_disj, resolve_snodes},
         lexer::CocciLexer,
+        smpl_grammar::{DisjBranch, PatchBody},
     },
     smpl_grammar,
 };
@@ -26,8 +28,51 @@ use crate::{
 use super::{
     ast0::{MetaVar, MetavarName, MetavarType, Snode},
     disjunctions::ModRange,
-    smpl_grammar::{DisjElem, Dots},
+    smpl_grammar::Dots,
 };
+
+#[derive(Clone)]
+pub enum RuleBody {
+    PatchBody(Patch),
+    PythonBody(String),
+}
+
+impl<'a> RuleBody {
+    pub fn to_patch_ref(&'a self) -> &'a Patch {
+        match self {
+            RuleBody::PatchBody(patch) => return patch,
+            RuleBody::PythonBody(_) => panic!("Cannot convert patch to String"),
+        }
+    }
+
+    pub fn to_patch_mut_ref(&'a mut self) -> &'a mut Patch {
+        match self {
+            RuleBody::PatchBody(patch) => return patch,
+            RuleBody::PythonBody(_) => panic!("Cannot convert patch to String"),
+        }
+    }
+
+    pub fn to_python_ref(&'a self) -> &'a String {
+        match self {
+            RuleBody::PatchBody(_) => panic!("Cannot convert String to patch"),
+            RuleBody::PythonBody(code) => return code,
+        }
+    }
+
+    pub fn to_patch(self) -> Patch {
+        match self {
+            RuleBody::PatchBody(patch) => return patch,
+            RuleBody::PythonBody(_) => panic!("Cannot convert patch to String"),
+        }
+    }
+
+    pub fn to_python(self) -> String {
+        match self {
+            RuleBody::PatchBody(_) => panic!("Cannot convert String to patch"),
+            RuleBody::PythonBody(code) => return code,
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct Patch {
@@ -41,11 +86,11 @@ pub struct Rule {
     pub dependson: Dep,
     pub metavars: Vec<MetaVar>,
     pub unusedmetavars: Vec<MetaVar>,
-    pub patch: Patch,
+    pub body: RuleBody,
     pub freevars: Vec<MetaVar>,
     pub usedafter: Vec<MetaVar>,
     pub usedrules: Vec<String>,
-    pub hastype: bool,
+    pub ruletype: RuleType,
     pub ctl: GenericCtl<
         <Predicate as Pred>::ty,
         <Rc<GenericSubst<MetavarName, BoundValue>> as Subs>::Mvar,
@@ -397,7 +442,7 @@ impl Patch {
                 // of mods is done
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
-                        eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
+                        // eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
                         // These checks basically ignore any filler mod comments
                         // if ak.is_modfake() {
                         //     a = achildren.next();
@@ -544,7 +589,6 @@ impl Patch {
                         }
                     },
                     (Some(_snode), None) => {
-                        eprintln!("here");
                         break;
                     } //means only minuses are left
                     (None, None) => {
@@ -552,7 +596,6 @@ impl Patch {
                     }
                 }
             }
-            eprintln!("sure here");
             if pvec.len() != 0 {
                 //Plus statements exist after
                 //the context and need to be attached to the
@@ -561,21 +604,17 @@ impl Patch {
                     .into_iter()
                     .for_each(|x| attach_pluses_back(x, pvec.clone()));
                 // attach_pluses_back(lasta.unwrap().get_last_elem_mut(), pvec);
-                eprintln!("mayabono");
                 return Ok(vec![]);
             } else {
-                eprintln!("biharini");
                 return Ok(lasta);
             }
         }
 
         let v1 = self.minus.into_preorder_mut();
         let v2 = self.plus.into_preorder_mut();
-        eprintln!("plus preorder - {:#?}", v2);
         // // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
         tagplus_aux(v1, v2)
             .expect("[Error] Error merging plus and minus trees while parsing semantic patch.");
-        eprintln!("neil armstroing");
     }
 
     pub fn getunusedmetavars(&self, bindings: &Vec<MetaVar>) -> Vec<MetaVar> {
@@ -786,9 +825,7 @@ fn process_dots_plus(snode: &mut Snode) {
 fn get_body(snode: &mut Snode) {
     let stmtlist = &mut snode.children[3];
     let _bef = stmtlist.children.remove(0);
-    eprintln!("FREMOVEV _ {:?}", _bef);
     let _aft = stmtlist.children.remove(stmtlist.children.len() - 1);
-    eprintln!("FREMOVEV _ {:?}", _aft);
 }
 
 fn parse_patch_from_snode(
@@ -821,7 +858,6 @@ fn parse_patch_from_snode(
 
     // eprintln!("Before dots grouping");
     patch.process_dots();
-    eprintln!("{}", patch.minus.getstring());
     patch.minus.print_tree_kinds();
     patch.plus.print_tree_kinds();
     // eprintln!("===================================\nMINUS");
@@ -882,31 +918,59 @@ fn buildrule(
     currdepends: Dep,
     mut metavars: Vec<MetaVar>, //mutable because unused metavars are removed
     _blanks: usize,
-    p_patch: Vec<DisjElem>,
-    n_patch: Vec<DisjElem>,
+    pbody: PatchBody,
+    nbody: PatchBody,
     _lastruleline: usize,
-    istype: bool,
+    ruletype: RuleType,
 ) -> Rule {
-    // we can check either ppatch or npatch
-    // They should have a simillar structureS
-    // Mod mixed with Disj
+    match ruletype {
+        RuleType::Script => {
+            let script: String = pbody.into();
+            let nscript: String = nbody.into();
+            assert_eq!(
+                script, nscript,
+                "The plus and minus of the script should be equal :/"
+            );
+            return Rule {
+                name: currrulename.to_string(),
+                dependson: currdepends,
+                metavars: metavars,
+                unusedmetavars: vec![],
+                body: RuleBody::PythonBody(script),
+                freevars: vec![],
+                usedafter: vec![],
+                usedrules: vec![],
+                ruletype,
+                ctl: GenericCtl::True,
+            };
+        }
+        RuleType::Initialize => todo!(),
+        RuleType::Finalize => todo!(),
+        RuleType::Normal | RuleType::Type => {
+            // we can check either ppatch or npatch
+            // They should have a simillar structureS
+            // Mod mixed with Disj
 
-    // Here I have expanded the single Disjuntion Branch into a list of
-    // Strings along with some disjunction information and others which can
-    // be parsed by RA. These strings already have their mod operator converted
-    // to comments. So when we call wrap_root, the mods will be assigned.
-    // But here the mods still havent been distinguished. We dont have the plus/minus
-    // snodes yet.
-    let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
-    let p_snodes = expanded
+            // Here I have expanded the single Disjuntion Branch into a list of
+            // Strings along with some disjunction information and others which can
+            // be parsed by RA. These strings already have their mod operator converted
+            // to comments. So when we call wrap_root, the mods will be assigned.
+            // But here the mods still havent been distinguished. We dont have the plus/minus
+            // snodes yet.
+            let pdj: DisjBranch = pbody.into();
+            let p_patch = pdj.1;
+            let ndj: DisjBranch = nbody.into();
+            let n_patch = ndj.1;
+
+            let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
+            let p_snodes = expanded
         .into_iter()
         .map(|(raw, mut oinfo)| {
-            let (wrapped, ono) = wrap_code(currrulename, &raw, 0, istype, "plus");
+            let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "plus");
             let mut snode = wrap_root(&wrapped)
                 .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
             oinfo.update_all(ono, 0);
             oinfo.dots.iter().for_each(|d| {
-                eprintln!("plus putting {} {:?}", snode.getstring(), d);
                 if !insert_dots(&mut snode, d, 0) {
                     eprintln!("[INTERNAL ERROR] Could not insert Dot in the plus patch at position {d:?} and node {snode:?}");
                 };
@@ -916,22 +980,22 @@ fn buildrule(
             (snode, oinfo.dinfo)
         })
         .collect_vec();
-    let psnode = resolve_snodes(p_snodes);
-    // psnode.print_tree_kinds();
+            let psnode = resolve_snodes(p_snodes);
+            // psnode.print_tree_kinds();
 
-    eprintln!("npatch - {:?}", n_patch);
-    let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
-    eprintln!("expanded - {:?}", expanded);
-    let n_snodes = expanded
+            // eprintln!("npatch - {:?}", n_patch);
+            let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
+                                                                      // eprintln!("expanded - {:?}", expanded);
+            let n_snodes = expanded
         .into_iter()
         .map(|(raw, mut oinfo)| {
             // eprintln!("oinfo - {:?}", oinfo);
-            let (wrapped, ono) = wrap_code(currrulename, &raw, 0, istype, "minus");
+            let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "minus");
             let mut snode = wrap_root(&wrapped)
                 .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
             oinfo.update_all(ono, 0);
             oinfo.dots.iter().for_each(|d| {
-                eprintln!("putting {} {:?}", snode.getstring(), d);
+                // eprintln!("putting {} {:?}", snode.getstring(), d);
                 if !insert_dots(&mut snode, d, 0) {
                     eprintln!("[INTERNAL ERROR] Could not insert Dot in the minus patch at position {d:?} and node {snode:?}");
                 }
@@ -943,51 +1007,54 @@ fn buildrule(
             (snode, oinfo.dinfo)
         })
         .collect_vec();
-    eprintln!("nsnodes - {:?}", n_snodes);
-    let nsnode = resolve_snodes(n_snodes);
-    // nsnode.print_tree_kinds();
+            // eprintln!("nsnodes - {:?}", n_snodes);
+            let nsnode = resolve_snodes(n_snodes);
+            // nsnode.print_tree_kinds();
 
-    let (patch, freevars) = parse_patch_from_snode(psnode, nsnode, &metavars, istype);
+            let (patch, freevars) =
+                parse_patch_from_snode(psnode, nsnode, &metavars, ruletype == RuleType::Type);
 
-    // eprintln!("assimilated node - {}", patch.minus.getstring());
-    // patch.minus.print_tree_kinds();
-    let unused_mvars = patch.getunusedmetavars(&metavars);
+            // eprintln!("assimilated node - {}", patch.minus.getstring());
+            // patch.minus.print_tree_kinds();
+            let unused_mvars = patch.getunusedmetavars(&metavars);
 
-    for metavar in &unused_mvars {
-        eprintln!(
-            "Warning: Unused metavariable {}.{}",
-            metavar.getrulename(),
-            metavar.getname()
-        );
-        if let Some(index) = metavars.iter().position(|x| x.getname() == metavar.getname()) {
-            //All this will be optimised when using hashsets
-            metavars.remove(index);
+            for metavar in &unused_mvars {
+                eprintln!(
+                    "Warning: Unused metavariable {}.{}",
+                    metavar.getrulename(),
+                    metavar.getname()
+                );
+                if let Some(index) = metavars.iter().position(|x| x.getname() == metavar.getname()) {
+                    //All this will be optimised when using hashsets
+                    metavars.remove(index);
+                }
+            }
+
+            // for metavar in &metavars {
+            //     if metavar.getrulename() == currrulename {
+            //         debugcocci!("Freevar found- {:?}", metavar);
+            //         freevars.push(metavar.clone());
+            //     }
+            // }
+
+            let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false, &freevars);
+            // eprintln!("CTL - {}", ctl);
+            // panic!();
+
+            return Rule {
+                name: String::from(currrulename),
+                dependson: currdepends,
+                metavars: metavars,
+                unusedmetavars: unused_mvars,
+                body: RuleBody::PatchBody(patch),
+                freevars: vec![],
+                usedafter: vec![],
+                usedrules: vec![],
+                ruletype: ruletype,
+                ctl: ctl,
+            };
         }
     }
-
-    // for metavar in &metavars {
-    //     if metavar.getrulename() == currrulename {
-    //         debugcocci!("Freevar found- {:?}", metavar);
-    //         freevars.push(metavar.clone());
-    //     }
-    // }
-
-    let ctl = make_ctl_simple(&get_stmtlist(&patch.minus), false, &freevars);
-    // eprintln!("CTL - {}", ctl);
-    // panic!();
-
-    return Rule {
-        name: String::from(currrulename),
-        dependson: currdepends,
-        metavars: metavars,
-        unusedmetavars: unused_mvars,
-        patch: patch,
-        freevars: vec![],
-        usedafter: vec![],
-        usedrules: vec![],
-        hastype: istype,
-        ctl: ctl,
-    };
 }
 
 /// Gets the stmtlist for the collapsed tree
@@ -998,7 +1065,7 @@ fn get_stmtlist<'a>(snode: &'a Snode) -> &'a Snode {
 fn parse_metavars(
     rules: &Vec<Rule>,
     rulename: &str,
-    metavars: &Vec<(&str, Vec<(&str, &str)>)>,
+    metavars: &Vec<(&str, Vec<(&str, &str, &str)>)>,
 ) -> (Vec<MetaVar>, bool) {
     fn makemetavar(
         rules: &Vec<Rule>,
@@ -1037,7 +1104,7 @@ fn parse_metavars(
             has_adt_types = true;
         }
 
-        for (prule, mvar) in mvars {
+        for (prule, mvar, _alias) in mvars {
             // todo!("do something about prule");
             let mvar = mvar.trim().to_string();
             if !all_mvars.iter().any(|x| x.getname() == mvar) {
@@ -1062,17 +1129,32 @@ fn parse_metavars(
 /// it parsable
 fn replace_mods(contents: &str) -> String {
     let mut new_buf = String::new();
+    let mut inscript = false;
+    let scriptdef = Regex::new(r"^\s*@(\w+)\s+script@\s*$").unwrap();
+    let normaldef = Regex::new(r"^@(\w+)@$").unwrap();
+
     for line in contents.lines() {
-        match line.chars().next() {
-            Some('+') => new_buf.push_str(&format!("{}{}{}\n", PLUS_MOD_START, &line[1..], PLUS_MOD_END)),
-            Some('-') if line[1..].trim().eq("...") => {
-                //checks for -...
-                new_buf.push_str("-...\n");
+        if scriptdef.is_match(line) {
+            inscript = true;
+        } else if normaldef.is_match(line) {
+            inscript = false
+        }
+        if !inscript {
+            match line.chars().next() {
+                Some('+') => new_buf.push_str(&format!("{}{}{}\n", PLUS_MOD_START, &line[1..], PLUS_MOD_END)),
+                Some('-') if line[1..].trim().eq("...") => {
+                    //checks for -...
+                    new_buf.push_str("-...\n");
+                }
+                Some('-') => {
+                    new_buf.push_str(&format!("{}{}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END))
+                }
+                Some('*') => {
+                    new_buf.push_str(&format!("{}{}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END))
+                }
+                Some(_) => new_buf.push_str(&format!("{line}\n")),
+                None => new_buf.push('\n'),
             }
-            Some('-') => new_buf.push_str(&format!("{}{}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END)),
-            Some('*') => new_buf.push_str(&format!("{}{}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END)),
-            Some(_) => new_buf.push_str(&format!("{line}\n")),
-            None => new_buf.push('\n'),
         }
     }
     return new_buf;
@@ -1130,8 +1212,8 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
 
         // Some extra work is done as the header is parsed twice
         // Blame my shortsightedness ugh
-        let (_, _, p_patch, _, _) = prule;
-        let (rulename, metavars, n_patch, istype, patch_offset) = nrule;
+        let (_, _, pbody, _, _) = prule;
+        let (rulename, metavars, nbody, ruletype, patch_offset) = nrule;
 
         //For a given rule this should be the same
         let (metavars, has_adt_types) = parse_metavars(&rules, rulename, &metavars);
@@ -1142,10 +1224,10 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
             Dep::None,
             metavars,
             patch_offset,
-            p_patch.1,
-            n_patch.1,
+            pbody,
+            nbody,
             0,
-            istype,
+            RuleType::from(ruletype),
         );
 
         rules.iter_mut().for_each(|x| {

@@ -14,6 +14,8 @@ pub enum Token<'input> {
     SEMICOLON,
     DISJLparen,
     DISJRparen,
+    TWOLEFT,
+    COLON,
     CODE(&'input str),
     WORD(&'input str),
 }
@@ -61,6 +63,7 @@ impl<'input> Iterator for CocciLexer<'input> {
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.in_header > 0 {
+            // Means in header
             let mut inword: bool = false;
             loop {
                 self.col += 1;
@@ -94,6 +97,12 @@ impl<'input> Iterator for CocciLexer<'input> {
                             Token::SEMICOLON,
                             (self.line, self.col),
                         )))
+                    }
+                    Some((_, ':')) => {
+                        return Some(Ok(((self.line, self.col), Token::COLON, (self.line, self.col))))
+                    }
+                    Some((bytes, '<')) if self.stream.as_bytes()[bytes + 1] as char == '<' => {
+                        return Some(Ok(((self.line, self.col), Token::TWOLEFT, (self.line, self.col))));
                     }
                     Some((_, '\n')) => {
                         self.col = 0;

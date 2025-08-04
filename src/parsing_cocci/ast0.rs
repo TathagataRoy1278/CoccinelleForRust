@@ -20,6 +20,28 @@ pub struct SyntaxErrInfo {
     pub col: u32,
 }
 
+#[derive(PartialEq, Eq, Clone)]
+pub enum RuleType {
+    Script,
+    Type,
+    Initialize,
+    Finalize,
+    Normal,
+}
+
+impl From<&str> for RuleType {
+    fn from(value: &str) -> Self {
+        match value {
+            "script" => RuleType::Script,
+            "type" => RuleType::Type,
+            "initialize" => RuleType::Initialize,
+            "finalize" => RuleType::Finalize,
+            "" => RuleType::Normal,
+            _ => panic!("Cannot convert type. Please use script, type, initialize or finalize."),
+        }
+    }
+}
+
 impl Display for SyntaxErrInfo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(

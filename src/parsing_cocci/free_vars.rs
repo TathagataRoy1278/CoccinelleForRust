@@ -82,9 +82,9 @@ fn collect_plus_refs(mut root: &mut Snode) -> HashSet<MetaVar> {
 fn classify_rule_variables(rule: &mut Rule, used_after: &mut Vec<MetaVar>) {
     let curname = &rule.name;
 
-    let (unitarynames, nonunitarynames) =
-        collect_minus_refs_unitary_nonunitary(&mut rule.patch.minus);
-    let inplus = collect_plus_refs(&mut rule.patch.minus);
+    let patch = &mut rule.body.to_patch_mut_ref();
+    let (unitarynames, nonunitarynames) = collect_minus_refs_unitary_nonunitary(&mut patch.minus);
+    let inplus = collect_plus_refs(&mut patch.minus);
 
     let mut saved: HashSet<MetaVar> = inplus.clone(); // Either this has to be cloned or
                                                       // !inplus.contains(&r) needs to be replaced b with !saved.contains(&r)

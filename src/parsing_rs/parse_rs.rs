@@ -94,7 +94,7 @@ fn pretty_print_errors(errors: &[SyntaxError], code: &str, lindex: &LineIndex) -
 pub fn parse_stmts_snode(contents: &str) -> Vec<Snode> {
     let wrap = format!("@@\n@@\n{}", contents);
     let rule = process_cocci(&wrap).0.remove(0);
-    let mut node = rule.patch.minus;
+    let mut node = rule.body.to_patch().minus;
 
     let node = node
         .children
