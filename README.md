@@ -62,6 +62,13 @@ Example - `cfr -c patch.cocci myproject/src/`
     -V, --version
             Print version
 
+## Dependancies
+
+Please check cargo.toml.
+
+Python:
+        - pyo3 crate
+
 ## Joining the mailing list
 
 Email `subscribe cfr FirstName LastName` to `sympa_inria@inria.fr` to join the cfr mailing list.

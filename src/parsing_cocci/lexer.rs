@@ -131,7 +131,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                         }
 
                         let c = self.stream.as_bytes()[bytes + 1] as char;
-                        if c == ' ' || c == '\t' || c == '@' || c == ';' || c == ',' || c == '\n' || c == '.'
+                        if c == ' ' || c == '\t' || c == '@' || c == ';' || c == ',' || c == '\n' || c == '.' || c == ':'
                         {
                             return Some(Ok((
                                 (self.line, self.col),

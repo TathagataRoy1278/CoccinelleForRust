@@ -12,6 +12,8 @@ pub enum PatchBody {
     Python(String),
 }
 
+impl PatchBody {}
+
 impl Into<DisjBranch> for PatchBody {
     fn into(self) -> DisjBranch {
         match self {
@@ -164,6 +166,15 @@ impl<'a> DisjElem {
 //         }
 //     }
 // }
+
+pub fn make_metavar_inherited<'a>(def: (&'a str, &'a str, &'a str)) -> Metavar<'a> {
+    return ("", vec![def]);
+}
+
+pub fn add_metavar_inherited<'a>(mut mvars: Metavars<'a>, def: (&'a str, &'a str, &'a str)) -> Metavars<'a> {
+    mvars.push(("", vec![def]));
+    return mvars;
+}
 
 pub fn make_metavar<'a>(t: &'a str, def: Vec<(&'a str, &'a str, &'a str)>) -> Metavar<'a> {
     return (t, def);

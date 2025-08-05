@@ -41,7 +41,8 @@ impl<'a> MetavarBinding {
         return MetavarBinding {
             metavarinfo: MetavarName {
                 rulename: rname,
-                varname: varname,
+                varname: varname.to_string(),
+                alias: varname,
             },
             rnode: Rc::new(rnode),
             neg: false,
@@ -283,11 +284,10 @@ impl<'a, 'b> Looper {
                 if metavar.isinherited() {
                     let mut new_envs = vec![];
                     for env in inherited_environments {
-                        if env
-                            .bindings
-                            .iter()
-                            .any(|x| (x.metavarinfo == metavar.getminfo().0) && x.rnode.equals(&node2))
-                        {
+                        if env.bindings.iter().any(|x| {
+                            (x.metavarinfo.matches_mvar(&metavar.getminfo().0))
+                                && x.rnode.equals(&node2)
+                        }) {
                             new_envs.push((*env).clone());
                         }
                     }

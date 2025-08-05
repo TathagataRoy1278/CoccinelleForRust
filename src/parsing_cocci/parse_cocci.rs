@@ -66,10 +66,10 @@ impl<'a> RuleBody {
         }
     }
 
-    pub fn to_python(self) -> String {
+    pub fn to_python(&self) -> String {
         match self {
             RuleBody::PatchBody(_) => panic!("Cannot convert String to patch"),
-            RuleBody::PythonBody(code) => return code,
+            RuleBody::PythonBody(code) => return code.to_string(),
         }
     }
 }
@@ -924,7 +924,7 @@ fn buildrule(
     ruletype: RuleType,
 ) -> Rule {
     match ruletype {
-        RuleType::Script => {
+        RuleType::Script | RuleType::Initialize | RuleType::Finalize => {
             let script: String = pbody.into();
             let nscript: String = nbody.into();
             assert_eq!(
@@ -944,8 +944,6 @@ fn buildrule(
                 ctl: GenericCtl::True,
             };
         }
-        RuleType::Initialize => todo!(),
-        RuleType::Finalize => todo!(),
         RuleType::Normal | RuleType::Type => {
             // we can check either ppatch or npatch
             // They should have a simillar structureS
@@ -1181,7 +1179,7 @@ fn preprocess(s: &str) -> String {
 }
 
 // fn parse_simple(contents: &str) -> Result<Snode, String> {}
-pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
+pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool, bool) {
     let contents = &preprocess(contents);
     let contents = &replace_mods(&contents);
     let (plusbuf, minusbuf) = handlemods(&contents.lines().collect_vec());
@@ -1205,6 +1203,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
     assert_eq!(prules.len(), nrules.len());
     let mut rules = vec![];
     let mut hastypes = false;
+    let mut hasscripts = false;
 
     for _ in 0..prules.len() {
         let prule = prules.remove(0);
@@ -1218,6 +1217,8 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
         //For a given rule this should be the same
         let (metavars, has_adt_types) = parse_metavars(&rules, rulename, &metavars);
         hastypes |= has_adt_types;
+        let ruletype = RuleType::from(ruletype);
+        hasscripts |= ruletype.is_script();
 
         let newrule = buildrule(
             rulename,
@@ -1227,7 +1228,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
             pbody,
             nbody,
             0,
-            RuleType::from(ruletype),
+            ruletype,
         );
 
         rules.iter_mut().for_each(|x| {
@@ -1254,5 +1255,5 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool) {
 
         rules.push(newrule);
     }
-    (rules, hastypes, false)
+    (rules, hastypes, false, hasscripts)
 }

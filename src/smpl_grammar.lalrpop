@@ -19,11 +19,11 @@ RuleName: (&'input str, &'input str) = {
 Rule: RuleType<'input> = {
     AT <r:RuleName> AT <h:Header> AT <lno:AT> => (r.0, h, PatchBody::from((None, vec![])), r.1, lno+1),
     AT <r:RuleName> AT <h:Header> AT <lno:AT> <d:Glob> => (r.0, h, PatchBody::from((None, d)), r.1, lno+1),
-    AT <script:WORD> COLON <python:WORD> <r:WORD> AT AT <h:Header> <lno:AT> => {
+    AT <script:WORD> COLON <python:WORD> <r:WORD> AT <h:Header> AT <lno:AT> => {
         assert!(python == "python" && (script=="script" || script == "initialize" || script=="finalize"), "Invalid script. Usage: @script:python rulename@ or @initialize:python rulename@ or @finalize:python rulename@...");
         (r, h, PatchBody::from(String::new()), script, lno+1)
     },
-    AT <script:WORD> COLON <python:WORD> <r:WORD> AT <h:Header> <lno:AT> <code:CODE> => {
+    AT <script:WORD> COLON <python:WORD> <r:WORD> AT <h:Header> AT <lno:AT> <code:CODE> => {
         assert!(python == "python" && (script=="script" || script == "initialize" || script=="finalize"), "Invalid script. Usage: @script:python rulename@ or @initialize:python rulename@ or @finalize:python rulename@...");
         (r, h, PatchBody::from(code.to_owned()), script, lno+1)
     },
@@ -36,7 +36,7 @@ Rule: RuleType<'input> = {
         assert!(python == "python" && (script=="script" || script == "initialize" || script=="finalize"), "Invalid script. Usage: @script:python rulename@ or @initialize:python rulename@ or @finalize:python rulename@...");
         (r, vec![], PatchBody::from(String::new()), script, lno+1)
     },
-    AT <script:WORD> COLON <python:WORD> <r:WORD> AT <lno:AT> <code:CODE> => {
+    AT <script:WORD> COLON <python:WORD> <r:WORD> AT AT <lno:AT> <code:CODE> => {
         assert!(python == "python" && (script=="script" || script == "initialize" || script=="finalize"), "Invalid script. Usage: @script:python rulename@ or @initialize:python rulename@ or @finalize:python rulename@...");
         (r, vec![], PatchBody::from(code.to_owned()), script, lno+1)
     },
@@ -50,7 +50,9 @@ Header = {
 
 MetavarDecls: Vec<Metavar<'input>> = {
     <t:MetavarType> <def:MetavarDef> SEMICOLON => vec![make_metavar(t, def)],
-    <decls:MetavarDecls> <mty: MetavarType> <def:MetavarDef> SEMICOLON => add_metavar(decls, mty, def)
+    <alias:WORD> TWOLEFT <prule:WORD> DOT <mvar:WORD> SEMICOLON => vec![make_metavar_inherited((prule, mvar, alias))],
+    <decls:MetavarDecls> <mty: MetavarType> <def:MetavarDef> SEMICOLON => add_metavar(decls, mty, def),
+    <decls:MetavarDecls> <alias:WORD> TWOLEFT <prule:WORD> DOT <mvar:WORD> SEMICOLON => add_metavar_inherited(decls, (prule, mvar, alias)),
 }
 
 MetavarType: &'input str = {

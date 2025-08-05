@@ -4,9 +4,15 @@ use std::{
     borrow::Borrow,
     cmp::{max, min},
     collections::HashSet,
+    ffi::CStr,
+    fs,
 };
 
 use itertools::Itertools;
+use pyo3::{
+    types::{IntoPyDict, PyAnyMethods, PyDict, PyModule, PyModuleMethods},
+    PyResult, Python,
+};
 
 use crate::{
     commons::{
@@ -29,6 +35,7 @@ use crate::{
         control_flow::asts_to_flow,
         parse_rs::processrs,
     },
+    python::pyengine::PyEngine,
 };
 
 use super::{cocci_vs_rs::Environment, ctl_cocci::CWitnessTree};
@@ -215,73 +222,115 @@ pub fn transformrnodes(
 
     let mut saved_environments: Vec<Environment> = vec![];
     for rule in rules {
-        // debugcocci!("Rule: {}, freevars: {:?}", rule.name, rule.freevars);
-        debugcocci!(
-            "Applying rule {}. Saved Environments : {:?}",
-            rule.name,
-            &saved_environments
-        );
-        // debugcocci!("Expanded bindings: {:?}", expandedbindings);
-        let mut rnodes = transformed_code.0.into_iter().map(|x| vec![x]).collect_vec();
-        let flows = asts_to_flow(&rnodes);
-        let mut forests = vec![];
-        // let filtered_bindings = getfiltered(
-        //     rule.metavars.iter().filter(|p| p.isinherited()).collect_vec(),
-        //     &saved_environments,
-        // );
+        match rule.ruletype {
+            crate::parsing_cocci::ast0::RuleType::Initialize => todo!(),
+            crate::parsing_cocci::ast0::RuleType::Script => {
+                // let pyengine = pyengine.expect("[Internal Error] Python runtime not initialized.");
 
-        // let newly_constructed_bindings = construct_mvars(rule, saved_environments);
+                let _: PyResult<()> = Python::with_gil(|py| {
+                    let main = PyModule::import(py, "__main__")?;
+                    let globals = main.dict();
 
-        flows.iter().for_each(|flow| {
-            let triples = processctl(&rule.ctl, &flow, &saved_environments.iter().collect_vec(), debug);
-            // eprintln!("triples - {:#?}", triples);
-            let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
-            let forest = forest
-                .into_iter()
-                .map(|tree| tree.into_iter().map(|wit| wittoenv(&wit)).collect_vec())
-                .collect_vec();
+                    // 2) Prepare a fresh locals dict
+                    let locals = PyDict::new(py);
 
-            forests.push(forest);
-        });
-        // eprintln!("forests - {:#?}", forests);
+                    let ic = rule.body.to_python();
 
-        forests.iter().enumerate().for_each(|(i, forest)| {
-            transformrnode(forest, &mut rnodes[i][0]);
-        });
+                    let indented = ic
+                        .lines()
+                        .map(|line| format!("    {}", line))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    let mut wrapped = format!(
+                        "def {}():\n{}\n    return locals()\n\nlocalvars = {}()",
+                        rule.name, indented, rule.name
+                    );
+                    debugcocci!("{} code - \n{}", rule.name, wrapped);
+                    wrapped.push('\0');
+                    let python_code = CStr::from_bytes_with_nul(wrapped.as_str().as_bytes())
+                        .expect("Could not convert to cstr");
 
-        remove_foreign_bindings(&mut forests, rule);
-        save_bindings(&mut saved_environments, forests, rule);
-        debugcocci!(
-            "Saved Bindings after Rule {} -> {:?}",
-            rule.name,
-            saved_environments
-        );
+                    let _ = py.run(python_code, Some(&globals), Some(&locals));
+                    eprintln!("gloabals - {:?}", locals);
+                    let locals = locals.get_item("localvars").expect("Could not find localvars.");
+                    let localdict = locals.downcast::<PyDict>()?;
 
-        let transformedstring = rnodes.iter().fold(String::new(), |mut acc, rnode| {
-            acc.push_str(&rnode[0].getunformatted());
-            acc
-        });
-
-        transformed_code = match processrs(&transformedstring) {
-            Ok(node) => node,
-            Err(errors) => {
-                return Err(ParseError::RULEERROR(
-                    rule.name.clone(),
-                    errors,
-                    transformedstring,
-                ));
-                //this error is thrown if a previous transformation does
-                //some weird syntactically wrong transformation
+                    eprintln!("locals - {:?}", localdict);
+                    Ok(())
+                });
             }
-        };
+            crate::parsing_cocci::ast0::RuleType::Finalize => todo!(),
+            crate::parsing_cocci::ast0::RuleType::Normal | crate::parsing_cocci::ast0::RuleType::Type => {
+                // debugcocci!("Rule: {}, freevars: {:?}", rule.name, rule.freevars);
+                debugcocci!(
+                    "Applying rule {}. Saved Environments : {:?}",
+                    rule.name,
+                    &saved_environments
+                );
+                // debugcocci!("Expanded bindings: {:?}", expandedbindings);
+                let mut rnodes = transformed_code.0.into_iter().map(|x| vec![x]).collect_vec();
+                let flows = asts_to_flow(&rnodes);
+                let mut forests = vec![];
+                // let filtered_bindings = getfiltered(
+                //     rule.metavars.iter().filter(|p| p.isinherited()).collect_vec(),
+                //     &saved_environments,
+                // );
 
-        //TODO this part can be improved. instead of reparsing the whole string
-        //we modify rnode.finalizetransformation() such that in addition to doing
-        //transformations it also deals with the character positions properly,
-        //updating them in the new code for the minuses to work
-        //removes unneeded and duplicate bindings
-        if show_graph {
-            show_ctl_graph()
+                // let newly_constructed_bindings = construct_mvars(rule, saved_environments);
+
+                flows.iter().for_each(|flow| {
+                    let triples =
+                        processctl(&rule.ctl, &flow, &saved_environments.iter().collect_vec(), debug);
+                    // eprintln!("triples - {:#?}", triples);
+                    let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
+                    let forest = forest
+                        .into_iter()
+                        .map(|tree| tree.into_iter().map(|wit| wittoenv(&wit)).collect_vec())
+                        .collect_vec();
+
+                    forests.push(forest);
+                });
+                // eprintln!("forests - {:#?}", forests);
+
+                forests.iter().enumerate().for_each(|(i, forest)| {
+                    transformrnode(forest, &mut rnodes[i][0]);
+                });
+
+                remove_foreign_bindings(&mut forests, rule);
+                save_bindings(&mut saved_environments, forests, rule);
+                debugcocci!(
+                    "Saved Bindings after Rule {} -> {:?}",
+                    rule.name,
+                    saved_environments
+                );
+
+                let transformedstring = rnodes.iter().fold(String::new(), |mut acc, rnode| {
+                    acc.push_str(&rnode[0].getunformatted());
+                    acc
+                });
+
+                transformed_code = match processrs(&transformedstring) {
+                    Ok(node) => node,
+                    Err(errors) => {
+                        return Err(ParseError::RULEERROR(
+                            rule.name.clone(),
+                            errors,
+                            transformedstring,
+                        ));
+                        //this error is thrown if a previous transformation does
+                        //some weird syntactically wrong transformation
+                    }
+                };
+
+                //TODO this part can be improved. instead of reparsing the whole string
+                //we modify rnode.finalizetransformation() such that in addition to doing
+                //transformations it also deals with the character positions properly,
+                //updating them in the new code for the minuses to work
+                //removes unneeded and duplicate bindings
+                if show_graph {
+                    show_ctl_graph()
+                }
+            }
         }
     }
     return Ok(transformed_code);

@@ -11,6 +11,7 @@ use coccinelleforrust::parsing_cocci::parse_cocci::process_cocci;
 use coccinelleforrust::parsing_rs::ast_rs::Rcode;
 use coccinelleforrust::parsing_rs::parse_rs::{processrs, processrswithsemantics};
 use coccinelleforrust::parsing_rs::type_inference::set_types;
+use coccinelleforrust::python::pyengine::init_python;
 use coccinelleforrust::{
     engine::cocci_vs_rs::MetavarBinding, engine::transformation, interface::interface::CoccinelleForRust,
     parsing_cocci::ast0::Snode, parsing_rs::ast_rs::Rnode,
@@ -271,10 +272,14 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
     let patchstring = fs::read_to_string(&args.coccifile).expect("Could not read file.");
 
     //Running this once in to check if the patch is valid
-    let (_, needs_types, _) = process_cocci(&patchstring);
+    let (_, needs_types, _, _) = process_cocci(&patchstring);
 
     if needs_types {
-        let (rules, _, _) = process_cocci(&patchstring);
+        let (rules, _, _, hasscripts) = process_cocci(&patchstring);
+
+        if hasscripts {
+            init_python();
+        }
 
         let target_paths = files.iter().map(|x| PathBuf::from(x.clone())).collect_vec();
         let targetpath = &target_paths[0]; //Just taking one file. I am assuming all files must be in the same cargo project
@@ -385,7 +390,10 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
             if args.verbose {
                 eprintln!("Processing {}", targetpath);
             }
-            let (rules, _, hasstars) = process_cocci(&patchstring);
+            let (rules, _, hasstars, hasscripts) = process_cocci(&patchstring);
+            if hasscripts {
+                init_python();
+            }
 
             let rcode =
                 fs::read_to_string(&targetpath).expect(&format!("{} {}", "Could not read file", targetpath));

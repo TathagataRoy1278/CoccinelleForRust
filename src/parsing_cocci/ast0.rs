@@ -29,6 +29,15 @@ pub enum RuleType {
     Normal,
 }
 
+impl RuleType {
+    pub fn is_script(&self) -> bool {
+        match self {
+            RuleType::Script | RuleType::Initialize | RuleType::Finalize => true,
+            RuleType::Normal | RuleType::Type => false,
+        }
+    }
+}
+
 impl From<&str> for RuleType {
     fn from(value: &str) -> Self {
         match value {
@@ -660,6 +669,7 @@ impl<'a> Snode {
 pub struct MetavarName {
     pub rulename: String,
     pub varname: String,
+    pub alias: String,
 }
 
 impl MetavarName {
@@ -667,6 +677,7 @@ impl MetavarName {
         MetavarName {
             rulename: String::from(""),
             varname: String::from("_v"),
+            alias: String::from("_v"),
         }
     }
 
@@ -677,8 +688,13 @@ impl MetavarName {
     pub fn new(name: String) -> MetavarName {
         MetavarName {
             rulename: String::new(),
-            varname: name,
+            varname: name.to_string(),
+            alias: name,
         }
+    }
+
+    pub fn matches_mvar(&self, other: &Self) -> bool {
+        self.rulename == other.rulename && self.varname == other.varname
     }
 }
 
@@ -1016,6 +1032,7 @@ impl MetaVar {
             MetavarName {
                 rulename: rulename.to_string(),
                 varname: name.to_string(),
+                alias: name.to_string(),
             },
             KeepBinding::UNITARY,
             isinherited,

@@ -1,6 +1,5 @@
-use pyo3::prelude::*;
-use pyo3::types::PyDict;
-use std::sync::{Arc, Mutex};
+use pyo3::{ffi::c_str, prelude::*};
+use std::{ffi::CStr, sync::{Arc, Mutex}};
 
 /// Shared Python engine that serializes access and keeps global state.
 #[derive(Clone)]
@@ -17,4 +16,21 @@ impl PyEngine {
             inner: Arc::new(Mutex::new(())),
         }
     }
+}
+pub fn init_python() -> PyResult<()> {
+    pyo3::prepare_freethreaded_python();
+    Python::with_gil(|py| {
+        let _: PyResult<()> = py.run(
+            c_str!(
+                "
+class Coccinelle:
+    pass
+
+coccinelle = Coccinelle()"
+            ),
+            None,
+            None,
+        );
+        Ok(())
+    })
 }
