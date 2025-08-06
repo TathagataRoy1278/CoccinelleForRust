@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
+use itertools::Itertools;
 use ra_ide_db::line_index::LineIndex;
 use ra_parser::SyntaxKind;
 use ra_syntax::{NodeOrToken, SourceFile, SyntaxElement, SyntaxNode, SyntaxToken};
@@ -22,7 +23,10 @@ fn ttree_to_expr_list(
     modkind: Modkind,
     whitespace: String,
     gindex: &mut usize,
-) -> Result<(Vec<Snode>, Modkind), String> {
+) -> Result<(Snode, Modkind), String> {
+    let tt = tt.trim().to_string();
+    let tt = &tt[1..tt.len() - 1];
+    debugcocci!("{:?}", tt);
     let wrapped = format!(
         "fn func() {{
             fcall({})
@@ -30,6 +34,7 @@ fn ttree_to_expr_list(
         tt
     );
 
+    debugcocci!("{}", wrapped);
     let lindex = LineIndex::new(&wrapped);
 
     let parse = SourceFile::parse(&wrapped, EDITION);
@@ -52,7 +57,14 @@ fn ttree_to_expr_list(
 
     let root = parse.syntax_node();
 
-    let (mut rnode, modkind) = work_node(&lindex, SyntaxElement::Node(root), modkind, whitespace, gindex);
+    let (mut rnode, modkind) = work_node(
+        &lindex,
+        SyntaxElement::Node(root),
+        modkind,
+        whitespace,
+        gindex,
+        false,
+    );
 
     let mut args = rnode //souuce, fn
         .children[3] //blockexpr, stmtlist
@@ -61,8 +73,8 @@ fn ttree_to_expr_list(
         .remove(1); //arglist
 
     //removing sorrounding brackets of fcall
-    args.children.remove(0);
-    args.children.remove(args.children.len() - 1);
+    // args.children.remove(0);
+    // args.children.remove(args.children.len() - 1);
 
     let info = args.children[0].wrapper.info.clone();
 
@@ -74,8 +86,9 @@ fn ttree_to_expr_list(
             node.wrapper.info.pos_info.subtract(info.pos_info.clone());
         })
     });
+    args.wrapper.set_pos_to_children(&args.children);
 
-    return Ok((args.children, modkind));
+    return Ok((args, modkind));
 
     //let exprlist = node.chil;
 }
@@ -88,12 +101,35 @@ fn ttree_to_expr_list(
 //     false
 // }
 
+pub fn copy_offsets_to_tokens(a: &mut Snode, b: &Snode) {
+    let tmp = a.getstring();
+    let atokens = a
+        .into_preorder_mut()
+        .into_iter()
+        .map(|x| x.get_snode().unwrap())
+        .collect_vec();
+    let btokens = b.into_preorder();
+
+    assert_eq!(
+        atokens.len(),
+        btokens.len(),
+        "[INTERNAL ERROR] After conversion of macro token tree to exprlist, the number of tokens differ.\n{:?}-{}\n{:?}-{}",
+        atokens, tmp,
+        btokens, b.getstring()
+    );
+
+    for (a, b) in std::iter::zip(atokens.into_iter(), btokens.iter()) {
+        a.wrapper.info.pos_info.set(b.wrapper.info.pos_info.clone());
+    }
+}
+
 pub fn work_node<'a>(
     lindex: &LineIndex,
     node: SyntaxElement,
     gmodkind: Modkind,
     whitespace: String,
     gindex: &mut usize,
+    force_ignore_token_tree: bool,
 ) -> (Snode, Modkind) {
     let wrap_node = &|lindex: &LineIndex,
                       node: SyntaxElement,
@@ -163,40 +199,7 @@ pub fn work_node<'a>(
                 for child in node.children_with_tokens() {
                     // // eprintln!("next {:?}", child.kind());
                     match child.kind() {
-                        /* */
-                        // Tag::COMMENT => {
-                        //     // let commlen: usize = child.text_range().len().into();
-                        //     let commstr = child.to_string();
-                        //     if commstr == MINUS_MOD_START
-                        //         || commstr == MINUS_MOD_END
-                        //         || commstr == PLUS_MOD_START
-                        //         || commstr == PLUS_MOD_END
-                        //     // && lindex.line_col(child.text_range().start()).col == 0
-                        //     {
-                        //         //checks for /*??*/ modifiers
-                        //         modkind = get_modkind(&commstr);
-                        //         //in the next iteration the node gets the modkind
-                        //     } else if child.to_string().eq(WILDCARD) {
-                        //         let mut wc =
-                        //             Snode::make_dots(super::ast0::Mcodekind::Context(vec![], vec![])); //the mcode here is just a dummy
-
-                        //         // if !modkind.is_context() {
-                        //         //     wc.wrapper.is_modded = true;
-                        //         // }
-                        //         // turning on is_modded in wrapper is taken care of
-                        //         // inside the setmodkind function
-                        //         wc.wrapper.setmodkind(modkind);
-                        //         children.push(wc);
-                        //         modkind = Modkind::Context;
-                        //         whitespace.push_str(&child.to_string());
-                        //     } else {
-                        //         // Comment by user
-                        //         whitespace.push_str(&child.to_string());
-                        //     }
-                        // }
-                        Tag::TOKEN_TREE
-                            if children.len() >= 2 // ..., Ident, Bang, ...
-                                && children[children.len() - 2].getstring() != COCCI_DISJ_ID =>
+                        Tag::TOKEN_TREE if !force_ignore_token_tree =>
                         //checks if the currently processed macro is a disj
                         {
                             let (mut exprlist, tmpm) = match ttree_to_expr_list(
@@ -207,7 +210,7 @@ pub fn work_node<'a>(
                             ) {
                                 Ok(exprlist) => exprlist,
                                 Err(_) => {
-                                    let ret = work_node(lindex, child, modkind, whitespace, s_index);
+                                    let ret = work_node(lindex, child, modkind, whitespace, s_index, true);
                                     whitespace = String::new();
                                     modkind = ret.1;
                                     children.push(ret.0);
@@ -217,24 +220,19 @@ pub fn work_node<'a>(
                             whitespace = String::new();
 
                             modkind = tmpm;
-                            let info = work_node(lindex, child, modkind, String::new(), s_index)
-                                .0
-                                .wrapper
-                                .info;
+                            let oldnode = work_node(lindex, child, modkind, String::new(), s_index, true).0;
 
+                            // assumes that the number of leaf nodes remain the same
+                            copy_offsets_to_tokens(&mut exprlist, &oldnode);
+                            exprlist.wrapper.set_pos_to_children(&exprlist.children);
                             //position is fixed only for errors
-                            exprlist.iter_mut().for_each(|x| {
-                                worksnode(x, (), &mut |node, _| {
-                                    node.wrapper.info.pos_info.add(info.pos_info.clone());
-                                })
-                            });
-                            children.extend(exprlist);
+                            children.push(exprlist);
                         }
                         Tag::WHITESPACE => {
                             whitespace.push_str(&child.to_string());
                         }
                         _ => {
-                            let (child, md) = work_node(lindex, child, modkind, whitespace, s_index);
+                            let (child, md) = work_node(lindex, child, modkind, whitespace, s_index, false);
                             whitespace = String::new();
                             children.push(child);
                             modkind = md;

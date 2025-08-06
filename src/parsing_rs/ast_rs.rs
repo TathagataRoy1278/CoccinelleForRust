@@ -4,7 +4,7 @@ use std::fmt::{Debug, Display};
 use std::fs;
 use std::hash::{Hash, Hasher};
 
-use itertools::izip;
+use itertools::{izip, Itertools};
 use ra_parser::SyntaxKind;
 use ra_syntax::{SyntaxElement, SyntaxNode};
 use std::io::Write;
@@ -115,6 +115,15 @@ impl Wrap {
         }
     }
 
+    pub fn set_pos_to_children(&mut self, children: &Vec<Rnode>) {
+        let f = &children[0].wrapper.info;
+        let l = &children[children.len() - 1].wrapper.info;
+        self.info.sline = f.sline;
+        self.info.eline = l.eline;
+        self.info.charstart = f.charstart;
+        self.info.charend = l.charend;
+    }
+
     pub fn set_type(&mut self, ty: Option<String>) {
         self.exp_ty = ty;
     }
@@ -183,6 +192,17 @@ impl<'a> Rnode {
         return self.astnode.as_ref().and_then(|x| x.as_node());
     }
 
+    pub fn set_pos_from_children(&mut self) {
+        fn aux(node: &mut Rnode) {
+            node.children.iter_mut().for_each(|node| aux(node));
+            if node.children.len() != 0 {
+                node.wrapper.set_pos_to_children(&node.children);
+            }
+        }
+
+        aux(self)
+    }
+
     pub fn totoken(&self) -> String {
         self.astnode.as_ref().unwrap().to_string()
     }
@@ -205,11 +225,16 @@ impl<'a> Rnode {
 
     fn print_tree_aux(&self, pref: &String) {
         println!(
-            "{}{:?}: {:?}-{:?}",
+            "{}{:?}: {:?}-{:?} {}",
             pref,
             self.kinds(),
-            self.wrapper.info.sline,
-            self.wrapper.info.eline
+            self.wrapper.info.charstart,
+            self.wrapper.info.charend,
+            if self.astnode.is_some() {
+                self.getstring().trim().to_string()
+            } else {
+                String::new()
+            }
         );
         let mut newbuf = String::from(pref);
         newbuf.push_str(&String::from("--"));
@@ -343,6 +368,30 @@ impl<'a> Rnode {
             .write_all(data.as_bytes())
             .expect("The project directory must be writable by cfr");
         //write!(randfile, "{}", &data).expect("The project directory must be writable by cfr.");
+    }
+
+    pub fn into_preorder<'b>(&'b self) -> Vec<&'b Rnode> {
+        fn aux<'c>(snode: &'c Rnode) -> Vec<&'c Rnode> {
+            if snode.children.is_empty() {
+                return vec![snode];
+            } else {
+                snode.children.iter().flat_map(|x| aux(x)).collect_vec()
+            }
+        }
+
+        aux(self)
+    }
+
+    pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<&'b mut Rnode> {
+        fn aux<'c>(rnode: &'c mut Rnode) -> Vec<&mut Rnode> {
+            if rnode.children.is_empty() {
+                return vec![rnode];
+            } else {
+                rnode.children.iter_mut().flat_map(|x| aux(x)).collect_vec()
+            }
+        }
+
+        aux(self)
     }
 
     pub fn isid(&self) -> bool {

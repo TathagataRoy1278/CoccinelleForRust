@@ -442,7 +442,7 @@ impl Patch {
                 // of mods is done
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
-                        // eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
+                        eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
                         // These checks basically ignore any filler mod comments
                         // if ak.is_modfake() {
                         //     a = achildren.next();
@@ -622,6 +622,7 @@ impl Patch {
         let mut f = |x: &Snode| match &x.wrapper.metavar {
             MetaVar::NoMeta => {}
             MetaVar::Exp(info)
+            | MetaVar::ExpList(info)
             | MetaVar::Id(info)
             | MetaVar::Lifetime(info)
             | MetaVar::Type(info)
@@ -902,10 +903,12 @@ fn set_mods(node: &mut Snode, minuses: Vec<ModRange>, pluses: Vec<ModRange>) {
         if node.children.len() == 0 {
             if minuses.iter().any(|(x, y)| range_in(node.get_pos(), (*x, *y))) {
                 node.wrapper.setmodkind(Modkind::Minus);
+                debugcocci!("Setting modkind MINUS to {}", node.getstring())
             }
 
             if pluses.iter().any(|(x, y)| range_in(node.get_pos(), (*x, *y))) {
                 node.wrapper.setmodkind(Modkind::Plus);
+                debugcocci!("Setting modkind PLUS to {}", node.getstring())
             }
         }
     };
@@ -961,53 +964,52 @@ fn buildrule(
             let n_patch = ndj.1;
 
             let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
-            let p_snodes = expanded
-        .into_iter()
-        .map(|(raw, mut oinfo)| {
-            let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "plus");
-            let mut snode = wrap_root(&wrapped)
-                .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
-            oinfo.update_all(ono, 0);
-            oinfo.dots.iter().for_each(|d| {
-                if !insert_dots(&mut snode, d, 0) {
-                    eprintln!("[INTERNAL ERROR] Could not insert Dot in the plus patch at position {d:?} and node {snode:?}");
-                };
-            });
-            set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
-            // eprintln!("psnode - {}", snode.getstring());
-            (snode, oinfo.dinfo)
-        })
-        .collect_vec();
+            eprintln!("Shopno feri - {:?}", expanded);
+            let p_snodes = 
+                expanded
+                .into_iter()
+                .map(|(raw, mut oinfo)| {
+                    let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "plus");
+                    let mut snode = wrap_root(&wrapped)
+                        .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
+                    oinfo.update_all(ono, 0);
+                    oinfo.dots.iter().for_each(|d| {
+                        if !insert_dots(&mut snode, d, 0) {
+                            eprintln!("[INTERNAL ERROR] Could not insert Dot in the plus patch at position {d:?} and node {snode:?}");
+                        };
+                    });
+                    eprintln!("oinfo - {:?}", oinfo);
+                    set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
+                    // eprintln!("psnode - {}", snode.getstring());
+                    (snode, oinfo.dinfo)}).collect_vec();
             let psnode = resolve_snodes(p_snodes);
             // psnode.print_tree_kinds();
 
             // eprintln!("npatch - {:?}", n_patch);
             let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
-                                                                      // eprintln!("expanded - {:?}", expanded);
-            let n_snodes = expanded
-        .into_iter()
-        .map(|(raw, mut oinfo)| {
-            // eprintln!("oinfo - {:?}", oinfo);
-            let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "minus");
-            let mut snode = wrap_root(&wrapped)
-                .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
-            oinfo.update_all(ono, 0);
-            oinfo.dots.iter().for_each(|d| {
-                // eprintln!("putting {} {:?}", snode.getstring(), d);
-                if !insert_dots(&mut snode, d, 0) {
-                    eprintln!("[INTERNAL ERROR] Could not insert Dot in the minus patch at position {d:?} and node {snode:?}");
-                }
-            });
-            // eprintln!("wordd");
-            // snode.print_tree_kinds();
-            set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
-            // eprintln!("nsnode - {}", snode.getstring());
-            (snode, oinfo.dinfo)
-        })
-        .collect_vec();
-            // eprintln!("nsnodes - {:?}", n_snodes);
+            eprintln!("expanded - {:?}", expanded);
+            let n_snodes = expanded.into_iter()
+                .map(|(raw, mut oinfo)| {
+                    // eprintln!("oinfo - {:?}", oinfo);
+                    let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "minus");
+                    let mut snode = wrap_root(&wrapped)
+                        .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
+                    oinfo.update_all(ono, 0);
+                    oinfo.dots.iter().for_each(|d| {
+                        // eprintln!("putting {} {:?}", snode.getstring(), d);
+                        if !insert_dots(&mut snode, d, 0) {
+                            eprintln!("[INTERNAL ERROR] Could not insert Dot in the minus patch at position {d:?} and node {snode:?}");
+                        }
+                    });
+                    // eprintln!("wordd");
+                    // snode.print_tree_kinds();
+                    set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
+                    // eprintln!("nsnode - {}", snode.getstring());
+                    (snode, oinfo.dinfo)}).collect_vec();
+            eprintln!("nsnodes - {:?}", n_snodes);
             let nsnode = resolve_snodes(n_snodes);
-            // nsnode.print_tree_kinds();
+            nsnode.print_tree_kinds();
+            psnode.print_tree_kinds();
 
             let (patch, freevars) =
                 parse_patch_from_snode(psnode, nsnode, &metavars, ruletype == RuleType::Type);
@@ -1186,7 +1188,6 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool, bool) {
     let contents = &replace_mods(&contents);
     let (plusbuf, minusbuf) = handlemods(&contents.lines().collect_vec());
 
-    // eprintln!("plsbuf - {}\n minusbuf - {}", plusbuf, minusbuf);
     let lexer = CocciLexer::new(&plusbuf);
 
     #[cfg(debug_assertions)]

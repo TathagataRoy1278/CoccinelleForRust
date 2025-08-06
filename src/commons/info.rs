@@ -33,7 +33,7 @@ impl PositionInfo {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct ParseInfo {
     str: String,
     pub charstart: usize,
@@ -90,6 +90,13 @@ impl ParseInfo {
         self.charend += info.charstart;
         self.sline += info.sline;
         self.eline += info.sline;
+    }
+
+    pub fn set(&mut self, info: &Self) {
+        self.charstart = info.charstart;
+        self.charend = info.charend;
+        self.sline = info.sline;
+        self.eline = info.eline;
     }
 }
 

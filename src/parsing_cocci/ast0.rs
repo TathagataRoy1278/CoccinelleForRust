@@ -261,7 +261,7 @@ impl<'a> Snode {
 
     pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<SnodeMutRef<'b>> {
         fn aux<'c>(snode: &'c mut Snode) -> Vec<SnodeMutRef<'c>> {
-            if !snode.is_dots && !snode.is_disj && snode.is_not_fake() && snode.has_kind(&SyntaxKind::COMMENT)
+            if false && !snode.is_dots && !snode.is_disj && snode.is_not_fake() && snode.has_kind(&SyntaxKind::COMMENT)
             {
                 //checking for filler //**** comments
                 return vec![];
@@ -762,14 +762,22 @@ impl PositionInfo {
         }
     }
 
+    pub fn set(&mut self, info: Self) {
+        *self = info;
+    }
+
     pub fn subtract(&mut self, info: Self) {
         self.line_start -= info.line_start;
         self.line_end -= info.line_start;
+        self.cstart -= info.cstart;
+        self.cend -= info.cend;
     }
 
     pub fn add(&mut self, info: Self) {
         self.line_start += info.line_start;
         self.line_end += info.line_start;
+        self.cstart += info.cstart;
+        self.cend += info.cend;
     }
 }
 
@@ -942,6 +950,7 @@ impl<'a> Mcodekind {
 pub enum MetaVar {
     NoMeta,
     Exp(Minfo),
+    ExpList(Minfo),
     Id(Minfo),
     Type(Minfo),
     Lifetime(Minfo),
@@ -962,6 +971,7 @@ impl MetaVar {
             }
             Self::Id(minfo)
             | Self::Exp(minfo)
+            | Self::ExpList(minfo)
             | Self::Lifetime(minfo)
             | Self::Type(minfo)
             | Self::Parameter(minfo)
@@ -974,6 +984,7 @@ impl MetaVar {
             Self::NoMeta => "None",
             Self::Id(_minfo) => "identifier",
             Self::Exp(_minfo) => "expression",
+            Self::ExpList(_minfo) => "expression_list",
             Self::Lifetime(_minfo) => "lifetime",
             Self::Type(_minfo) => "type",
             Self::Parameter(_minfo) => "parameter",
@@ -987,6 +998,7 @@ impl MetaVar {
                 panic!("Should not occur.");
             }
             Self::Exp(minfo)
+            | Self::ExpList(minfo)
             | Self::Id(minfo)
             | Self::Type(minfo)
             | Self::Lifetime(minfo)
@@ -1005,6 +1017,7 @@ impl MetaVar {
                 panic!("Should not occur.");
             }
             Self::Exp(minfo)
+            | Self::ExpList(minfo)
             | Self::Id(minfo)
             | Self::Type(minfo)
             | Self::Lifetime(minfo)
@@ -1019,6 +1032,7 @@ impl MetaVar {
                 panic!("Should not occur.");
             }
             Self::Exp(minfo)
+            | Self::ExpList(minfo)
             | Self::Id(minfo)
             | Self::Type(minfo)
             | Self::Lifetime(minfo)
@@ -1039,6 +1053,7 @@ impl MetaVar {
         );
         match ty {
             MetavarType::Expression => Self::Exp(minfo),
+            MetavarType::ExpressionList => Self::ExpList(minfo),
             MetavarType::Identifier => Self::Id(minfo),
             MetavarType::Type => Self::Type(minfo),
             MetavarType::Lifetime => Self::Lifetime(minfo),
@@ -1066,6 +1081,7 @@ impl MetaVar {
         match &mut inhertited {
             MetaVar::NoMeta => {}
             MetaVar::Exp(minfo)
+            | MetaVar::ExpList(minfo)
             | MetaVar::Id(minfo)
             | MetaVar::Type(minfo)
             | MetaVar::Lifetime(minfo)
@@ -1084,6 +1100,7 @@ impl MetaVar {
         match self {
             MetaVar::NoMeta => false,
             MetaVar::Exp(minfo)
+            | MetaVar::ExpList(minfo)
             | MetaVar::Id(minfo)
             | MetaVar::Type(minfo)
             | MetaVar::Lifetime(minfo)
@@ -1107,6 +1124,7 @@ impl PartialEq for MetaVar {
 #[derive(Debug)]
 pub enum MetavarType {
     Expression,
+    ExpressionList,
     Identifier,
     Type,
     Lifetime,
@@ -1127,6 +1145,7 @@ impl MetavarType {
             "type" => MetavarType::Type,
             "lifetime" => MetavarType::Lifetime,
             "parameter" => MetavarType::Parameter,
+            "expression_list" => MetavarType::ExpressionList,
             datatype => MetavarType::Adt(datatype.to_string()),
         }
     }
@@ -1186,6 +1205,15 @@ impl Wrap {
             freevars: HashSet::new(),
             wspaces_before: String::new(),
         }
+    }
+
+    pub fn set_pos_to_children(&mut self, children: &Vec<Snode>) {
+        let f = &children[0].wrapper.info.pos_info;
+        let l = &children[children.len() - 1].wrapper.info.pos_info;
+        self.info.pos_info.line_start = f.line_start;
+        self.info.pos_info.line_end = l.line_end;
+        self.info.pos_info.cstart = f.cstart;
+        self.info.pos_info.cend = l.cend;
     }
 
     pub fn get_cend(&self) -> usize {
@@ -1354,6 +1382,7 @@ pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
         Modkind::Context,
         String::new(),
         &mut 0,
+        false
     )
     .0;
     Ok(snode)

@@ -98,7 +98,7 @@ pub fn transform(node: &mut Rnode, env: &Environment) {
         for minus in env.modifiers.minuses.clone() {
             if pos == minus || pos.0 >= minus.0 && pos.1 <= minus.1 {
                 x.wrapper.isremoved = true;
-                //println!("Removed : {:?}", x);
+                debugcocci!("Removed : {}", x.getstring());
                 shouldgodeeper = true;
             } else if max(pos.0, minus.0) <= min(pos.1, minus.1) {
                 //this if checks for an overlap between the rnode and all minuses
@@ -552,7 +552,7 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
 fn transformrnode(trees: &Vec<Vec<Vec<Environment>>>, rnode: &mut Rnode) {
     // // eprintln!("transforming");
     // eprintln!("trees - {:?}", trees);
-
+    rnode.print_tree();
     for tree in trees {
         //tree is one of the changes
         // // eprintln!("len -= {}", trees.len());

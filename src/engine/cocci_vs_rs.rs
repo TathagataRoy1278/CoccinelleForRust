@@ -349,6 +349,12 @@ impl<'a, 'b> Looper {
                         }
                         return MetavarMatch::Maybe(node1, node2);
                     }
+                    MetaVar::ExpList(_info) => {
+                        if node2.has_kind(&SyntaxKind::ARG_LIST) {
+                            return MetavarMatch::MetavarMatch;
+                        }
+                        return MetavarMatch::Maybe(node1, node2);
+                    }
                     MetaVar::Id(_info) => {
                         if node2.isid() {
                             return MetavarMatch::MetavarMatch;
