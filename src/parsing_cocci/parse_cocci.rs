@@ -847,8 +847,8 @@ fn parse_patch_from_snode(
     get_body(&mut patch.plus);
     patch.replace_mod_comments();
     patch.striplet(hastype);
-    patch.minus.print_tree_kinds();
-    patch.plus.print_tree_kinds();
+    // patch.minus.print_tree_kinds();
+    // patch.plus.print_tree_kinds();
     patch.tag_plus();
     patch.remove_fake_mods();
 
@@ -858,8 +858,8 @@ fn parse_patch_from_snode(
 
     // eprintln!("Before dots grouping");
     patch.process_dots();
-    patch.minus.print_tree_kinds();
-    patch.plus.print_tree_kinds();
+    // patch.minus.print_tree_kinds();
+    // patch.plus.print_tree_kinds();
     // eprintln!("===================================\nMINUS");
     // patch.minus.print_tree_kinds();
     // eprintln!("============PLUS");
@@ -1075,20 +1075,22 @@ fn parse_metavars(
         if parent_rule.is_empty() {
             return MetaVar::new(rulename, mvar, mtype, false);
         } else {
-            let rule = rules
+            let parent_rule = rules
                 .iter()
                 .find(|x| x.name == parent_rule)
                 .expect("Invalid inherited Metavar rule");
             let varname = mvar;
-            if let Some(mvar) = rule.metavars.iter().find(|x| x.getname() == varname) {
-                if let Some(_minfo) = rule.unusedmetavars.iter().find(|x| x.getname() == varname) {
+            if let Some(mvar) = parent_rule.metavars.iter().find(|x| x.getname() == varname) {
+                if let Some(_minfo) = parent_rule.unusedmetavars.iter().find(|x| x.getname() == varname) {
                     panic!("Cannot inherit unused metavars")
                 }
                 debugcocci!("Added Metavar {}.{}", mvar.getrulename(), mvar.getname());
                 let inhertedvar = mvar.makeinherited();
                 return inhertedvar;
+            } else if parent_rule.ruletype.is_script() {
+                return MetaVar::new(&parent_rule.name, mvar, &MetavarType::Expression, true);
             } else {
-                panic!("No metavariable in {} rule {}", varname, parent_rule);
+                panic!("No metavariable in {} rule {}", varname, parent_rule.name);
             }
         }
     }

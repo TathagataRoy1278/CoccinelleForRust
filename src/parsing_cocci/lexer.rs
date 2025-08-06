@@ -102,6 +102,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                         return Some(Ok(((self.line, self.col), Token::COLON, (self.line, self.col))))
                     }
                     Some((bytes, '<')) if self.stream.as_bytes()[bytes + 1] as char == '<' => {
+                        self.next();
                         return Some(Ok(((self.line, self.col), Token::TWOLEFT, (self.line, self.col))));
                     }
                     Some((_, '\n')) => {
@@ -131,7 +132,15 @@ impl<'input> Iterator for CocciLexer<'input> {
                         }
 
                         let c = self.stream.as_bytes()[bytes + 1] as char;
-                        if c == ' ' || c == '\t' || c == '@' || c == ';' || c == ',' || c == '\n' || c == '.' || c == ':'
+                        if c == ' '
+                            || c == '\t'
+                            || c == '@'
+                            || c == ';'
+                            || c == ','
+                            || c == '\n'
+                            || c == '.'
+                            || c == ':'
+                            || c == '<'
                         {
                             return Some(Ok((
                                 (self.line, self.col),

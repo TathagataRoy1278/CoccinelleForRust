@@ -168,11 +168,11 @@ impl<'a> DisjElem {
 // }
 
 pub fn make_metavar_inherited<'a>(def: (&'a str, &'a str, &'a str)) -> Metavar<'a> {
-    return ("", vec![def]);
+    return ("expression", vec![def]);
 }
 
 pub fn add_metavar_inherited<'a>(mut mvars: Metavars<'a>, def: (&'a str, &'a str, &'a str)) -> Metavars<'a> {
-    mvars.push(("", vec![def]));
+    mvars.push(("expression", vec![def]));
     return mvars;
 }
 

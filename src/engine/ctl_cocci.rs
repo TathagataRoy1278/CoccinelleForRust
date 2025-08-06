@@ -26,6 +26,7 @@ pub enum BoundValue {
     Mod(Modifiers),
     Paren(usize),
     Label(usize),
+    ValString(String),
 }
 
 type Substitution = crate::ctl::ctl_engine::Substitution<MetavarName, BoundValue>;
@@ -37,6 +38,7 @@ impl Debug for BoundValue {
             Self::Mod(arg1) => write!(f, "{:?}", arg1),
             Self::Label(l) => write!(f, "Label({})", l),
             Self::Paren(l) => write!(f, "Paren({})", l),
+            Self::ValString(l) => write!(f, "{}", l),
         }
     }
 }
@@ -261,7 +263,14 @@ impl Pred for Predicate {
 
 //Functions
 fn create_subs(s: MetavarBinding) -> Substitution {
-    return Rc::new(GenericSubst::Subst(s.metavarinfo, BoundValue::Sub(s.rnode)));
+    match s.value {
+        super::cocci_vs_rs::BindingValue::PyString(st) => {
+            return Rc::new(GenericSubst::Subst(s.metavarinfo, BoundValue::ValString(st)))
+        }
+        super::cocci_vs_rs::BindingValue::Rnode(rnode) => {
+            return Rc::new(GenericSubst::Subst(s.metavarinfo, BoundValue::Sub(rnode)))
+        }
+    }
 }
 fn _tokenf(_a: &Snode, _b: &Rnode) -> Vec<MetavarBinding> {
     vec![]

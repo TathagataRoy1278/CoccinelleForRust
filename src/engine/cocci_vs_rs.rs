@@ -21,9 +21,24 @@ type _Tag = SyntaxKind;
 const _EXCEPTIONAL_MATCHES: [(_Tag, _Tag); 0] = [];
 
 #[derive(Clone, PartialEq, Eq, Hash)]
+pub enum BindingValue {
+    PyString(String),
+    Rnode(Rc<Rnode>),
+}
+
+impl BindingValue {
+    pub fn to_string(&self) -> String {
+        return match self {
+            BindingValue::PyString(st) => st.to_owned(),
+            BindingValue::Rnode(rnode) => rnode.getstring(),
+        };
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct MetavarBinding {
     pub metavarinfo: MetavarName,
-    pub rnode: Rc<Rnode>,
+    pub value: BindingValue,
     pub neg: bool,
 }
 
@@ -31,7 +46,9 @@ impl fmt::Debug for MetavarBinding {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_fmt(format_args!(
             "{}.{} -> {}",
-            self.metavarinfo.rulename, self.metavarinfo.varname, self.rnode
+            self.metavarinfo.rulename,
+            self.metavarinfo.varname,
+            self.value.to_string()
         ))
     }
 }
@@ -44,7 +61,7 @@ impl<'a> MetavarBinding {
                 varname: varname.to_string(),
                 alias: varname,
             },
-            rnode: Rc::new(rnode),
+            value: BindingValue::Rnode(Rc::new(rnode)),
             neg: false,
         };
     }
@@ -52,9 +69,37 @@ impl<'a> MetavarBinding {
     pub fn from_subs(mvar: MetavarName, rnode: Rc<Rnode>, neg: bool) -> MetavarBinding {
         return MetavarBinding {
             metavarinfo: mvar,
-            rnode: rnode,
+            value: BindingValue::Rnode(rnode),
             neg,
         };
+    }
+
+    pub fn equals(&self, rnode: &Rnode) -> bool {
+        match &self.value {
+            BindingValue::PyString(val) => val.trim() == rnode.getstring().trim(),
+            BindingValue::Rnode(rnodea) => rnodea.equals(rnode),
+        }
+    }
+
+    pub fn rnode_value(&self) -> &Rnode {
+        match &self.value {
+            BindingValue::PyString(_) => panic!("[Internal Error] Cannot convert string into rnode."),
+            BindingValue::Rnode(rnode) => return rnode,
+        }
+    }
+
+    pub fn into_parts_rnode(self) -> (MetavarName, Rc<Rnode>) {
+        match self.value {
+            BindingValue::PyString(_) => panic!("[Internal Error] Cannot convert string into rnode."),
+            BindingValue::Rnode(rnode) => return (self.metavarinfo, rnode),
+        }
+    }
+
+    pub fn rnode_value_owned(self) -> Rc<Rnode> {
+        match self.value {
+            BindingValue::PyString(_) => panic!("[Internal Error] Cannot convert string into rnode."),
+            BindingValue::Rnode(rnode) => return rnode,
+        }
     }
 }
 
@@ -284,10 +329,11 @@ impl<'a, 'b> Looper {
                 if metavar.isinherited() {
                     let mut new_envs = vec![];
                     for env in inherited_environments {
-                        if env.bindings.iter().any(|x| {
-                            (x.metavarinfo.matches_mvar(&metavar.getminfo().0))
-                                && x.rnode.equals(&node2)
-                        }) {
+                        if env
+                            .bindings
+                            .iter()
+                            .any(|x| (x.metavarinfo.matches_mvar(&metavar.getminfo().0)) && x.equals(&node2))
+                        {
                             new_envs.push((*env).clone());
                         }
                     }

@@ -3,14 +3,14 @@
 use std::{
     borrow::Borrow,
     cmp::{max, min},
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ffi::CStr,
-    fs,
 };
 
 use itertools::Itertools;
 use pyo3::{
-    types::{IntoPyDict, PyAnyMethods, PyDict, PyModule, PyModuleMethods},
+    prelude::*,
+    types::{PyAnyMethods, PyDict, PyModule, PyModuleMethods},
     PyResult, Python,
 };
 
@@ -22,7 +22,7 @@ use crate::{
     ctl::ctl_ast::{GenericSubst, GenericWitnessTree},
     debugcocci,
     engine::{
-        cocci_vs_rs::MetavarBinding,
+        cocci_vs_rs::{BindingValue, MetavarBinding},
         ctl_cocci::{processctl, BoundValue},
     },
     interface::interface::CoccinelleForRust,
@@ -35,15 +35,19 @@ use crate::{
         control_flow::asts_to_flow,
         parse_rs::processrs,
     },
-    python::pyengine::PyEngine,
 };
 
 use super::{cocci_vs_rs::Environment, ctl_cocci::CWitnessTree};
 
-fn _tokenf<'a>(_node1: &'a Snode, _node2: &'a Rnode) -> Vec<MetavarBinding> {
-    vec![]
-}
+#[pyclass]
+struct LoggingStdout;
 
+#[pymethods]
+impl LoggingStdout {
+    fn write(&self, data: &str) {
+        println!("stdout from python: {:?}", data);
+    }
+}
 // Result because sometimes we get environments with incomplete
 // bindings, in that case we do not want to panix but throw
 // a proper error
@@ -54,7 +58,7 @@ fn copytornodewithenv(snode: Snode, env: &Environment) -> Result<Rnode, &'static
             .iter()
             .find(|x| x.metavarinfo.varname == snode.getstring())
         {
-            let mut rnode = (*mvar.rnode).clone();
+            let mut rnode = (*(mvar.rnode_value())).clone();
             let wsf = format!(" {}", rnode.wrapper.wspaces.0);
             rnode.wrapper.wspaces.0 = wsf;
             return Ok(rnode);
@@ -220,44 +224,100 @@ pub fn transformrnodes(
 ) -> Result<Rcode, ParseError> {
     let mut transformed_code = rnodes;
 
-    let mut saved_environments: Vec<Environment> = vec![];
+    let mut saved_environments: Vec<Environment> = vec![Environment::new()];
     for rule in rules {
         match rule.ruletype {
             crate::parsing_cocci::ast0::RuleType::Initialize => todo!(),
             crate::parsing_cocci::ast0::RuleType::Script => {
                 // let pyengine = pyengine.expect("[Internal Error] Python runtime not initialized.");
-
+                let metavars = &rule.metavars;
+                let mut returnvals: HashMap<String, String> = HashMap::new();
                 let _: PyResult<()> = Python::with_gil(|py| {
-                    let main = PyModule::import(py, "__main__")?;
-                    let globals = main.dict();
-
-                    // 2) Prepare a fresh locals dict
-                    let locals = PyDict::new(py);
-
                     let ic = rule.body.to_python();
 
                     let indented = ic
                         .lines()
-                        .map(|line| format!("    {}", line))
+                        .map(|line| format!("        {}", line))
                         .collect::<Vec<_>>()
                         .join("\n");
                     let mut wrapped = format!(
-                        "def {}():\n{}\n    return locals()\n\nlocalvars = {}()",
-                        rule.name, indented, rule.name
+                        "def {name}():
+    try:
+{indented}
+        return {{'locals': locals(), 'error': None}}
+    except Exception as e:
+        return {{'locals': None, 'error': str(e)}}
+
+localvars = {name}()",
+                        name = rule.name,
+                        indented = indented // your code already indented by 4 spaces
                     );
                     debugcocci!("{} code - \n{}", rule.name, wrapped);
                     wrapped.push('\0');
                     let python_code = CStr::from_bytes_with_nul(wrapped.as_str().as_bytes())
                         .expect("Could not convert to cstr");
 
-                    let _ = py.run(python_code, Some(&globals), Some(&locals));
-                    eprintln!("gloabals - {:?}", locals);
-                    let locals = locals.get_item("localvars").expect("Could not find localvars.");
-                    let localdict = locals.downcast::<PyDict>()?;
+                    'outer: for env in &saved_environments {
+                        // 2) Prepare a fresh locals dict
+                        let locals = PyDict::new(py);
 
-                    eprintln!("locals - {:?}", localdict);
+                        if metavars.len() != 0 {
+                            for mvar in metavars {
+                                match mvar {
+                                    MetaVar::Exp((mvar, _, _)) => {
+                                        if let Some(binding) = env.bindings.iter().find(|binding| {
+                                            mvar.rulename == binding.metavarinfo.rulename
+                                                && mvar.varname == binding.metavarinfo.varname
+                                        }) {
+                                            let alias = &binding.metavarinfo.alias;
+                                            let value = binding.value.to_string();
+                                            locals
+                                                .set_item(alias, &value)
+                                                .expect("Could not set inherited metavar.");
+                                            debugcocci!("Set {} to {} in locals {}", alias, value, rule.name);
+                                        } else {
+                                            debugcocci!(
+                                                "No matching metavariables found for rule {}",
+                                                rule.name
+                                            );
+                                            // continue outer because all metavars must be present for the
+                                            // script to run
+                                            continue 'outer;
+                                        }
+                                    }
+                                    _ => {
+                                        panic!("Only Expression metavariables can be uesd. Please check definitin of rule {}.", rule.name)
+                                    }
+                                }
+                            }
+                        }
+
+                        let _ = py.run(python_code, Some(&locals), Some(&locals));
+                        // eprintln!("locals - {:?}", locals);
+                        let localvars = locals.get_item("localvars")?.expect("Could not find localvars.");
+                        let localdict = localvars.downcast::<PyDict>()?;
+                        for (key, item) in localdict {
+                            returnvals.insert(key.to_string(), item.to_string());
+                        }
+                    }
                     Ok(())
                 });
+
+                let mut env = Environment::new();
+                for (key, item) in returnvals {
+                    env.addbinding(MetavarBinding {
+                        metavarinfo: MetavarName {
+                            rulename: rule.name.clone(),
+                            varname: key.clone(),
+                            alias: key,
+                        },
+                        value: BindingValue::PyString(item),
+                        neg: false,
+                    });
+                }
+
+                saved_environments.push(env);
+                // eprintln!("saved_e - {:?}", saved_environments);
             }
             crate::parsing_cocci::ast0::RuleType::Finalize => todo!(),
             crate::parsing_cocci::ast0::RuleType::Normal | crate::parsing_cocci::ast0::RuleType::Type => {
@@ -435,7 +495,7 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
                             // flag = Some(true);
                             env.addbinding(MetavarBinding {
                                 metavarinfo: mvar.clone(),
-                                rnode: node.clone(),
+                                value: BindingValue::Rnode(node.clone()),
                                 neg: false,
                             })
                             // genvs.extend(cv);
@@ -451,6 +511,7 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
                         BoundValue::Paren(_) => {
                             panic!("Should not come here")
                         }
+                        BoundValue::ValString(_) => {}
                     },
                     GenericSubst::NegSubst(_, _) => {}
                 }

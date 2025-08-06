@@ -3,10 +3,7 @@
 use clap::Parser;
 use coccinelleforrust::commons::info::ParseError::*;
 use coccinelleforrust::commons::util::attach_spaces_right;
-use coccinelleforrust::ctl::ctl_ast::{GenericSubst, GenericWitnessTree};
 use coccinelleforrust::debugcocci;
-use coccinelleforrust::engine::cocci_vs_rs::Environment;
-use coccinelleforrust::engine::ctl_cocci::{BoundValue, CWitnessTree};
 use coccinelleforrust::parsing_cocci::parse_cocci::process_cocci;
 use coccinelleforrust::parsing_rs::ast_rs::Rcode;
 use coccinelleforrust::parsing_rs::parse_rs::{processrs, processrswithsemantics};
@@ -24,7 +21,6 @@ use ra_load_cargo::{load_workspace, LoadCargoConfig, ProcMacroServerChoice};
 use ra_project_model::{CargoConfig, ProjectManifest, ProjectWorkspace, RustLibSource};
 use ra_vfs::AbsPathBuf;
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
-use std::borrow::Borrow;
 use std::fs::{canonicalize, DirEntry};
 use std::io;
 use std::io::Write;
@@ -32,16 +28,6 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::{fs, path::Path, process::exit};
 
-#[allow(dead_code)]
-fn tokenf<'a>(_node1: &'a Snode, _node2: &'a Rnode) -> Vec<MetavarBinding> {
-    // this is
-    // Tout will have the generic types in itself
-    // ie  ('a * 'b) tout //Ocaml syntax
-    // Should I replace Snode and Rnode with generic types?
-    // transformation.ml's tokenf
-    // info_to_fixpos
-    vec![]
-}
 
 fn init_logger(args: &CoccinelleForRust) {
     let mut options = String::new();
@@ -278,7 +264,7 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
         let (rules, _, _, hasscripts) = process_cocci(&patchstring);
 
         if hasscripts {
-            init_python();
+            init_python().expect("Could not initialize python runtime.");
         }
 
         let target_paths = files.iter().map(|x| PathBuf::from(x.clone())).collect_vec();
@@ -392,7 +378,7 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
             }
             let (rules, _, hasstars, hasscripts) = process_cocci(&patchstring);
             if hasscripts {
-                init_python();
+                init_python().expect("Could not initialize python runtime");
             }
 
             let rcode =
@@ -532,60 +518,61 @@ fn visit_dirs(dir: &Path, ignore: &str, cb: &mut dyn FnMut(&DirEntry)) -> io::Re
 //     // let bindings =
 // }
 
-fn _transform(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
-    fn aux(wit: &CWitnessTree) -> Vec<Environment> {
-        let mut genvs = vec![];
-        let mut cenv = Environment::new();
-        match wit {
-            GenericWitnessTree::Wit(_state, subs, _, witforest) => {
-                for sub in subs {
-                    match sub.borrow() {
-                        GenericSubst::Subst(mvar, value) => match value {
-                            BoundValue::Sub(node) => cenv.addbinding(MetavarBinding {
-                                metavarinfo: mvar.clone(),
-                                rnode: node.clone(),
-                                neg: false,
-                            }),
+// fn _transform(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
+//     fn aux(wit: &CWitnessTree) -> Vec<Environment> {
+//         let mut genvs = vec![];
+//         let mut cenv = Environment::new();
+//         match wit {
+//             GenericWitnessTree::Wit(_state, subs, _, witforest) => {
+//                 for sub in subs {
+//                     match sub.borrow() {
+//                         GenericSubst::Subst(mvar, value) => match value {
+//                             BoundValue::Sub(node) => cenv.addbinding(MetavarBinding {
+//                                 metavarinfo: mvar.clone(),
+//                                 value: BindingValue::Rnode(node.clone()),
+//                                 neg: false,
+//                             }),
 
-                            BoundValue::Mod(modif) => {
-                                cenv.modifiers.add_modifs(modif.clone());
-                            }
-                            BoundValue::Label(_) => {}
-                            BoundValue::Paren(_) => todo!(),
-                        },
-                        GenericSubst::NegSubst(_, _) => panic!(),
-                    }
-                }
+//                             BoundValue::Mod(modif) => {
+//                                 cenv.modifiers.add_modifs(modif.clone());
+//                             }
+//                             BoundValue::Label(_) => {}
+//                             BoundValue::Paren(_) => todo!(),
+//                             Bound
+//                         },
+//                         GenericSubst::NegSubst(_, _) => panic!(),
+//                     }
+//                 }
 
-                if witforest.is_empty() {
-                    genvs.push(cenv);
-                } else {
-                    for tree in witforest {
-                        let envs = aux(tree);
-                        //joining the envs
-                        envs.into_iter().for_each(|env| {
-                            let mut cenv = cenv.clone();
-                            cenv.add(env);
-                            genvs.push(cenv);
-                        })
-                    }
-                }
-            }
-            GenericWitnessTree::NegWit(_) => {}
-        }
-        return genvs;
-    }
+//                 if witforest.is_empty() {
+//                     genvs.push(cenv);
+//                 } else {
+//                     for tree in witforest {
+//                         let envs = aux(tree);
+//                         //joining the envs
+//                         envs.into_iter().for_each(|env| {
+//                             let mut cenv = cenv.clone();
+//                             cenv.add(env);
+//                             genvs.push(cenv);
+//                         })
+//                     }
+//                 }
+//             }
+//             GenericWitnessTree::NegWit(_) => {}
+//         }
+//         return genvs;
+//     }
 
-    for tree in trees {
-        //tree is one of the changes
-        for wit in tree {
-            let envs = aux(wit);
-            envs.into_iter().for_each(|env| {
-                transformation::transform(rnode, &env);
-            });
-        }
-    }
-}
+//     for tree in trees {
+//         //tree is one of the changes
+//         for wit in tree {
+//             let envs = aux(wit);
+//             envs.into_iter().for_each(|env| {
+//                 transformation::transform(rnode, &env);
+//             });
+//         }
+//     }
+// }
 
 // fn transform(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
 //     let mut modifiers = Modifiers { pluses: vec![], minuses: vec![] };
