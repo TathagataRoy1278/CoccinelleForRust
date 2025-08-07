@@ -456,6 +456,10 @@ impl<'a> Rnode {
         self.kinds().iter().any(c)
     }
 
+    pub fn isexprlist(&self) -> bool {
+        self.has_kind(&SyntaxKind::ARG_LIST)
+    }
+
     pub fn isexpr(&self) -> bool {
         let c = |c: &SyntaxKind| match c {
             TUPLE_EXPR

@@ -185,6 +185,24 @@ impl Patch {
         worksnode(&mut self.plus, (), f);
     }
 
+    pub fn fix_arglist_mvars(&mut self) {
+        fn aux(node: &mut Snode) {
+            if node.has_kind(&SyntaxKind::CALL_EXPR) {
+                let ll = node.children.len();
+                let mut arglist = node.children.remove(ll - 1);
+                if arglist.children.len() == 3 && arglist.children[1].isexprlist() {
+                    let argmvar = arglist.children.remove(1);
+                    node.children.remove(ll-1);
+                    node.children.push(argmvar);
+                }
+            }
+            node.children.iter_mut().for_each(|x| aux(x));
+        }
+
+        aux(&mut self.minus);
+        aux(&mut self.plus);
+    }
+
     // Remember that the only nodes with freevariables no empty before this call
     // is the actual metavars which are present at the leaves of the AST
     fn get_freevars(&mut self, metavars: &Vec<MetaVar>) -> Vec<(MetavarName, usize)> {
@@ -264,8 +282,8 @@ impl Patch {
         fn setmetavars_aux(node: &mut Snode, metavars: &Vec<MetaVar>) {
             let mut work = |node: &mut Snode| {
                 //The if statement below lists the types of metavariables allowed
-                if node.isexpr() || node.istype() || node.isid() || node.islifetime() || node.isparam() {
-                    let stmp = node.getstring(); //FIX ME should not convert to string before checking
+                if node.isexpr() || node.istype() || node.isid() || node.islifetime() || node.isparam() || node.isexprlist() {
+                    let stmp = node.getstring().replace(" ", ""); //FIX ME should not convert to string before checking
                     if let Some(mvar) = metavars.iter().find(|x| x.getname() == stmp) {
                         debugcocci!("MetaVar found - {:?}", mvar);
                         node.wrapper.metavar = mvar.clone();
@@ -442,7 +460,8 @@ impl Patch {
                 // of mods is done
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
-                        eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
+                        // eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
+                        // eprintln!("========= {:?} {:?}", ak.get_snode_ref().unwrap().getstring(), bk.get_snode_ref().unwrap().getstring());
                         // These checks basically ignore any filler mod comments
                         // if ak.is_modfake() {
                         //     a = achildren.next();
@@ -841,6 +860,7 @@ fn parse_patch_from_snode(
     };
 
     patch.setmetavars(metavars);
+    // patch.fix_arglist_mvars();
     // patch.remove_comments(); // Keep this before get_body else, it will mess it up
     // patch.minus.print_tree_kinds();
 
@@ -898,9 +918,9 @@ fn wrap_code(currrulename: &str, pbufmod: &str, blanks: usize, istype: bool, suf
 }
 
 fn set_mods(node: &mut Snode, minuses: Vec<ModRange>, pluses: Vec<ModRange>) {
-    // eprintln!("mods - {:?}", minuses);
+    eprintln!("mods - {:?}", minuses);
     let set_mods = &mut |node: &mut Snode, _| {
-        if node.children.len() == 0 {
+        if node.children.len() == 0 || node.isexprlist() {
             if minuses.iter().any(|(x, y)| range_in(node.get_pos(), (*x, *y))) {
                 node.wrapper.setmodkind(Modkind::Minus);
                 debugcocci!("Setting modkind MINUS to {}", node.getstring())
@@ -982,6 +1002,7 @@ fn buildrule(
                     set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
                     // eprintln!("psnode - {}", snode.getstring());
                     (snode, oinfo.dinfo)}).collect_vec();
+            eprintln!("psnodes - {:?}", p_snodes);
             let psnode = resolve_snodes(p_snodes);
             // psnode.print_tree_kinds();
 
@@ -1008,12 +1029,12 @@ fn buildrule(
                     (snode, oinfo.dinfo)}).collect_vec();
             eprintln!("nsnodes - {:?}", n_snodes);
             let nsnode = resolve_snodes(n_snodes);
-            nsnode.print_tree_kinds();
-            psnode.print_tree_kinds();
+            // nsnode.print_tree_kinds();
+            // psnode.print_tree_kinds();
 
             let (patch, freevars) =
                 parse_patch_from_snode(psnode, nsnode, &metavars, ruletype == RuleType::Type);
-
+            patch.minus.print_tree_kinds();
             // eprintln!("assimilated node - {}", patch.minus.getstring());
             // patch.minus.print_tree_kinds();
             let unused_mvars = patch.getunusedmetavars(&metavars);
@@ -1073,9 +1094,10 @@ fn parse_metavars(
         parent_rule: &str,
         mvar: &str,
         mtype: &MetavarType,
+        alias: &str
     ) -> MetaVar {
         if parent_rule.is_empty() {
-            return MetaVar::new(rulename, mvar, mtype, false);
+            return MetaVar::new(rulename, mvar, alias,mtype, false,);
         } else {
             let parent_rule = rules
                 .iter()
@@ -1087,10 +1109,11 @@ fn parse_metavars(
                     panic!("Cannot inherit unused metavars")
                 }
                 debugcocci!("Added Metavar {}.{}", mvar.getrulename(), mvar.getname());
-                let inhertedvar = mvar.makeinherited();
+                let mut inhertedvar = mvar.makeinherited();
+                inhertedvar.change_alias(alias);
                 return inhertedvar;
             } else if parent_rule.ruletype.is_script() {
-                return MetaVar::new(&parent_rule.name, mvar, &MetavarType::Expression, true);
+                return MetaVar::new(&parent_rule.name, mvar, alias, &MetavarType::Expression, true);
             } else {
                 panic!("No metavariable in {} rule {}", varname, parent_rule.name);
             }
@@ -1106,11 +1129,11 @@ fn parse_metavars(
             has_adt_types = true;
         }
 
-        for (prule, mvar, _alias) in mvars {
+        for (prule, mvar, alias) in mvars {
             // todo!("do something about prule");
             let mvar = mvar.trim().to_string();
             if !all_mvars.iter().any(|x| x.getname() == mvar) {
-                all_mvars.push(makemetavar(rules, rulename, prule, &mvar, &ty));
+                all_mvars.push(makemetavar(rules, rulename, prule, &mvar, &ty, alias));
             }
         }
 
@@ -1216,7 +1239,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool, bool) {
         // Blame my shortsightedness ugh
         let (_, _, pbody, _, _) = prule;
         let (rulename, metavars, nbody, ruletype, patch_offset) = nrule;
-
+        debugcocci!("Processif rule {}", rulename);
         //For a given rule this should be the same
         let (metavars, has_adt_types) = parse_metavars(&rules, rulename, &metavars);
         hastypes |= has_adt_types;

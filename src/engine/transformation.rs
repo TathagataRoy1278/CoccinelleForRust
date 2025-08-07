@@ -223,6 +223,7 @@ pub fn transformrnodes(
     show_graph: bool,
 ) -> Result<Rcode, ParseError> {
     let mut transformed_code = rnodes;
+    let arglists: Vec<&Rnode> = vec![];
 
     let mut saved_environments: Vec<Environment> = vec![Environment::new()];
     for rule in rules {
@@ -256,16 +257,20 @@ localvars = {name}()",
                     wrapped.push('\0');
                     let python_code = CStr::from_bytes_with_nul(wrapped.as_str().as_bytes())
                         .expect("Could not convert to cstr");
-
                     'outer: for env in &saved_environments {
                         // 2) Prepare a fresh locals dict
                         let locals = PyDict::new(py);
 
                         if metavars.len() != 0 {
                             for mvar in metavars {
+                                eprintln!("========== {:?}", mvar);
                                 match mvar {
-                                    MetaVar::Exp((mvar, _, _)) => {
+                                    MetaVar::Exp((mvar, _, _))
+                                    | MetaVar::ExpList((mvar, _, _))
+                                    | MetaVar::Id((mvar, _, _))
+                                    | MetaVar::Type((mvar, _, _)) => {
                                         if let Some(binding) = env.bindings.iter().find(|binding| {
+                                            eprintln!("{:?}", binding.metavarinfo);
                                             mvar.rulename == binding.metavarinfo.rulename
                                                 && mvar.varname == binding.metavarinfo.varname
                                         }) {
@@ -351,6 +356,7 @@ localvars = {name}()",
                     forests.push(forest);
                 });
                 // eprintln!("forests - {:#?}", forests);
+                let exprlistenvs = match_expr_lists();
 
                 forests.iter().enumerate().for_each(|(i, forest)| {
                     transformrnode(forest, &mut rnodes[i][0]);
@@ -552,7 +558,7 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
 fn transformrnode(trees: &Vec<Vec<Vec<Environment>>>, rnode: &mut Rnode) {
     // // eprintln!("transforming");
     // eprintln!("trees - {:?}", trees);
-    rnode.print_tree();
+    // rnode.print_tree();
     for tree in trees {
         //tree is one of the changes
         // // eprintln!("len -= {}", trees.len());

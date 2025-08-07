@@ -278,9 +278,10 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             }
 
             return ctl;
-        } else if snode.children.is_empty() || snode.wrapper.metavar.ismeta() || snode.is_dots {
+        } else if snode.children.is_empty() || snode.wrapper.metavar.ismeta() || snode.is_dots {//exprlist is special because it
             if !snode.is_dots {
-                //Sets the modif
+                // ------------- CODE TO HANDLE SINGLE SNODES ------------------- 
+                // Sets the modif
                 let tmpp = if snode.wrapper.is_modded {
                     Box::new(CTL::Pred(Predicate::Match(
                         snode.clone(),

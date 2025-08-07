@@ -24,6 +24,7 @@ const _EXCEPTIONAL_MATCHES: [(_Tag, _Tag); 0] = [];
 pub enum BindingValue {
     PyString(String),
     Rnode(Rc<Rnode>),
+    // VecRnodes(Vec<Rc<Rnode>>),
 }
 
 impl BindingValue {
@@ -31,6 +32,7 @@ impl BindingValue {
         return match self {
             BindingValue::PyString(st) => st.to_owned(),
             BindingValue::Rnode(rnode) => rnode.getstring(),
+            // BindingValue::VecRnodes(rnodes) => rnodes.iter().map(|rnode| rnode.getstring()).join(""),
         };
     }
 }
@@ -211,6 +213,7 @@ enum MetavarMatch<'a, 'b> {
     Fail,
     Maybe(&'b Snode, &'a Rnode), // Not sure if this is still needed
     MetavarMatch,
+    MetavarMultiMatch(Vec<Vec<&'b Rnode>>),
     InheritedMetavarMatch(Vec<Environment>),
     TokenMatch,
 }
@@ -449,6 +452,23 @@ pub fn visitrnode(
     return environments;
 }
 
+pub fn  match_expr_lists<'a>(mvar: &MetaVar, rnode: &'a Rnode) -> Vec<Environment>{
+
+    fn aux(rnode: &Rnode) -> Vec<Environment> {
+        assert!(rnode.has_kind(&SyntaxKind::ARG_LIST));
+
+        let args = &rnode.childrenl
+    }
+
+    fn visit(rnode: &Rnode) {
+        if rnode.isexprlist() {
+            let ll = rnode.children.len();
+            let argslist = &rnode.children[ll - 1];
+
+        }
+    }
+}
+
 // Verify with Julia. If there is a match with a metavariable and it is inherited from another rule
 // Then return all environments that contain that variable with that binding.
 pub fn match_nodes(
@@ -466,6 +486,34 @@ pub fn match_nodes(
         MetavarMatch::Fail => fail!(),
         MetavarMatch::Maybe(_a, _b) => {
             fail!()
+        }
+        MetavarMatch::MetavarMultiMatch(multimatches) => {
+            let minfo = nodea.wrapper.metavar.getminfo();
+
+            debugcocci!(
+                "Possibly Binding {:?} to {}.{}",
+                multimatches
+                    .iter()
+                    .map(|v| v.iter().map(|x| x.getstring()).join("")),
+                minfo.0.rulename.to_string(),
+                minfo.0.varname.to_string()
+            );
+
+            let binding = MetavarBinding::new(
+                minfo.0.rulename.to_string(),
+                minfo.0.varname.to_string(),
+                nodeb.clone(),
+            );
+
+            match nodea.wrapper.mcodekind {
+                Mcodekind::Minus(_) | Mcodekind::Star => {
+                    ienv.modifiers.minuses.push(nodeb.getpos());
+                }
+                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod => {}
+            }
+
+            addplustoenv(nodea, nodeb, &mut ienv);
+            ienv.addbinding(binding);
         }
         MetavarMatch::MetavarMatch => {
             let minfo = nodea.wrapper.metavar.getminfo();

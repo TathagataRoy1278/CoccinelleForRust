@@ -73,7 +73,7 @@ pub fn copy_offsets_to_tokens(a: &mut Rnode, b: &Rnode) {
     );
 
     for (a, b) in std::iter::zip(atokens.into_iter(), btokens.iter()) {
-        eprintln!("Copying {:?} to {:?}", b.wrapper.info, a.wrapper.info);
+        // eprintln!("Copying {:?} to {:?}", b.wrapper.info, a.wrapper.info);
         a.wrapper.info.set(&b.wrapper.info);
     }
 }
@@ -112,11 +112,11 @@ pub fn work_node<'a>(
                             };
 
                             let oldnode = work_node(glindex, wrap_node, child, true); //Currently clones for macros
-                            oldnode.print_tree();
+                            // oldnode.print_tree();
                             copy_offsets_to_tokens(&mut exprlist, &oldnode);
 
                             exprlist.set_pos_from_children();
-                            exprlist.print_tree();
+                            // exprlist.print_tree();
                             // panic!();
                             //Adding the offset to the expressions
                             // exprlist.children.iter_mut().for_each(|x| {

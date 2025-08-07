@@ -8,7 +8,7 @@ use std::vec;
 
 use crate::{
     commons::{
-        info::{Modkind, COCCI_DISJ_ID, EDITION},
+        info::{Modkind, EDITION},
         util::worksnode,
     },
     debugcocci,
@@ -57,16 +57,19 @@ fn ttree_to_expr_list(
 
     let root = parse.syntax_node();
 
-    let (mut rnode, modkind) = work_node(
+    let (mut snode, modkind) = work_node(
         &lindex,
         SyntaxElement::Node(root),
         modkind,
         whitespace,
         gindex,
         false,
+        false,
     );
 
-    let mut args = rnode //souuce, fn
+    // snode.print_tree_kinds();
+
+    let mut args = snode //souuce, fn
         .children[3] //blockexpr, stmtlist
         .children[1] //callexpr
         .children
@@ -129,7 +132,8 @@ pub fn work_node<'a>(
     gmodkind: Modkind,
     whitespace: String,
     gindex: &mut usize,
-    force_ignore_token_tree: bool,
+    force_ignore_token_tree: bool, //default false
+    force_ignore_call_expr: bool,  //default false
 ) -> (Snode, Modkind) {
     let wrap_node = &|lindex: &LineIndex,
                       node: SyntaxElement,
@@ -210,7 +214,8 @@ pub fn work_node<'a>(
                             ) {
                                 Ok(exprlist) => exprlist,
                                 Err(_) => {
-                                    let ret = work_node(lindex, child, modkind, whitespace, s_index, true);
+                                    let ret =
+                                        work_node(lindex, child, modkind, whitespace, s_index, true, false);
                                     whitespace = String::new();
                                     modkind = ret.1;
                                     children.push(ret.0);
@@ -220,7 +225,8 @@ pub fn work_node<'a>(
                             whitespace = String::new();
 
                             modkind = tmpm;
-                            let oldnode = work_node(lindex, child, modkind, String::new(), s_index, true).0;
+                            let oldnode =
+                                work_node(lindex, child, modkind, String::new(), s_index, true, false).0;
 
                             // assumes that the number of leaf nodes remain the same
                             copy_offsets_to_tokens(&mut exprlist, &oldnode);
@@ -232,7 +238,8 @@ pub fn work_node<'a>(
                             whitespace.push_str(&child.to_string());
                         }
                         _ => {
-                            let (child, md) = work_node(lindex, child, modkind, whitespace, s_index, false);
+                            let (child, md) =
+                                work_node(lindex, child, modkind, whitespace, s_index, false, false);
                             whitespace = String::new();
                             children.push(child);
                             modkind = md;

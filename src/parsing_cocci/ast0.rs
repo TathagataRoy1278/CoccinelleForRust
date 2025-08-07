@@ -261,7 +261,11 @@ impl<'a> Snode {
 
     pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<SnodeMutRef<'b>> {
         fn aux<'c>(snode: &'c mut Snode) -> Vec<SnodeMutRef<'c>> {
-            if false && !snode.is_dots && !snode.is_disj && snode.is_not_fake() && snode.has_kind(&SyntaxKind::COMMENT)
+            if false
+                && !snode.is_dots
+                && !snode.is_disj
+                && snode.is_not_fake()
+                && snode.has_kind(&SyntaxKind::COMMENT)
             {
                 //checking for filler //**** comments
                 return vec![];
@@ -560,6 +564,10 @@ impl<'a> Snode {
         };
 
         self.kinds().iter().any(c)
+    }
+
+    pub fn isexprlist(&self) -> bool {
+        return self.has_kind(&SyntaxKind::ARG_LIST);
     }
 
     pub fn isexpr(&self) -> bool {
@@ -979,6 +987,21 @@ impl MetaVar {
         }
     }
 
+    pub fn change_alias(&mut self, a: &str) {
+        match self {
+            MetaVar::NoMeta => todo!(),
+            MetaVar::Exp(minfo)
+            | MetaVar::ExpList(minfo)
+            | MetaVar::Id(minfo)
+            | MetaVar::Type(minfo)
+            | MetaVar::Lifetime(minfo)
+            | MetaVar::Parameter(minfo)
+            | MetaVar::Adt(_, minfo) => {
+                minfo.0.alias = a.to_string();
+            }
+        }
+    }
+
     pub fn gettype(&self) -> &str {
         match self {
             Self::NoMeta => "None",
@@ -1041,12 +1064,12 @@ impl MetaVar {
         }
     }
 
-    pub fn new(rulename: &str, name: &str, ty: &MetavarType, isinherited: bool) -> MetaVar {
+    pub fn new(rulename: &str, name: &str, alias: &str, ty: &MetavarType, isinherited: bool) -> MetaVar {
         let minfo = (
             MetavarName {
                 rulename: rulename.to_string(),
                 varname: name.to_string(),
-                alias: name.to_string(),
+                alias: alias.to_string(),
             },
             KeepBinding::UNITARY,
             isinherited,
@@ -1382,7 +1405,8 @@ pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
         Modkind::Context,
         String::new(),
         &mut 0,
-        false
+        false,
+        false,
     )
     .0;
     Ok(snode)
