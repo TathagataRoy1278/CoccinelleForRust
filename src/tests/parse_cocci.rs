@@ -157,7 +157,7 @@ fn parse_test5() {
         (
             "",
             Vec::<Metavar>::new(),
-            vec![DisjElem::Mod(("-e();   +f;".to_string(), vec![Dots::Dots(6)]))]
+            vec![DisjElem::Mod(("-e();      +f;".to_string(), vec![Dots::Dots(6)]))]
         )
     );
 }

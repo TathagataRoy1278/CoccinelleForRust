@@ -62,7 +62,7 @@ fn dots_test1() {
         (
             "",
             Vec::<Metavar>::new(),
-            vec![DisjElem::Mod(("-e();   +f;".to_string(), vec![Dots::Dots(6)]))]
+            vec![DisjElem::Mod(("-e();      +f;".to_string(), vec![Dots::Dots(6)]))]
         )
     );
 }
@@ -85,7 +85,7 @@ fn dots_test2() {
         (
             "",
             Vec::<Metavar>::new(),
-            vec![DisjElem::Mod(("-e();   +f;".to_string(), vec![Dots::Dots(6)]))]
+            vec![DisjElem::Mod(("-e();      +f;".to_string(), vec![Dots::Dots(6)]))]
         )
     );
 }

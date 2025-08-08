@@ -7,8 +7,6 @@ fn main() {
     c;
 }
 
-fn foo(u: usize, s: u32) {}
-
 impl Gpuid {
     pub fn h(f: usize, guard: usize) {}
     fn test() {
@@ -21,11 +19,12 @@ impl Gpuid {
 
         bb;
         test;
-        func(10);
         b;
         -a;
         brobar();
     }
+
+}
 
     pub fn hh(f: usize, guard: usize) {}
     pub fn hh(f: usize, guard: usize) {}
@@ -65,4 +64,3 @@ impl Gpuid {
     pub fn hh(f: usize, guard: usize) {}
     pub fn hh(f: usize, guard: usize) {}
     pub fn hh(f: usize, guard: usize) {}
-}

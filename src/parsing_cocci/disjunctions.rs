@@ -132,7 +132,7 @@ fn clean_mods(
             // of the dots which were collected by the parser before the adjustment
             dots.iter_mut()
                 .filter(|x| x.get_index() > totlen)
-                .for_each(|x| x.update_neg(MINUS_MOD_START.len() + MINUS_MOD_END.len()));
+                .for_each(|x| x.update_neg(MINUS_MOD_START.len(), MINUS_MOD_END.len(), totlen + line.len()));
         } else if line.starts_with(PLUS_MOD_START) && line.ends_with(PLUS_MOD_END) {
             pluses.push((
                 ret.len(),
@@ -144,7 +144,7 @@ fn clean_mods(
             // of the dots which were collected by the parser before the adjustment
             dots.iter_mut()
                 .filter(|x| x.get_index() > totlen)
-                .for_each(|x| x.update_neg(PLUS_MOD_START.len() + PLUS_MOD_END.len()));
+                .for_each(|x| x.update_neg(PLUS_MOD_START.len(), PLUS_MOD_END.len(), totlen + line.len()));
         } else {
             ret.push_str(line);
         }
@@ -163,9 +163,9 @@ pub fn expand_disj((_bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(Stri
 
             let new_bs = if node.is_mod() {
                 let (m, dots) = node.as_mod();
-                // if !dots.is_empty() {
-                // eprintln!("dots {:?}", dots);
-                // }
+                if !dots.is_empty() {
+                eprintln!("========Foudn {:?}", dots);
+                }
                 let (t1, minuses, pluses, dots) = clean_mods(&m, dots);
                 let s = t1;
                 let oinfo = OInfo::new(vec![], minuses, pluses, dots);
@@ -431,7 +431,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
                 node.children[end.unwrap() - 1].wrapper.info.pos_info.cend,
             );
             let disj_children = node.children.drain(start.unwrap()..end.unwrap()).collect_vec();
-        let mut disj_branch = Snode::make_fake(crate::parsing_cocci::ast0::FakeData::DisjBranchFake);
+            let mut disj_branch = Snode::make_fake(crate::parsing_cocci::ast0::FakeData::DisjBranchFake);
             disj_branch.wrapper.info.pos_info =
                 PositionInfo::new(0, 0, 0, 0, 0, new_pos.0, new_pos.1, new_pos.0);
             disj_branch.children = disj_children;

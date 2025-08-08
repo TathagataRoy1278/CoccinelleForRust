@@ -137,6 +137,7 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             // );
             let lchild = &node.children[i - 1];
             let rchild = &node.children[i];
+            eprintln!("lchild - {}:{:?} and {}:{:?}", lchild.getstring(), lchild.wrapper.get_cend(), rchild.getstring(), rchild.get_offset());
             if index > lchild.wrapper.get_cend() && index < rchild.get_offset()
             //checks if the dots are present between two children
             {
@@ -326,9 +327,24 @@ impl Patch {
         self.minus = group_dots(&self.minus);
     }
 
+    pub fn set_pos_to_dots(&mut self) {
+        let mut f = |x: &mut Snode, _| {
+            if x.is_dots {
+                let pinfo = &mut x.wrapper.info.pos_info;
+                pinfo.cstart = x.children[0].wrapper.info.pos_info.cstart;
+                pinfo.cend = x.children[0].wrapper.info.pos_info.cend;
+                pinfo.offset = x.children[0].wrapper.info.pos_info.offset;
+
+            }
+        };
+
+        worksnode(&mut self.minus, (), &mut f)
+    }
+
     pub fn process_dots(&mut self) {
         self.group_dots();
         process_dots_plus(&mut self.minus);
+        self.set_pos_to_dots();
     }
 
     pub fn replace_mod_comments(&mut self) {
@@ -874,14 +890,14 @@ fn parse_patch_from_snode(
     patch.remove_fake_mods();
 
     let freevars = patch.get_freevars(metavars);
-    // patch.minus.print_tree_kinds();
+    patch.minus.print_tree_kinds();
     // eprintln!("patch tagplus minus - {}", patch.minus.getstring());
 
-    // eprintln!("Before dots grouping");
+    eprintln!("Before dots grouping");
     patch.process_dots();
-    // patch.minus.print_tree_kinds();
-    // patch.plus.print_tree_kinds();
-    // eprintln!("===================================\nMINUS");
+    patch.minus.print_tree_kinds();
+    patch.plus.print_tree_kinds();
+    eprintln!("===================================\nMINUS");
     // patch.minus.print_tree_kinds();
     // eprintln!("============PLUS");
     // patch.plus.print_tree_kinds();
@@ -891,30 +907,30 @@ fn parse_patch_from_snode(
 
 // Only for continuous code without
 // disjunctions
-fn wrap_code(currrulename: &str, pbufmod: &str, blanks: usize, istype: bool, suf: &str) -> (String, usize) {
-    let mut plusbuf = String::new();
-    plusbuf.push_str(format!("fn {currrulename}_{suf}() {{\n").as_str());
+fn wrap_code(currrulename: &str, codebuf: &str, blanks: usize, istype: bool, suf: &str) -> (String, usize) {
+    let mut newcode = String::new();
+    newcode.push_str(format!("fn {currrulename}_{suf}() {{\n").as_str());
 
-    plusbuf.push_str(&"\n".repeat(blanks));
+    newcode.push_str(&"\n".repeat(blanks));
 
     let mut pno = 9 + suf.len() + currrulename.len() + blanks;
 
     if istype {
-        let pbufmod = if pbufmod.trim() != "" {
+        let pbufmod = if codebuf.trim() != "" {
             pno += 15;
-            format!("let COCCIVAR: \n{}\n;", pbufmod)
+            format!("let COCCIVAR: \n{}\n;", codebuf)
         } else {
             String::new()
         };
 
-        plusbuf.push_str(&pbufmod);
+        newcode.push_str(&pbufmod);
     } else {
-        plusbuf.push_str(pbufmod);
+        newcode.push_str(codebuf);
     }
 
-    plusbuf.push_str("}");
+    newcode.push_str("}");
 
-    (plusbuf, pno)
+    (newcode, pno)
 }
 
 fn set_mods(node: &mut Snode, minuses: Vec<ModRange>, pluses: Vec<ModRange>) {
@@ -983,12 +999,14 @@ fn buildrule(
             let ndj: DisjBranch = nbody.into();
             let n_patch = ndj.1;
 
+            // eprintln!("Plus feri - {:?}", p_patch);
             let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
-            eprintln!("Shopno feri - {:?}", expanded);
+            // eprintln!("Shopno feri - {:?}", expanded);
             let p_snodes = 
                 expanded
                 .into_iter()
                 .map(|(raw, mut oinfo)| {
+                    // eprintln!("oinfo = {:?}", oinfo);
                     let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "plus");
                     let mut snode = wrap_root(&wrapped)
                         .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
@@ -998,33 +1016,36 @@ fn buildrule(
                             eprintln!("[INTERNAL ERROR] Could not insert Dot in the plus patch at position {d:?} and node {snode:?}");
                         };
                     });
-                    eprintln!("oinfo - {:?}", oinfo);
+                    // eprintln!("oinfo - {:?}", oinfo);
                     set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
                     // eprintln!("psnode - {}", snode.getstring());
                     (snode, oinfo.dinfo)}).collect_vec();
-            eprintln!("psnodes - {:?}", p_snodes);
+            // eprintln!("psnodes - {:?}", p_snodes);
             let psnode = resolve_snodes(p_snodes);
             // psnode.print_tree_kinds();
 
-            // eprintln!("npatch - {:?}", n_patch);
+            eprintln!("npatch - {:?}", n_patch);
             let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
             eprintln!("expanded - {:?}", expanded);
             let n_snodes = expanded.into_iter()
                 .map(|(raw, mut oinfo)| {
-                    // eprintln!("oinfo - {:?}", oinfo);
+                    eprintln!("nsoinfo - {:?}", oinfo);
                     let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "minus");
                     let mut snode = wrap_root(&wrapped)
                         .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
                     oinfo.update_all(ono, 0);
+                    snode.print_tree_kinds();
+                    // panic!("{}", snode.getstring());
                     oinfo.dots.iter().for_each(|d| {
-                        // eprintln!("putting {} {:?}", snode.getstring(), d);
+                        eprintln!("putting {} {:?}", snode.getstring(), d);
                         if !insert_dots(&mut snode, d, 0) {
-                            eprintln!("[INTERNAL ERROR] Could not insert Dot in the minus patch at position {d:?} and node {snode:?}");
+                            panic!("[INTERNAL ERROR] Could not insert Dot in the minus patch at position {d:?} and node {snode:?}");
                         }
                     });
-                    // eprintln!("wordd");
-                    // snode.print_tree_kinds();
+                    eprintln!("wordd");
+                    snode.print_tree_kinds();
                     set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
+                    eprintln!("kkk");
                     // eprintln!("nsnode - {}", snode.getstring());
                     (snode, oinfo.dinfo)}).collect_vec();
             eprintln!("nsnodes - {:?}", n_snodes);

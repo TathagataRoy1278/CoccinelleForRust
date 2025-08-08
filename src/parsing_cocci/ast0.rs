@@ -480,10 +480,12 @@ impl<'a> Snode {
             );
         } else {
             eprintln!(
-                "{}{}:{:?}, {:?}: {:?} WS-{:?}",
+                "{}{}:{:?},{}-{} {:?}: {:?} WS-{:?}",
                 pref,
                 self.wrapper.index,
                 self.kinds(),
+                self.wrapper.info.pos_info.cstart,
+                self.wrapper.info.pos_info.cend,
                 self.wrapper.mcodekind,
                 self.wrapper.metavar,
                 self.wrapper.wspaces_before

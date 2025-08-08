@@ -7,8 +7,6 @@ fn main() {
     c;
 }
 
-fn foo(u: usize, s: u32) {}
-
 impl Gpuid {
     pub fn h(f: usize, guard: usize) {}
     fn test() {
@@ -26,43 +24,4 @@ impl Gpuid {
         -a;
         brobar();
     }
-
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
-    pub fn hh(f: usize, guard: usize) {}
 }

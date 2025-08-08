@@ -69,12 +69,19 @@ impl Dots {
         }
     }
 
-    pub fn update_neg(&mut self, inc: usize) {
+    //clen is the index of the end of the line where it ispresent
+    pub fn update_neg(&mut self, inc1: usize, inc2: usize, clen: usize) {
         match self {
             Dots::Dots(index) | Dots::MDots(index) => {
-                *index = index
-                    .checked_sub(inc)
-                    .expect("Subtraction error while adjusting disjunction indices.")
+                if *index > clen {
+                    *index = index
+                        .checked_sub(inc1 + inc2)
+                        .expect("Subtraction error while adjusting disjunction indices.")
+                } else {
+                    *index = index
+                        .checked_sub(inc1)
+                        .expect("Subtraction error while adjusting disjunction indices.")
+                }
             }
         }
     }
