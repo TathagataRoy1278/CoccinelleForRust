@@ -452,22 +452,26 @@ pub fn visitrnode(
     return environments;
 }
 
-pub fn  match_expr_lists<'a>(mvar: &MetaVar, rnode: &'a Rnode) -> Vec<Environment>{
+// pub fn match_expr_lists<'a>(mvar: &MetaVar, rnode: &'a Rnode) -> Vec<Environment> {
+//     fn aux(rnode: &Rnode) -> Vec<Environment> {
+//         assert!(rnode.has_kind(&SyntaxKind::ARG_LIST));
 
-    fn aux(rnode: &Rnode) -> Vec<Environment> {
-        assert!(rnode.has_kind(&SyntaxKind::ARG_LIST));
+//         let args = &rnode.children;
+//         if len(args) == 2 {
+//             return vec![]
+//         }
+//         else {
+//             // bind metavar to whole arglist
+//         }
+//     }
 
-        let args = &rnode.childrenl
-    }
-
-    fn visit(rnode: &Rnode) {
-        if rnode.isexprlist() {
-            let ll = rnode.children.len();
-            let argslist = &rnode.children[ll - 1];
-
-        }
-    }
-}
+//     fn visit(rnode: &Rnode) {
+//         if rnode.isexprlist() {
+//             let ll = rnode.children.len();
+//             let argslist = &rnode.children[ll - 1];
+//         }
+//     }
+// }
 
 // Verify with Julia. If there is a match with a metavariable and it is inherited from another rule
 // Then return all environments that contain that variable with that binding.

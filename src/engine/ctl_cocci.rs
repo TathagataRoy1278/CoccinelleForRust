@@ -49,6 +49,9 @@ impl Subs for Substitution {
 
     fn eq_val(_a: &Self::Value, _b: &Self::Value) -> bool {
         //shouldnt be required because Value implements equal
+        let a = 10;
+        let b = a * 10;
+
         todo!()
     }
 
@@ -196,9 +199,10 @@ pub enum Predicate {
     Paren(MetavarName, bool),
     Label(MetavarName, bool),
     //AfterNode is preceeded by { which
-    //cannot be a metavar
+    //cannot beG::Node a metavar
     AfterNode,
     Token(bool), //bool means if token should be removed
+                 // ArgList(Modif, bool), // should be removed, pm
 }
 
 impl Display for Predicate {
@@ -223,17 +227,21 @@ impl Display for Predicate {
             Predicate::Label(mvar, _) => write!(f, "Label({})", mvar),
             Predicate::AfterNode => write!(f, "After"),
             Predicate::Token(_) => write!(f, "Token"),
+            // Predicate::ArgList(_, _) => write!(f, "ArgList"),
         }
     }
 }
 
 impl Predicate {
+    // Have to be set before a metavar
     pub fn set_pm_true(&mut self) {
         match self {
             Predicate::Match(_, _, pm)
             | Predicate::Kind(_, pm)
             | Predicate::Paren(_, pm)
-            | Predicate::Label(_, pm) => *pm = true,
+            | Predicate::Label(_, pm)
+            // | Predicate::ArgList(_, pm) 
+            => *pm = true,
             Predicate::AfterNode => {}
             Predicate::Token(_) => {}
         }
@@ -241,7 +249,9 @@ impl Predicate {
 
     pub fn set_unmodif(&mut self) {
         match self {
-            Predicate::Match(_, modif, _) => *modif = Modif::Unmodif,
+            Predicate::Match(_, modif, _)
+            // | Predicate::ArgList(modif, _)
+            => *modif = Modif::Unmodif,
             Predicate::Kind(_, _) => {}
             Predicate::Paren(_, _) => {}
             Predicate::Label(_, _) => {}

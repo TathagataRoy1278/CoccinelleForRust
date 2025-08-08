@@ -344,6 +344,7 @@ localvars = {name}()",
                 // let newly_constructed_bindings = construct_mvars(rule, saved_environments);
 
                 flows.iter().for_each(|flow| {
+                    // let arglist_nodes: Vec<Vec<&Node<_>>> = get_node_nos_from_flow(&flows);
                     let triples =
                         processctl(&rule.ctl, &flow, &saved_environments.iter().collect_vec(), debug);
                     // eprintln!("triples - {:#?}", triples);
@@ -356,7 +357,7 @@ localvars = {name}()",
                     forests.push(forest);
                 });
                 // eprintln!("forests - {:#?}", forests);
-                let exprlistenvs = match_expr_lists();
+                // let exprlistenvs = match_expr_lists();
 
                 forests.iter().enumerate().for_each(|(i, forest)| {
                     transformrnode(forest, &mut rnodes[i][0]);
