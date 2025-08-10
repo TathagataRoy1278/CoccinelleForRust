@@ -333,7 +333,7 @@ impl<'a> Snode {
         };
     }
 
-    pub fn make_dots(mcodekind: Mcodekind) -> Snode {
+    pub fn make_dots(mcodekind: Mcodekind, pos: (usize, usize)) -> Snode {
         let mut snode = Snode {
             wrapper: Wrap::make_dummy(),
             is_dots: true,
@@ -343,6 +343,9 @@ impl<'a> Snode {
             kind: vec![SyntaxKind::COMMENT], //No meaning
             children: vec![],
         };
+
+        snode.wrapper.info.pos_info.cstart = pos.0;
+        snode.wrapper.info.pos_info.cend = pos.1;
 
         match mcodekind {
             Mcodekind::Minus(_) => {
@@ -422,7 +425,10 @@ impl<'a> Snode {
     }
 
     pub fn getstring(&self) -> String {
-        if self.children.len() == 0 {
+        if self.is_dots {
+            // this is the case where the dots havent been grouped yet
+            return "DOTS".to_string();
+        } else if self.children.len() == 0 {
             if self.asttoken.is_none() {
                 return String::new();
             }
@@ -466,8 +472,12 @@ impl<'a> Snode {
             );
         } else if self.is_dots {
             eprintln!(
-                "{}DOTS, {:?}: {:?} WS-{:?}",
-                pref, self.wrapper.mcodekind, self.wrapper.metavar, self.wrapper.wspaces_before
+                "{}DOTS,{:?} {:?}: {:?} WS-{:?}",
+                pref,
+                self.get_pos(),
+                self.wrapper.mcodekind,
+                self.wrapper.metavar,
+                self.wrapper.wspaces_before
             );
         } else if !self.is_not_fake() {
             eprintln!(

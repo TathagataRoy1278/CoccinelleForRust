@@ -137,11 +137,11 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             // );
             let lchild = &node.children[i - 1];
             let rchild = &node.children[i];
-            eprintln!("lchild - {}:{:?} and {}:{:?}", lchild.getstring(), lchild.wrapper.get_cend(), rchild.getstring(), rchild.get_offset());
+            // eprintln!("lchild - {}:{:?} and {}:{:?}", lchild.getstring(), lchild.wrapper.get_cend(), rchild.getstring(), rchild.get_offset());
             if index > lchild.wrapper.get_cend() && index < rchild.get_offset()
             //checks if the dots are present between two children
             {
-                toins = Some(i);
+                toins = Some((i, index));
                 break;
             }
             // if child.wrapper.info.pos_info.offset == offset + dots + 2 {
@@ -153,15 +153,15 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             }
         }
         if toins.is_some() {
-            let index = toins.unwrap();
+            let (index, pos) = toins.unwrap();
             debugcocci!(
                 "Inserted Dots before element {}:{:?}",
                 node.children[index].getstring(),
                 node.children[index].kinds()
             );
             let dots = match dots {
-                Dots::Dots(_) => Snode::make_dots(Mcodekind::Context(vec![], vec![])),
-                Dots::MDots(_) => Snode::make_dots(Mcodekind::Minus(vec![])),
+                Dots::Dots(_) => Snode::make_dots(Mcodekind::Context(vec![], vec![]), (pos, pos + 1)),
+                Dots::MDots(_) => Snode::make_dots(Mcodekind::Minus(vec![]), (pos, pos + 1)),
             };
             node.children.insert(index, dots);
             return true;
@@ -710,7 +710,8 @@ fn group_dots(snode: &Snode) -> Snode {
             (true, true, true) => {
                 //b  ...       a      ...
                 //  ^prev_dot  ^ prev ^child
-                let mut dots = Snode::make_dots(child.wrapper.mcodekind);
+                let dotpos = child.get_pos();
+                let mut dots = Snode::make_dots(child.wrapper.mcodekind, dotpos);
                 dots.children = vec![prev_dot.unwrap()];
                 prev_dot = Some(dots);
                 prev = None;
@@ -734,7 +735,8 @@ fn group_dots(snode: &Snode) -> Snode {
             }
             (false, true, true) => {
                 //b ...
-                let mut dots = Snode::make_dots(child.wrapper.mcodekind);
+                let dotpos = child.get_pos();
+                let mut dots = Snode::make_dots(child.wrapper.mcodekind, dotpos);
                 dots.children = vec![prev.unwrap()];
                 prev = None;
                 prev_dot = Some(dots);
@@ -748,7 +750,8 @@ fn group_dots(snode: &Snode) -> Snode {
             (false, false, true) => {
                 // x x ...
                 //starts with ...
-                let mut dots = Snode::make_dots(child.wrapper.mcodekind);
+                let dotpos = child.get_pos();
+                let mut dots = Snode::make_dots(child.wrapper.mcodekind, dotpos);
                 dots.children = vec![Snode::make_fake(
                     crate::parsing_cocci::ast0::FakeData::DotChildFake,
                 )];
@@ -890,14 +893,14 @@ fn parse_patch_from_snode(
     patch.remove_fake_mods();
 
     let freevars = patch.get_freevars(metavars);
-    patch.minus.print_tree_kinds();
+    // patch.minus.print_tree_kinds();
     // eprintln!("patch tagplus minus - {}", patch.minus.getstring());
 
-    eprintln!("Before dots grouping");
+    // eprintln!("Before dots grouping");
     patch.process_dots();
-    patch.minus.print_tree_kinds();
-    patch.plus.print_tree_kinds();
-    eprintln!("===================================\nMINUS");
+    // patch.minus.print_tree_kinds();
+    // patch.plus.print_tree_kinds();
+    // eprintln!("===================================\nMINUS");
     // patch.minus.print_tree_kinds();
     // eprintln!("============PLUS");
     // patch.plus.print_tree_kinds();
@@ -934,7 +937,7 @@ fn wrap_code(currrulename: &str, codebuf: &str, blanks: usize, istype: bool, suf
 }
 
 fn set_mods(node: &mut Snode, minuses: Vec<ModRange>, pluses: Vec<ModRange>) {
-    eprintln!("mods - {:?}", minuses);
+    // eprintln!("mods - {:?}", minuses);
     let set_mods = &mut |node: &mut Snode, _| {
         if node.children.len() == 0 || node.isexprlist() {
             if minuses.iter().any(|(x, y)| range_in(node.get_pos(), (*x, *y))) {
@@ -999,63 +1002,63 @@ fn buildrule(
             let ndj: DisjBranch = nbody.into();
             let n_patch = ndj.1;
 
-            // eprintln!("Plus feri - {:?}", p_patch);
+            debugcocci!("Minus Patch - {:#?}\n Plus Patch - {:#?}", n_patch, n_patch);
+
             let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
-            // eprintln!("Shopno feri - {:?}", expanded);
+            debugcocci!("After expanding *Plus* Patch all the possible({}) disj paths are - {:#?}.", expanded.len(), expanded);
+
+            // Foe each string in the expanded nodes we go through them converting them to snodes, setting dots and mods
             let p_snodes = 
                 expanded
                 .into_iter()
                 .map(|(raw, mut oinfo)| {
-                    // eprintln!("oinfo = {:?}", oinfo);
                     let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "plus");
                     let mut snode = wrap_root(&wrapped)
                         .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
                     oinfo.update_all(ono, 0);
                     oinfo.dots.iter().for_each(|d| {
+                        debugcocci!("Dot insertion initiated.",);
                         if !insert_dots(&mut snode, d, 0) {
                             eprintln!("[INTERNAL ERROR] Could not insert Dot in the plus patch at position {d:?} and node {snode:?}");
                         };
                     });
-                    // eprintln!("oinfo - {:?}", oinfo);
                     set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
-                    // eprintln!("psnode - {}", snode.getstring());
+                    debugcocci!("After setting mods.",);
+                    debugcocci!("{:?}", snode.print_tree_kinds());
                     (snode, oinfo.dinfo)}).collect_vec();
-            // eprintln!("psnodes - {:?}", p_snodes);
+            debugcocci!("Resolving Plus snodes",);
             let psnode = resolve_snodes(p_snodes);
-            // psnode.print_tree_kinds();
+            debugcocci!("After merging of the Plus snodes we get - {}", psnode.getstring());
+            debugcocci!("Tree - {:?}", psnode.print_tree_kinds());
 
-            eprintln!("npatch - {:?}", n_patch);
             let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
-            eprintln!("expanded - {:?}", expanded);
+            debugcocci!("After expanding *Minus* Patch all the possible({}) disj paths are - {:#?}.", expanded.len(), expanded);
             let n_snodes = expanded.into_iter()
                 .map(|(raw, mut oinfo)| {
-                    eprintln!("nsoinfo - {:?}", oinfo);
+                    // eprintln!("nsoinfo - {:?}", oinfo);
                     let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "minus");
                     let mut snode = wrap_root(&wrapped)
                         .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
                     oinfo.update_all(ono, 0);
-                    snode.print_tree_kinds();
                     // panic!("{}", snode.getstring());
                     oinfo.dots.iter().for_each(|d| {
-                        eprintln!("putting {} {:?}", snode.getstring(), d);
+                        debugcocci!("Dot insertion initiated.",);
                         if !insert_dots(&mut snode, d, 0) {
                             panic!("[INTERNAL ERROR] Could not insert Dot in the minus patch at position {d:?} and node {snode:?}");
                         }
                     });
-                    eprintln!("wordd");
-                    snode.print_tree_kinds();
                     set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
-                    eprintln!("kkk");
+                    debugcocci!("After setting mods.",);
+                    debugcocci!("{:?}", snode.print_tree_kinds());
                     // eprintln!("nsnode - {}", snode.getstring());
                     (snode, oinfo.dinfo)}).collect_vec();
-            eprintln!("nsnodes - {:?}", n_snodes);
+            // eprintln!("nsnodes - {:?}", n_snodes);
             let nsnode = resolve_snodes(n_snodes);
-            // nsnode.print_tree_kinds();
-            // psnode.print_tree_kinds();
-
+            debugcocci!("After merging of the Minus snodes we get - {}{:?}", nsnode.getstring(), nsnode.print_tree_kinds());
+            
             let (patch, freevars) =
                 parse_patch_from_snode(psnode, nsnode, &metavars, ruletype == RuleType::Type);
-            patch.minus.print_tree_kinds();
+            debugcocci!("After assimillating the two trees we get - {:?}", patch.minus.print_tree_kinds());
             // eprintln!("assimilated node - {}", patch.minus.getstring());
             // patch.minus.print_tree_kinds();
             let unused_mvars = patch.getunusedmetavars(&metavars);

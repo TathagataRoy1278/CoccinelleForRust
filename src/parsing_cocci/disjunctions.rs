@@ -163,9 +163,9 @@ pub fn expand_disj((_bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(Stri
 
             let new_bs = if node.is_mod() {
                 let (m, dots) = node.as_mod();
-                if !dots.is_empty() {
-                eprintln!("========Foudn {:?}", dots);
-                }
+                // if !dots.is_empty() {
+                //     eprintln!("========Foudn {:?}", dots);
+                // }
                 let (t1, minuses, pluses, dots) = clean_mods(&m, dots);
                 let s = t1;
                 let oinfo = OInfo::new(vec![], minuses, pluses, dots);
@@ -248,12 +248,16 @@ fn extract_disj_mut(node: &mut Snode, id: usize) -> Option<&mut Snode> {
     None
 }
 
-fn extract_braches(node: &Snode, info: DisjRange) -> Vec<Snode> {
+fn extract_branches(node: &Snode, target_range: DisjRange) -> Vec<Snode> {
+    // eprintln!("a - {:?}", target_range);
+    // node.print_tree_kinds();
+
     //this node is one of the possible branches
     let mut ret = vec![];
     for child in &node.children {
         let pos = child.wrapper.info.get_pos_tuple();
-        if !is_overlap(info, pos) {
+        // dots does not have position set as of yet in the parsing process
+        if !is_overlap(target_range, pos) {
             continue;
         }
         // There is overlap
@@ -272,16 +276,16 @@ fn extract_braches(node: &Snode, info: DisjRange) -> Vec<Snode> {
         // |-----------|
         //     |-------|
         // is valid
-        if info == pos {
+        if target_range == pos {
             //exact
             ret = vec![child.clone()];
             break;
-        } else if range_in(info, pos) {
-            // inside
-            ret = extract_braches(child, info);
+        } else if range_in(target_range, pos) {
+            // target inside chlid range
+            ret = extract_branches(child, target_range);
             break;
         } else {
-            // other inside
+            // child inside target range
             ret.push(child.clone());
         }
     }
@@ -305,7 +309,7 @@ fn merge_snodes(
 
         let mdisj =
             extract_disj_mut(&mut main_node, did.0).expect("Disjunction cannot be found while merging");
-        let parsed_nodes2 = extract_braches(&tmd, tminfo);
+        let parsed_nodes2 = extract_branches(&tmd, tminfo);
         let mut branch2 = Snode::make_fake(super::ast0::FakeData::DisjBranchFake);
         branch2.children = parsed_nodes2;
         mdisj.children.push(branch2);
@@ -343,7 +347,6 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
         fn to_disj(node: &mut Snode, (did, info): (DisjId, DisjRange)) {
             let is_empty_branch = info.0 == info.1;
 
-            //converts the node snode into
             let (mut start, mut end) = (None, None);
 
             for (ind, child) in node.children.iter_mut().enumerate() {
@@ -466,9 +469,9 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
         //     ex_info
         // );
         m = merge_snodes(m, (ex_branch, ex_info));
+        // m.0.print_tree_kinds();
     }
     // eprintln!("FIlneal - {}", m.0.getstring());
-
     // m.0.print_tree_kinds();
     reverse_disjs(&mut m.0);
     m.0
