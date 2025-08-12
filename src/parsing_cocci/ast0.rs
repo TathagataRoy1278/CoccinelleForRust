@@ -5,7 +5,7 @@ use std::fmt::{Debug, Display};
 use std::hash::{Hash, Hasher};
 
 use crate::commons::info::{Modkind, EDITION};
-use crate::commons::util::collecttree;
+use crate::commons::util::{collecttree, worksnode};
 
 use super::visitor_ast0::work_node;
 use itertools::Itertools;
@@ -212,6 +212,15 @@ impl Debug for Snode {
 
 impl<'a> Snode {
     // Comments inserted externally and not special constructs
+
+    pub fn remove_all_mods(&mut self) {
+        let mut f = |snode: &mut Snode, _| {
+            snode.wrapper.is_modded = false;
+        };
+
+        worksnode(self, (), &mut f);
+    }
+
     pub fn is_real_comment(&self) -> bool {
         return self.has_kind(&SyntaxKind::COMMENT)
             && !(self.dot_data.is_dots() || self.is_disj || !self.is_not_fake());
@@ -423,10 +432,11 @@ impl<'a> Snode {
     }
 
     pub fn getstring(&self) -> String {
-        if self.dot_data.is_dots() {
+        /*if self.dot_data.is_dots() {
             // this is the case where the dots havent been grouped yet
             return "DOTS".to_string();
-        } else if self.children.len() == 0 {
+        } else*/
+        if self.children.len() == 0 {
             if self.asttoken.is_none() {
                 return String::new();
             }

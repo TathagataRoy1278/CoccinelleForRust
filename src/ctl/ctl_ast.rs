@@ -27,29 +27,70 @@ pub enum GenericCtl<Pred: Display, Mvar, Anno> {
     Pred(Pred),
     Not(Box<GenericCtl<Pred, Mvar, Anno>>),
     Exists(Keepbinding, Mvar, Box<GenericCtl<Pred, Mvar, Anno>>),
-    And(Strict, Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
-    AndAny(Direction, Strict, Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
+    And(
+        Strict,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
+    AndAny(
+        Direction,
+        Strict,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
     HackForStmt(
         Direction,
         Strict,
         Box<GenericCtl<Pred, Mvar, Anno>>,
         Box<GenericCtl<Pred, Mvar, Anno>>,
     ),
-    Or(Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
-    Implies(Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
+    Or(
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
+    Implies(
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
     AF(Direction, Strict, Box<GenericCtl<Pred, Mvar, Anno>>),
     AX(Direction, Strict, Box<GenericCtl<Pred, Mvar, Anno>>),
     AG(Direction, Strict, Box<GenericCtl<Pred, Mvar, Anno>>),
-    AW(Direction, Strict, Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
-    AU(Direction, Strict, Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
+    AW(
+        Direction,
+        Strict,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
+    AU(
+        Direction,
+        Strict,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
     EF(Direction, Box<GenericCtl<Pred, Mvar, Anno>>),
     EX(Direction, Box<GenericCtl<Pred, Mvar, Anno>>),
     EG(Direction, Box<GenericCtl<Pred, Mvar, Anno>>),
-    EU(Direction, Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
-    Let(String, Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
-    LetR(Direction, String, Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
+    EU(
+        Direction,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
+    Let(
+        String,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
+    LetR(
+        Direction,
+        String,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
     Ref(String),
-    SeqOr(Box<GenericCtl<Pred, Mvar, Anno>>, Box<GenericCtl<Pred, Mvar, Anno>>),
+    SeqOr(
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+        Box<GenericCtl<Pred, Mvar, Anno>>,
+    ),
     Uncheck(Box<GenericCtl<Pred, Mvar, Anno>>),
     InnerAnd(Box<GenericCtl<Pred, Mvar, Anno>>),
     XX(Box<GenericCtl<Pred, Mvar, Anno>>, PhantomData<Anno>),
@@ -112,6 +153,60 @@ impl<Pred: Display + Clone, Mvar: Clone, Anno: Clone> GenericCtl<Pred, Mvar, Ann
             GenericCtl::XX(_, _) => todo!(),
         }
     }
+
+    pub fn remove_exists(ctl0: &mut Box<GenericCtl<Pred, Mvar, Anno>>) {
+        match ctl0.as_mut() {
+            GenericCtl::False => {}
+            GenericCtl::True => {}
+            GenericCtl::Pred(_) => {}
+            GenericCtl::Not(ctl) => Self::remove_exists(ctl),
+            GenericCtl::Exists(_keep, _, ctl) => {
+                *ctl0 = ctl.clone();
+            }
+            GenericCtl::And(_, ctl, ctl1) => {
+                Self::remove_exists(ctl);
+                Self::remove_exists(ctl1);
+            }
+            GenericCtl::AndAny(_, _, ctl, ctl1) => {
+                Self::remove_exists(ctl);
+                Self::remove_exists(ctl1);
+            }
+            GenericCtl::HackForStmt(_, _, _, _) => todo!(),
+            GenericCtl::Or(ctl, ctl1) => {
+                Self::remove_exists(ctl);
+                Self::remove_exists(ctl1);
+            }
+            GenericCtl::Implies(ctl, ctl1) => {
+                Self::remove_exists(ctl);
+                Self::remove_exists(ctl1);
+            }
+            GenericCtl::AF(_, _, ctl) => Self::remove_exists(ctl),
+            GenericCtl::AX(_, _, ctl) => Self::remove_exists(ctl),
+            GenericCtl::AG(_, _, ctl) => Self::remove_exists(ctl),
+            GenericCtl::AW(_, _, ctl, ctl1) => {
+                Self::remove_exists(ctl);
+                Self::remove_exists(ctl1);
+            }
+            GenericCtl::AU(_, _, ctl, ctl1) => {
+                Self::remove_exists(ctl);
+                Self::remove_exists(ctl1);
+            }
+            GenericCtl::EF(_, ctl) => Self::remove_exists(ctl),
+            GenericCtl::EX(_, ctl) => Self::remove_exists(ctl),
+            GenericCtl::EG(_, ctl) => Self::remove_exists(ctl),
+            GenericCtl::EU(_, ctl, ctl1) => {
+                Self::remove_exists(ctl);
+                Self::remove_exists(ctl1);
+            }
+            GenericCtl::Let(_, _, _) => todo!(),
+            GenericCtl::LetR(_, _, _, _) => todo!(),
+            GenericCtl::Ref(_) => todo!(),
+            GenericCtl::SeqOr(_, _) => todo!(),
+            GenericCtl::Uncheck(_) => todo!(),
+            GenericCtl::InnerAnd(ctl) => Self::remove_exists(ctl),
+            GenericCtl::XX(_, _) => todo!(),
+        }
+    }
 }
 
 impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno> {
@@ -124,18 +219,24 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
             return match ctl {
                 GenericCtl::And(_, a, c) => match c.borrow() {
                     GenericCtl::AX(_, _, b) if !verbose => a.fmt(f).and(b.fmt(f)),
-                    ctl => a.fmt(f).and(write!(f, " & (")).and(ctl.fmt(f)).and(write!(f, ")")),
+                    ctl => a
+                        .fmt(f)
+                        .and(write!(f, " & ("))
+                        .and(ctl.fmt(f))
+                        .and(write!(f, ")")),
                 },
                 GenericCtl::False => write!(f, "{}", "False"),
                 GenericCtl::True => write!(f, "{}", "True"),
                 GenericCtl::Pred(p) => write!(f, "{}", *p),
                 GenericCtl::Not(ctl) => write!(f, "NOT (").and((*ctl).fmt(f)).and(write!(f, ")")),
-                GenericCtl::Exists(keep, mvar, ctl) => {
-                    if *keep { write!(f, "Ex ") } else { write!(f, "Exnk ") }
-                        .and(write!(f, "{}", &format!("{} (", mvar)))
-                        .and(ctl.fmt(f))
-                        .and(write!(f, ")"))
+                GenericCtl::Exists(keep, mvar, ctl) => if *keep {
+                    write!(f, "Ex ")
+                } else {
+                    write!(f, "Exnk ")
                 }
+                .and(write!(f, "{}", &format!("{} (", mvar)))
+                .and(ctl.fmt(f))
+                .and(write!(f, ")")),
                 GenericCtl::AndAny(_, _, _, _) => todo!(),
                 GenericCtl::HackForStmt(_, _, _, _) => todo!(),
                 GenericCtl::Or(c1, c2) => c1.fmt(f).and(write!(f, " OR ")).and(c2.fmt(f)),
