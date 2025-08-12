@@ -10,8 +10,7 @@ use coccinelleforrust::parsing_rs::parse_rs::{processrs, processrswithsemantics}
 use coccinelleforrust::parsing_rs::type_inference::set_types;
 use coccinelleforrust::python::pyengine::init_python;
 use coccinelleforrust::{
-    engine::cocci_vs_rs::MetavarBinding, engine::transformation, interface::interface::CoccinelleForRust,
-    parsing_cocci::ast0::Snode, parsing_rs::ast_rs::Rnode,
+    engine::transformation, interface::interface::CoccinelleForRust, parsing_rs::ast_rs::Rnode,
 };
 use env_logger::{Builder, Env};
 use itertools::{izip, Itertools};
@@ -27,7 +26,6 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::{fs, path::Path, process::exit};
-
 
 fn init_logger(args: &CoccinelleForRust) {
     let mut options = String::new();
@@ -197,7 +195,7 @@ fn getformattedfile(
         //let formattednode =
         //  processrs(&fs::read_to_string(&randrustfile).expect("Could not read")).unwrap();
 
-        // // eprintln!("Formatted - {}", formattednode.getunformatted());
+        // eprintln!("Formatted - {}", formattednode.getstring());
         transformedcode.0.iter_mut().enumerate().for_each(|(i, rnode)| {
             adjustformat(rnode, &formattednode.0[i], None);
         });

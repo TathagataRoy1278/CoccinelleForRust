@@ -58,29 +58,38 @@ pub enum DisjElem {
 pub enum Dots {
     Dots(usize),  // Normal Dots
     MDots(usize), // Minus Dots
+    CDots(usize), // Comma Dots
 }
 
 impl Dots {
     pub fn update(&mut self, inc: usize) {
         match self {
-            Dots::Dots(index) | Dots::MDots(index) => {
+            Dots::Dots(index) | Dots::MDots(index) | Dots::CDots(index) => {
                 *index += inc;
             }
         }
     }
 
     //clen is the index of the end of the line where it ispresent
-    pub fn update_neg(&mut self, inc1: usize, inc2: usize, clen: usize) {
+    pub fn update_neg(&mut self, inc1: usize, inc2: usize, clen: usize) -> usize {
         match self {
-            Dots::Dots(index) | Dots::MDots(index) => {
+            Dots::Dots(index) | Dots::MDots(index) | Dots::CDots(index) => {
                 if *index > clen {
+                    eprintln!(
+                        "reducing index from {} to {:?}",
+                        index,
+                        index.checked_sub(inc1 + inc2)
+                    );
+
                     *index = index
                         .checked_sub(inc1 + inc2)
-                        .expect("Subtraction error while adjusting disjunction indices.")
+                        .expect("Subtraction error while adjusting disjunction indices.");
+                    return inc1 + inc2;
                 } else {
                     *index = index
                         .checked_sub(inc1)
-                        .expect("Subtraction error while adjusting disjunction indices.")
+                        .expect("Subtraction error while adjusting disjunction indices.");
+                    return inc1;
                 }
             }
         }
@@ -88,7 +97,7 @@ impl Dots {
 
     pub fn get_index(&self) -> usize {
         match self {
-            Dots::Dots(index) | Dots::MDots(index) => *index,
+            Dots::Dots(index) | Dots::MDots(index) | Dots::CDots(index) => *index,
         }
     }
 }

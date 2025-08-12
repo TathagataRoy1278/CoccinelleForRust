@@ -60,6 +60,12 @@ macro_rules! debugcocci {
         }
     };
 
+    ($code:block) => {
+        if ::log::log_enabled!(::log::Level::Debug) {
+            $code
+        }
+    };
+
     ($closure:stmt;) => {
         if log::log_enabled!(log::Level::Debug) {
             $closure
@@ -391,6 +397,10 @@ pub fn get_pluses_front(node: &Snode) -> Vec<Snode> {
 }
 
 pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
+    if !node.is_not_fake() {
+        eprintln!("[INTERNAL ERROR] Attempting to attach plusses to the front of fake node.");
+        return;
+    }
     if node.children.len() == 0 || !node.wrapper.metavar.isnotmeta() {
         //attach to a token or a metavar
         //a metavar does not always mean a token like an expr may be
@@ -401,10 +411,11 @@ pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
         }
         if plus.len() != 0 {
             debugcocci!(
-                "Plus Statements:- {:#?} attached to front of {}:{:?}",
+                "Plus Statements:- {:#?} attached to front of {}:{:?}:{:?}",
                 plus.iter().map(|x| x.getstring()).collect_vec(),
                 node.getstring(),
-                node.kinds()
+                node.kinds(),
+                node.get_pos()
             );
         }
         match &mut node.wrapper.mcodekind {
@@ -435,6 +446,10 @@ pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
 }
 
 pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
+    if !node.is_not_fake() {
+        eprintln!("[INTERNAL ERROR] Attempting to attach plusses to the back of fake node.");
+        return;
+    }
     let len = node.children.len();
     if len == 0 || !node.wrapper.metavar.isnotmeta() {
         if !plus.is_empty() {
@@ -443,10 +458,11 @@ pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
 
         if plus.len() != 0 {
             debugcocci!(
-                "Plus Statements:- {:#?} attached to back of {}:{:?}",
+                "Plus Statements:- {:#?} attached to back of {}:{:?}:{:?}",
                 plus.iter().map(|x| x.getstring()).collect_vec(),
                 node.getstring(),
-                node.kinds()
+                node.kinds(),
+                node.get_pos()
             );
         }
         match &mut node.wrapper.mcodekind {

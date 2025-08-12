@@ -10,7 +10,7 @@ use std::{
 use itertools::Itertools;
 use pyo3::{
     prelude::*,
-    types::{PyAnyMethods, PyDict, PyModule, PyModuleMethods},
+    types::{PyAnyMethods, PyDict},
     PyResult, Python,
 };
 
@@ -336,19 +336,19 @@ localvars = {name}()",
                 let mut rnodes = transformed_code.0.into_iter().map(|x| vec![x]).collect_vec();
                 let flows = asts_to_flow(&rnodes);
                 let mut forests = vec![];
-                // let filtered_bindings = getfiltered(
-                //     rule.metavars.iter().filter(|p| p.isinherited()).collect_vec(),
-                //     &saved_environments,
-                // );
 
-                // let newly_constructed_bindings = construct_mvars(rule, saved_environments);
-
+                // One flow -> One function
                 flows.iter().for_each(|flow| {
-                    // let arglist_nodes: Vec<Vec<&Node<_>>> = get_node_nos_from_flow(&flows);
+                    // List of triples -> All the bindings for one rule for one function
                     let triples =
                         processctl(&rule.ctl, &flow, &saved_environments.iter().collect_vec(), debug);
-                    // eprintln!("triples - {:#?}", triples);
+
+                    // The witness tree including mods and mvar bindings for one unique set of bindings and mods                   
                     let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
+                    
+                    // Each witness tree is converted into a Vec<Env>
+                    // Each environment is a set of transformations and the associated metavar bindings
+                    // So each witness tree returns a list of all matched metavar bindings and the associated mods
                     let forest = forest
                         .into_iter()
                         .map(|tree| tree.into_iter().map(|wit| wittoenv(&wit)).collect_vec())

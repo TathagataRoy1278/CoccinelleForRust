@@ -219,6 +219,10 @@ impl<'a> Rnode {
         self.kinds().ends_with(kinds)
     }
 
+    pub fn set_kinds(&mut self, kinds: Vec<SyntaxKind>) {
+        self.kind = kinds;
+    }
+
     // pub fn unwrap(&self) -> (Vec<SyntaxKind>, &[Rnode]) {
     //     (self.kinds(), &self.children[..])
     // }
@@ -383,7 +387,7 @@ impl<'a> Rnode {
     }
 
     pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<&'b mut Rnode> {
-        fn aux<'c>(rnode: &'c mut Rnode) -> Vec<&mut Rnode> {
+        fn aux<'c>(rnode: &'c mut Rnode) -> Vec<&'c mut Rnode> {
             if rnode.children.is_empty() {
                 return vec![rnode];
             } else {

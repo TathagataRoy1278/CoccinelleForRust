@@ -64,7 +64,6 @@ fn ttree_to_expr_list(
         whitespace,
         gindex,
         false,
-        false,
     );
 
     // snode.print_tree_kinds();
@@ -104,25 +103,52 @@ fn ttree_to_expr_list(
 //     false
 // }
 
-pub fn copy_offsets_to_tokens(a: &mut Snode, b: &Snode) {
+pub fn copy_offsets_to_tokens(a: &mut Snode, b: &mut Snode) -> Result<(), ()> {
     let tmp = a.getstring();
+    let tmpb = b.getstring();
     let atokens = a
         .into_preorder_mut()
         .into_iter()
-        .map(|x| x.get_snode().unwrap())
+        .map(|x| {
+            x.get_snode()
+                .expect("Disjunctions inside macros are not supported yet.")
+        })
         .collect_vec();
-    let btokens = b.into_preorder();
+    let mut btokens = b
+        .into_preorder_mut()
+        .into_iter()
+        .map(|x| {
+            x.get_snode()
+                .expect("Disjunctions inside macros are not supported yet")
+        })
+        .collect_vec();
+    pre_process_old_node(&mut btokens);
 
-    assert_eq!(
-        atokens.len(),
-        btokens.len(),
-        "[INTERNAL ERROR] After conversion of macro token tree to exprlist, the number of tokens differ.\n{:?}-{}\n{:?}-{}",
+    if !(atokens.len() == btokens.len()) {
+        eprintln!("[INTERNAL ERROR] After conversion of macro token tree to exprlist, the number of tokens differ.\n{:?}-{}\n{:?}-{}",
         atokens, tmp,
-        btokens, b.getstring()
-    );
+        btokens, tmpb);
+        return Err(());
+    }
 
     for (a, b) in std::iter::zip(atokens.into_iter(), btokens.iter()) {
         a.wrapper.info.pos_info.set(b.wrapper.info.pos_info.clone());
+    }
+
+    return Ok(());
+}
+pub fn pre_process_old_node(rnodes: &mut Vec<&mut Snode>) {
+    let mut to_rem = vec![];
+    for (i, child) in rnodes.iter().enumerate() {
+        if child.has_kind(&SyntaxKind::COLON) && rnodes[i + 1].has_kind(&SyntaxKind::COLON) {
+            to_rem.push(i);
+        }
+    }
+
+    for i in to_rem.iter().rev() {
+        let tmp = rnodes.remove(i + 1);
+        rnodes.get_mut(*i).unwrap().wrapper.info.pos_info.cend = tmp.wrapper.info.pos_info.cend;
+        rnodes.get_mut(*i).unwrap().change_kinds(&[SyntaxKind::COLON2]);
     }
 }
 
@@ -133,7 +159,6 @@ pub fn work_node<'a>(
     whitespace: String,
     gindex: &mut usize,
     force_ignore_token_tree: bool, //default false
-    force_ignore_call_expr: bool,  //default false
 ) -> (Snode, Modkind) {
     let wrap_node = &|lindex: &LineIndex,
                       node: SyntaxElement,
@@ -169,7 +194,7 @@ pub fn work_node<'a>(
 
         let mut snode = Snode {
             wrapper: wrapped,
-            is_dots: false,
+            dot_data: crate::parsing_cocci::ast0::Dots::NoDots,
             fake_data: crate::parsing_cocci::ast0::FakeData::VeryReal,
             is_disj: false,
             asttoken: node, //Change this to SyntaxElement
@@ -214,8 +239,7 @@ pub fn work_node<'a>(
                             ) {
                                 Ok(exprlist) => exprlist,
                                 Err(_) => {
-                                    let ret =
-                                        work_node(lindex, child, modkind, whitespace, s_index, true, false);
+                                    let ret = work_node(lindex, child, modkind, whitespace, s_index, true);
                                     whitespace = String::new();
                                     modkind = ret.1;
                                     children.push(ret.0);
@@ -225,21 +249,26 @@ pub fn work_node<'a>(
                             whitespace = String::new();
 
                             modkind = tmpm;
-                            let oldnode =
-                                work_node(lindex, child, modkind, String::new(), s_index, true, false).0;
+                            let mut oldnode = work_node(lindex, child, modkind, String::new(), s_index, true);
 
                             // assumes that the number of leaf nodes remain the same
-                            copy_offsets_to_tokens(&mut exprlist, &oldnode);
-                            exprlist.wrapper.set_pos_to_children(&exprlist.children);
-                            //position is fixed only for errors
-                            children.push(exprlist);
+
+                            if let Ok(_) = copy_offsets_to_tokens(&mut exprlist, &mut oldnode.0) {
+                                exprlist.wrapper.set_pos_to_children(&exprlist.children);
+                                //position is fixed only for errors
+                                children.push(exprlist);
+                            } else {
+                                whitespace = String::new();
+                                modkind = oldnode.1;
+                                children.push(oldnode.0);
+                                continue;
+                            }
                         }
                         Tag::WHITESPACE => {
                             whitespace.push_str(&child.to_string());
                         }
                         _ => {
-                            let (child, md) =
-                                work_node(lindex, child, modkind, whitespace, s_index, false, false);
+                            let (child, md) = work_node(lindex, child, modkind, whitespace, s_index, false);
                             whitespace = String::new();
                             children.push(child);
                             modkind = md;

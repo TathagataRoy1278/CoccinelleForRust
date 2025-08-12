@@ -137,7 +137,7 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             // );
             let lchild = &node.children[i - 1];
             let rchild = &node.children[i];
-            // eprintln!("lchild - {}:{:?} and {}:{:?}", lchild.getstring(), lchild.wrapper.get_cend(), rchild.getstring(), rchild.get_offset());
+            eprintln!("lchild - {}:{:?} and {}:{:?}", lchild.getstring(), lchild.wrapper.get_cend(), rchild.getstring(), rchild.get_offset());
             if index > lchild.wrapper.get_cend() && index < rchild.get_offset()
             //checks if the dots are present between two children
             {
@@ -162,6 +162,7 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             let dots = match dots {
                 Dots::Dots(_) => Snode::make_dots(Mcodekind::Context(vec![], vec![]), (pos, pos + 1)),
                 Dots::MDots(_) => Snode::make_dots(Mcodekind::Minus(vec![]), (pos, pos + 1)),
+                Dots::CDots(_) => todo!(),
             };
             node.children.insert(index, dots);
             return true;
@@ -176,7 +177,7 @@ impl Patch {
     // and not a comment, so this does that
     pub fn fix_dots(&mut self) {
         let f = &mut |node: &mut Snode, _| {
-            if node.has_kind(&SyntaxKind::TUPLE_EXPR) && node.children[1].is_dots {
+            if node.has_kind(&SyntaxKind::TUPLE_EXPR) && node.children[1].dot_data.is_dots(){
                 //TupleKind always has atleast two children because of the Parens
                 node.change_kinds(&[SyntaxKind::PAREN_EXPR]);
             }
@@ -324,12 +325,18 @@ impl Patch {
     }
 
     pub fn group_dots(&mut self) {
-        self.minus = group_dots(&self.minus);
+        self.minus = group_dots_and_rev(&self.minus);
+        fn rev(node: &mut Snode){
+            node.children.iter_mut().for_each(|node| rev(node));
+            node.children.reverse();
+            // node.children = children;
+        }
+        rev(&mut self.minus);
     }
 
     pub fn set_pos_to_dots(&mut self) {
         let mut f = |x: &mut Snode, _| {
-            if x.is_dots {
+            if x.dot_data.is_dots(){
                 let pinfo = &mut x.wrapper.info.pos_info;
                 pinfo.cstart = x.children[0].wrapper.info.pos_info.cstart;
                 pinfo.cend = x.children[0].wrapper.info.pos_info.cend;
@@ -368,7 +375,7 @@ impl Patch {
             if snode.children.len() == 1
                 && !snode.is_disj
                 && snode.is_not_fake()
-                && !snode.is_dots
+                && !snode.dot_data.is_dots()
                 && !(snode.has_kind(&SyntaxKind::BLOCK_EXPR) && snode.has_kind(&SyntaxKind::STMT_LIST))
             {
                 // So that it doesnt collapse the top level stmtlist whose braces have been removed
@@ -427,7 +434,7 @@ impl Patch {
             if snode.children.len() == 1
                 && !snode.is_disj
                 && snode.is_not_fake()
-                && !snode.is_dots
+                && !snode.dot_data.is_dots()
                 && !(snode.has_kind(&SyntaxKind::BLOCK_EXPR) && snode.has_kind(&SyntaxKind::STMT_LIST))
             {
                 let child = snode.children.remove(0);
@@ -524,7 +531,7 @@ impl Patch {
                                     attach_pluses_front(msnode, pvec);
                                     pvec = vec![];
 
-                                    if msnode.is_dots {
+                                    if msnode.dot_data.is_dots(){
                                         // This is empty because ...s arent allowed at the end of the patch *YET*
                                         lasta = vec![]
                                     } else {
@@ -585,7 +592,7 @@ impl Patch {
                                         a = achildren.next();
                                         b = bchildren.next();
                                     } else {
-                                        let is_dots = ak.get_snode_ref().unwrap().is_dots;
+                                        let is_dots = ak.get_snode_ref().unwrap().dot_data.is_dots();
                                         let snode = ak.get_snode().unwrap();
                                         attach_pluses_front(snode, pvec);
 
@@ -645,6 +652,8 @@ impl Patch {
             }
         }
 
+        // eprintln!("-----------------==");
+        self.plus.print_tree_kinds();
         let v1 = self.minus.into_preorder_mut();
         let v2 = self.plus.into_preorder_mut();
         // // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));
@@ -692,21 +701,21 @@ impl Patch {
     }
 }
 
-// Gives ((a...b)...c)
-// This is important for process_dots_plus
-fn group_dots(snode: &Snode) -> Snode {
+// // Gives ((a...b)...c)
+// // This is important for process_dots_plus
+fn group_dots_and_rev(snode: &Snode) -> Snode {
     if snode.children.is_empty() {
         return snode.clone();
     }
 
-    let rchildren = snode.children.iter();
+    let rchildren = snode.children.iter().rev();
     let mut nchidlren: Vec<Snode> = vec![];
     let mut prev: Option<Snode> = None; //unwrap because the list is not empty
     let mut prev_dot: Option<Snode> = None;
 
     for child in rchildren {
-        let child = group_dots(child);
-        match (prev_dot.is_some(), prev.is_some(), child.is_dots) {
+        let child = group_dots_and_rev(child);
+        match (prev_dot.is_some(), prev.is_some(), child.dot_data.is_dots()) {
             (true, true, true) => {
                 //b  ...       a      ...
                 //  ^prev_dot  ^ prev ^child
@@ -795,6 +804,96 @@ fn group_dots(snode: &Snode) -> Snode {
     return snode;
 }
 
+// fn group_dots(snode: &Snode) -> Snode {
+//     if snode.children.is_empty() {
+//         return snode.clone();
+//     }
+
+//     let mut nchildren: Vec<Snode> = Vec::new();
+//     let mut prev: Option<Snode> = None;          // last normal child we saw
+//     let mut dot_stack: Vec<Snode> = Vec::new();  // stack of open dots groups (right-assoc)
+//     let mut expecting_right = false;             // true iff the top dots is waiting for its right child
+
+//     for ch in snode.children.iter() {
+//         let child = group_dots(ch);
+
+//         if child.dot_data.is_dots() {
+//             if let Some(left) = prev.take() {
+//                 // Start a new dots group anchored on the left item we just saw.
+//                 let cpos = child.get_pos();
+//                 let mut d = Snode::make_dots(child.wrapper.mcodekind, cpos);
+//                 d.children = vec![left];
+//                 dot_stack.push(d);
+//                 expecting_right = true;
+//             } else if dot_stack.is_empty() {
+//                 // Starts with "..."
+//                 let cpos = child.get_pos();
+//                 let mut d = Snode::make_dots(child.wrapper.mcodekind, cpos);
+//                 d.children = vec![Snode::make_fake(
+//                     crate::parsing_cocci::ast0::FakeData::DotChildFake,
+//                 )];
+//                 dot_stack.push(d);
+//                 expecting_right = true;
+//             } else {
+//                 // "... x ..." (two dots with nothing between) is not possible in this grammar
+//                 panic!("Not possible");
+//             }
+//         } else {
+//             if dot_stack.is_empty() {
+//                 // No active dots run: flush previous plain child (if any).
+//                 if let Some(p) = prev.replace(child.clone()) {
+//                     nchildren.push(p);
+//                 }
+//             } else if expecting_right {
+//                 // Fill the right side of the top-most dots group.
+//                 dot_stack.last_mut().unwrap().children.push(child.clone());
+//                 prev = Some(child);
+//                 expecting_right = false;
+//             } else {
+//                 // We already filled the right side; seeing another plain child closes the dots run.
+//                 let mut acc = dot_stack.pop().unwrap();      // fold stack: inner joins into outer
+//                 while let Some(mut outer) = dot_stack.pop() {
+//                     outer.children.push(acc);
+//                     acc = outer;
+//                 }
+//                 nchildren.push(acc);
+//                 prev = Some(child);
+//             }
+//         }
+//     }
+
+//     // End-of-sequence handling
+//     if dot_stack.is_empty() {
+//         if let Some(p) = prev {
+//             nchildren.push(p);
+//         } else {
+//             panic!("Not possible");
+//         }
+//     } else {
+//         if expecting_right {
+//             // Ends with "..."
+//             dot_stack
+//                 .last_mut()
+//                 .unwrap()
+//                 .children
+//                 .push(Snode::make_fake(
+//                     crate::parsing_cocci::ast0::FakeData::DotChildFake,
+//                 ));
+//         }
+//         let mut acc = dot_stack.pop().unwrap();
+//         while let Some(mut outer) = dot_stack.pop() {
+//             outer.children.push(acc);
+//             acc = outer;
+//         }
+//         nchildren.push(acc);
+//     }
+
+//     let mut out = snode.clone_without_children();
+//     out.children = nchildren;
+//     out
+// }
+
+
 pub fn handlemods(block: &Vec<&str>) -> (String, String) {
     let mut plusbuf = String::new();
     let mut minusbuf = String::new();
@@ -839,19 +938,11 @@ fn process_dots_plus(snode: &mut Snode) {
         return;
     }
 
-    fn aux(snode: &mut Snode, pluses: Vec<Snode>) {
-        if snode.is_dots {
-            aux(&mut snode.children[0], pluses);
-        } else {
-            attach_pluses_back(snode, pluses);
-        }
-    }
-
-    if snode.is_dots {
+    if snode.dot_data.is_dots(){
         if snode.wrapper.mcodekind.has_pluses() {
             let pluses = snode.wrapper.mcodekind.getpluses();
-            aux(&mut snode.children[0], pluses.0);
-            attach_pluses_front(&mut snode.children[1], pluses.1);
+            attach_pluses_front(&mut snode.children[0], pluses.0);
+            attach_pluses_back(&mut snode.children[1], pluses.1);
             // snode.children[1].wrapper.mcodekind.push_pluses_front(pluses.1);
         }
     }
@@ -1002,7 +1093,7 @@ fn buildrule(
             let ndj: DisjBranch = nbody.into();
             let n_patch = ndj.1;
 
-            debugcocci!("Minus Patch - {:#?}\n Plus Patch - {:#?}", n_patch, n_patch);
+            debugcocci!("Minus Patch - {:#?}\n Plus Patch - {:#?}", n_patch, p_patch);
 
             let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
             debugcocci!("After expanding *Plus* Patch all the possible({}) disj paths are - {:#?}.", expanded.len(), expanded);
@@ -1058,7 +1149,7 @@ fn buildrule(
             
             let (patch, freevars) =
                 parse_patch_from_snode(psnode, nsnode, &metavars, ruletype == RuleType::Type);
-            debugcocci!("After assimillating the two trees we get - {:?}", patch.minus.print_tree_kinds());
+            debugcocci!("After assimillating the two trees we get - {} {:?}", patch.minus.getstring(), patch.minus.print_tree_kinds());
             // eprintln!("assimilated node - {}", patch.minus.getstring());
             // patch.minus.print_tree_kinds();
             let unused_mvars = patch.getunusedmetavars(&metavars);

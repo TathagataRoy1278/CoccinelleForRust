@@ -119,7 +119,9 @@ fn clean_mods(
     let mut ret = String::new();
     let mut minuses = vec![];
     let mut pluses = vec![];
-    let mut totlen = 0;
+    let mut currlen = 0;
+    // probably a better way to do it but im too fatigued rn
+    let mut todec = 0;
     for line in lines {
         if line.starts_with(MINUS_MOD_START) && line.ends_with(MINUS_MOD_END) {
             minuses.push((
@@ -127,28 +129,31 @@ fn clean_mods(
                 ret.len() + line.len() - MINUS_MOD_START.len() - MINUS_MOD_END.len(),
             ));
             ret.push_str(&line[MINUS_MOD_START.len()..line.len() - MINUS_MOD_END.len()]);
+            todec += MINUS_MOD_START.len() + MINUS_MOD_END.len();
 
             // Since we are removing the mod comments, we must adjuct the indices
             // of the dots which were collected by the parser before the adjustment
-            dots.iter_mut()
-                .filter(|x| x.get_index() > totlen)
-                .for_each(|x| x.update_neg(MINUS_MOD_START.len(), MINUS_MOD_END.len(), totlen + line.len()));
+            dots.iter_mut().filter(|x| x.get_index() > currlen).for_each(|x| {
+                x.update_neg(MINUS_MOD_START.len(), MINUS_MOD_END.len(), currlen + line.len());
+            });
         } else if line.starts_with(PLUS_MOD_START) && line.ends_with(PLUS_MOD_END) {
             pluses.push((
                 ret.len(),
                 ret.len() + line.len() - PLUS_MOD_START.len() - PLUS_MOD_END.len(),
             ));
             ret.push_str(&line[PLUS_MOD_START.len()..line.len() - PLUS_MOD_END.len()]);
+            todec += PLUS_MOD_START.len() + PLUS_MOD_END.len();
 
             // Since we are removing the mod comments, we must adjuct the indices
             // of the dots which were collected by the parser before the adjustment
-            dots.iter_mut()
-                .filter(|x| x.get_index() > totlen)
-                .for_each(|x| x.update_neg(PLUS_MOD_START.len(), PLUS_MOD_END.len(), totlen + line.len()));
+            dots.iter_mut().filter(|x| x.get_index() > currlen).for_each(|x| {
+                x.update_neg(PLUS_MOD_START.len(), PLUS_MOD_END.len(), currlen + line.len());
+            });
         } else {
             ret.push_str(line);
         }
-        totlen += line.len() + 1;
+        currlen += line.len() + 1 - todec;
+        todec = 0;
         ret.push('\n');
     }
     return (ret, minuses, pluses, dots);

@@ -95,27 +95,10 @@ impl<'a> SnodeMutRef<'a> {
         }
     }
 
-    pub fn _is_dots(&self) -> bool {
-        match self {
-            SnodeMutRef::Snode(snode) => snode.is_dots,
-            SnodeMutRef::Disj(_, _) => false,
-        }
-    }
-
     pub fn _is_modfake(&self) -> bool {
         match self {
             SnodeMutRef::Snode(snode) => snode.is_modfake(),
             SnodeMutRef::Disj(_, _items) => false,
-        }
-    }
-
-    pub fn _is_real_comment(&self) -> bool {
-        match self {
-            SnodeMutRef::Snode(snode) => {
-                snode.has_kind(&SyntaxKind::COMMENT)
-                    && !(snode.is_disj || snode.is_dots || !snode.is_not_fake())
-            }
-            SnodeMutRef::Disj(_, _) => false,
         }
     }
 
@@ -174,11 +157,25 @@ pub enum FakeData {
     ModFake, // for the dummy nodes to making the plus and minus nodes siimlar
 }
 
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Dots {
+    NoDots,
+    Dots,
+    CDots,
+    MDots,
+}
+
+impl Dots {
+    pub fn is_dots(&self) -> bool {
+        return !(*self == Dots::NoDots);
+    }
+}
+
 #[derive(PartialEq, Eq, Clone)]
 /// Semantic Path Node
 pub struct Snode {
     pub wrapper: Wrap,
-    pub is_dots: bool,
+    pub dot_data: Dots,
     pub fake_data: FakeData,
     pub is_disj: bool,
     pub asttoken: Option<SyntaxElement>,
@@ -216,7 +213,8 @@ impl Debug for Snode {
 impl<'a> Snode {
     // Comments inserted externally and not special constructs
     pub fn is_real_comment(&self) -> bool {
-        return self.has_kind(&SyntaxKind::COMMENT) && !(self.is_dots || self.is_disj || !self.is_not_fake());
+        return self.has_kind(&SyntaxKind::COMMENT)
+            && !(self.dot_data.is_dots() || self.is_disj || !self.is_not_fake());
     }
 
     pub fn is_modfake(&self) -> bool {
@@ -262,7 +260,7 @@ impl<'a> Snode {
     pub(crate) fn into_preorder_mut<'b>(&'b mut self) -> Vec<SnodeMutRef<'b>> {
         fn aux<'c>(snode: &'c mut Snode) -> Vec<SnodeMutRef<'c>> {
             if false
-                && !snode.is_dots
+                && !snode.dot_data.is_dots()
                 && !snode.is_disj
                 && snode.is_not_fake()
                 && snode.has_kind(&SyntaxKind::COMMENT)
@@ -300,7 +298,7 @@ impl<'a> Snode {
         };
         Snode {
             wrapper: wrapped,
-            is_dots: false,
+            dot_data: Dots::NoDots,
             fake_data: fake,
             is_disj: false,
             asttoken: None,
@@ -312,7 +310,7 @@ impl<'a> Snode {
     pub fn clone_without_children(&self) -> Snode {
         return Snode {
             wrapper: self.wrapper.clone(),
-            is_dots: self.is_dots,
+            dot_data: self.dot_data,
             fake_data: self.fake_data,
             is_disj: self.is_disj,
             asttoken: self.asttoken.clone(),
@@ -324,7 +322,7 @@ impl<'a> Snode {
     pub fn make_disj(branches: Vec<Snode>, disj_id: usize) -> Snode {
         return Snode {
             wrapper: Wrap::make_dummy_with_index(disj_id),
-            is_dots: false,
+            dot_data: Dots::NoDots,
             fake_data: FakeData::VeryReal,
             is_disj: true,
             asttoken: None,
@@ -336,7 +334,7 @@ impl<'a> Snode {
     pub fn make_dots(mcodekind: Mcodekind, pos: (usize, usize)) -> Snode {
         let mut snode = Snode {
             wrapper: Wrap::make_dummy(),
-            is_dots: true,
+            dot_data: Dots::Dots,
             fake_data: FakeData::VeryReal,
             is_disj: false,
             asttoken: None,
@@ -425,7 +423,7 @@ impl<'a> Snode {
     }
 
     pub fn getstring(&self) -> String {
-        if self.is_dots {
+        if self.dot_data.is_dots() {
             // this is the case where the dots havent been grouped yet
             return "DOTS".to_string();
         } else if self.children.len() == 0 {
@@ -444,7 +442,7 @@ impl<'a> Snode {
             return st;
         } else if self.children.len() == 1 {
             return String::from(self.children[0].getstring());
-        } else if self.is_dots {
+        } else if self.dot_data.is_dots() {
             return format!(
                 "{} DOTS {}",
                 self.children[0].getstring(),
@@ -470,7 +468,7 @@ impl<'a> Snode {
                 self.wrapper.metavar,
                 self.wrapper.wspaces_before
             );
-        } else if self.is_dots {
+        } else if self.dot_data.is_dots() {
             eprintln!(
                 "{}DOTS,{:?} {:?}: {:?} WS-{:?}",
                 pref,
@@ -490,9 +488,10 @@ impl<'a> Snode {
             );
         } else {
             eprintln!(
-                "{}{}:{:?},{}-{} {:?}: {:?} WS-{:?}",
+                "{}{}:{}:{:?},{}-{} {:?}: {:?} WS-{:?}",
                 pref,
                 self.wrapper.index,
+                self.getstring(),
                 self.kinds(),
                 self.wrapper.info.pos_info.cstart,
                 self.wrapper.info.pos_info.cend,
@@ -664,6 +663,26 @@ impl<'a> Snode {
         collecttree(self, &mut f);
 
         constants.into_iter().collect_vec()
+    }
+
+    pub fn get_pluses_front(&self) -> Vec<Snode> {
+        match &self.wrapper.mcodekind {
+            Mcodekind::Minus(pluses) => pluses.clone(),
+            Mcodekind::Plus => vec![],
+            Mcodekind::Context(p1, _p2) => p1.clone(),
+            Mcodekind::Star => todo!(),
+            Mcodekind::FakeMod => panic!("Should not be called"),
+        }
+    }
+
+    pub fn get_pluses_back(&self) -> Vec<Snode> {
+        match &self.wrapper.mcodekind {
+            Mcodekind::Minus(pluses) => pluses.clone(),
+            Mcodekind::Plus => vec![],
+            Mcodekind::Context(_p1, p2) => p2.clone(),
+            Mcodekind::Star => todo!(),
+            Mcodekind::FakeMod => panic!("Should not be called"),
+        }
     }
 
     pub fn get_pluses(&self) -> Pluses {
@@ -1417,7 +1436,6 @@ pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
         Modkind::Context,
         String::new(),
         &mut 0,
-        false,
         false,
     )
     .0;

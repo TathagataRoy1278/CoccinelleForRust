@@ -49,9 +49,6 @@ impl Subs for Substitution {
 
     fn eq_val(_a: &Self::Value, _b: &Self::Value) -> bool {
         //shouldnt be required because Value implements equal
-        let a = 10;
-        let b = a * 10;
-
         todo!()
     }
 

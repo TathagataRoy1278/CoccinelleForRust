@@ -9,6 +9,7 @@ pub enum Token<'input> {
     DOT,       //.
     DOTS,      //...
     MinusDots, // - ...
+    CommaDots, // ... , or , ... 
     PIPE,
     LINEFEED,
     SEMICOLON,
@@ -312,6 +313,7 @@ impl<'input> Iterator for CocciLexer<'input> {
                         if &self.stream[bytes..bytes + 3] == "..." {
                             let tmp = self.last;
                             self.last = bytes + 3;
+
                             self.curr_token = Some(Token::DOTS);
                             return Some(Ok((
                                 (self.line, self.col),

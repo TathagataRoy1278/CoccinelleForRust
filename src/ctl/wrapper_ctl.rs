@@ -133,7 +133,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
         //checks is a itsels is dots
         //(a1...a2)...b
-        let mut a1 = if s1.is_dots {
+        let mut a1 = if s1.dot_data.is_dots() {
             aux!(&s1.children[1], None, false, &mut (ln.clone()), freevars)
         } else {
             aux!(s1, None, false, &mut (ln.clone()), freevars)
@@ -172,7 +172,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         let tmp2 = CTL::AU(Direction::Forward, Strict::Strict, Box::new(tmp1), b2);
 
         //depending on it being a...b or (a1...a2)...b it proceeds
-        if s1.is_dots {
+        if s1.dot_data.is_dots(){
             handle_dots(&s1, Some(Box::new(tmp2)), pim, ln, freevars)
         } else {
             aux!(&dots.children[0], Some(Box::new(tmp2)), pim, ln, freevars)
@@ -256,7 +256,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //on the same level. I know it sounds weird.
 
             let mut spb =
-                prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+                prev_node.wrapper.metavar.ismeta() || (prev_node.dot_data.is_dots()&& dots_has_mv(&prev_node));
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -278,8 +278,8 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             }
 
             return ctl;
-        } else if snode.children.is_empty() || snode.wrapper.metavar.ismeta() || snode.is_dots {//exprlist is special because it
-            if !snode.is_dots {
+        } else if snode.children.is_empty() || snode.wrapper.metavar.ismeta() || snode.dot_data.is_dots(){//exprlist is special because it
+            if !snode.dot_data.is_dots(){
                 // ------------- CODE TO HANDLE SINGLE SNODES ------------------- 
                 // Sets the modif
                 let tmpp = if snode.wrapper.is_modded {
@@ -406,13 +406,13 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let ifexprctl = if prev_node.has_kind(&SyntaxKind::ELSE_KW) {
                 //has else part
                 let mut spb =
-                    prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+                    prev_node.wrapper.metavar.ismeta() || (prev_node.dot_data.is_dots()&& dots_has_mv(&prev_node));
                 let ctl = aux!(snode, attach_end.clone(), spb, ln, freevars);
 
                 snode = rev_iter.next().unwrap();
                 // ^ else keyword
                 spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots()&& dots_has_mv(&x))
                 });
                 let falsebranch = aux!(snode, Some(ctl), spb, ln, freevars);
                 // ^ this ctl is the else branch
@@ -420,7 +420,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                 snode = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots()&& dots_has_mv(&x))
                 });
                 let truebranch = aux!(snode, attach_end, spb, ln, freevars);
                 // ^ true block
@@ -429,7 +429,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                 snode = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots()&& dots_has_mv(&x))
                 });
                 ctl = aux!(
                     snode,
@@ -444,7 +444,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                 snode = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots()&& dots_has_mv(&x))
                 });
                 ctl = aux!(snode, Some(ctl), spb, ln, freevars);
                 // ^ if keyword
@@ -456,7 +456,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                     snode = rev_iter.next().unwrap();
                     spb = rev_iter.peek().map_or(false, |x| {
-                        x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                        x.wrapper.metavar.ismeta() || (x.dot_data.is_dots()&& dots_has_mv(&x))
                     });
                     ctl = aux!(snode, Some(ctl), spb, ln, freevars);
                 }
@@ -465,13 +465,13 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             } else {
                 //no else part
                 let mut spb =
-                    prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+                    prev_node.wrapper.metavar.ismeta() || (prev_node.dot_data.is_dots()&& dots_has_mv(&prev_node));
                 let mut ctl = aux!(snode, attach_end, spb, ln, freevars);
 
                 snode = rev_iter.next().unwrap();
                 // ^ condition
                 spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots()&& dots_has_mv(&x))
                 });
 
                 let truebranch = aux!(
@@ -486,7 +486,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                 snode = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots()&& dots_has_mv(&x))
                 });
                 ctl = aux!(snode, Some(truebranch), spb, ln, freevars);
                 // ^ if keyword
@@ -498,7 +498,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                     snode = rev_iter.next().unwrap();
                     spb = rev_iter.peek().map_or(false, |x| {
-                        x.wrapper.metavar.ismeta() || (x.is_dots && dots_has_mv(&x))
+                        x.wrapper.metavar.ismeta() || (x.dot_data.is_dots()&& dots_has_mv(&x))
                     });
                     ctl = aux!(snode, Some(ctl), spb, ln, freevars);
                 }
@@ -513,7 +513,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let prev_node = rev_iter.peek().unwrap();
 
             let mut spb =
-                prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+                prev_node.wrapper.metavar.ismeta() || (prev_node.dot_data.is_dots()&& dots_has_mv(&prev_node));
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -555,7 +555,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //on the same level. I know it sounds weird.
 
             let mut spb =
-                prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+                prev_node.wrapper.metavar.ismeta() || (prev_node.dot_data.is_dots()&& dots_has_mv(&prev_node));
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -595,7 +595,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //on the same level. I know it sounds weird.
 
             let mut spb =
-                prev_node.wrapper.metavar.ismeta() || (prev_node.is_dots && dots_has_mv(&prev_node));
+                prev_node.wrapper.metavar.ismeta() || (prev_node.dot_data.is_dots()&& dots_has_mv(&prev_node));
             let mut ctl = aux!(
                 snode,
                 attach_end,
