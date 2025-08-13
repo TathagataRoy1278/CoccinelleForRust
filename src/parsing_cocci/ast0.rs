@@ -154,7 +154,8 @@ pub enum FakeData {
     VeryReal,
     DisjBranchFake,
     DotChildFake,
-    ModFake, // for the dummy nodes to making the plus and minus nodes siimlar
+    ModFake,      // for the dummy nodes to making the plus and minus nodes siimlar
+    CommaDotFake, // This is for representing ..., which do not trigger ... mechanism
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -228,6 +229,10 @@ impl<'a> Snode {
 
     pub fn is_modfake(&self) -> bool {
         return self.fake_data == FakeData::ModFake;
+    }
+
+    pub fn is_comma_dots(&self) -> bool {
+        return self.fake_data == FakeData::CommaDotFake;
     }
 
     pub fn is_not_fake(&self) -> bool {
@@ -338,6 +343,35 @@ impl<'a> Snode {
             kind: vec![SyntaxKind::MACRO_CALL], //dummy
             children: branches,
         };
+    }
+
+    // comma dots are not really dots just look like them
+    pub fn make_comma_dots(mcodekind: Mcodekind, pos: (usize, usize)) -> Snode {
+        let mut snode = Snode {
+            wrapper: Wrap::make_dummy(),
+            dot_data: Dots::NoDots,
+            fake_data: FakeData::CommaDotFake,
+            is_disj: false,
+            asttoken: None,
+            kind: vec![SyntaxKind::COMMENT], //No meaning
+            children: vec![],
+        };
+
+        snode.wrapper.info.pos_info.cstart = pos.0;
+        snode.wrapper.info.pos_info.cend = pos.1;
+
+        match mcodekind {
+            Mcodekind::Minus(_) => {
+                snode.wrapper.is_modded = true;
+            }
+            Mcodekind::Context(_, _) => {}
+            _ => {
+                panic!("Not possible")
+            }
+        }
+        snode.wrapper.mcodekind = mcodekind;
+
+        snode
     }
 
     pub fn make_dots(mcodekind: Mcodekind, pos: (usize, usize)) -> Snode {

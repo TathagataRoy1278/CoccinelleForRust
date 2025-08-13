@@ -199,7 +199,8 @@ pub enum Predicate {
     //cannot beG::Node a metavar
     AfterNode,
     Token(bool), //bool means if token should be removed
-                 // ArgList(Modif, bool), // should be removed, pm
+    // ArgList(Modif, bool), // should be removed, pm
+    AstMatch(Snode),
 }
 
 impl Display for Predicate {
@@ -224,7 +225,7 @@ impl Display for Predicate {
             Predicate::Label(mvar, _) => write!(f, "Label({})", mvar),
             Predicate::AfterNode => write!(f, "After"),
             Predicate::Token(_) => write!(f, "Token"),
-            // Predicate::ArgList(_, _) => write!(f, "ArgList"),
+            Predicate::AstMatch(snode) => todo!(),
         }
     }
 }
@@ -234,28 +235,30 @@ impl Predicate {
     pub fn set_pm_true(&mut self) {
         match self {
             Predicate::Match(_, _, pm)
-            | Predicate::Kind(_, pm)
-            | Predicate::Paren(_, pm)
-            | Predicate::Label(_, pm)
-            // | Predicate::ArgList(_, pm) 
-            => *pm = true,
+                    | Predicate::Kind(_, pm)
+                    | Predicate::Paren(_, pm)
+                    | Predicate::Label(_, pm)
+                    // | Predicate::ArgList(_, pm) 
+                    => *pm = true,
             Predicate::AfterNode => {}
             Predicate::Token(_) => {}
+            Predicate::AstMatch(snode) => todo!(),
         }
     }
 
     pub fn set_unmodif(&mut self) {
         match self {
             Predicate::Match(_, modif, _)
-            // | Predicate::ArgList(modif, _)
-            => *modif = Modif::Unmodif,
+                    // | Predicate::ArgList(modif, _)
+                    => *modif = Modif::Unmodif,
             Predicate::Kind(_, _) => {}
             Predicate::Paren(_, _) => {}
             Predicate::Label(_, _) => {}
             Predicate::AfterNode => {}
             Predicate::Token(modi) => {
-                *modi = false;
-            }
+                        *modi = false;
+                    }
+            Predicate::AstMatch(snode) => todo!(),
         }
     }
 }
@@ -311,15 +314,7 @@ fn labels_for_ctl<'a>() -> fn(
                         let envs = match_nodes(snode, rnode, inherited_bindings);
                         for env in envs {
                             if !env.failed {
-                                // eprintln!(
-                                //     "{}:{:?} matches {}:{:?}",
-                                //     snode.getstring(),
-                                //     snode.kinds(),
-                                //     rnode.getstring(),
-                                //     rnode.kinds()
-                                // );
-                                // // eprintln!("NI - {:?};Mods - {:?}", *node, env.modifiers);
-                                // if snode
+                                
                                 let mut t = vec![];
                                 if modif.ismodif() {
                                     t.push(Rc::new(GenericSubst::Subst(
@@ -453,6 +448,7 @@ fn labels_for_ctl<'a>() -> fn(
                     }
                 })
             }
+            Predicate::AstMatch(snode) => todo!(),
         }
     }
 

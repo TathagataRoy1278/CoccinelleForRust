@@ -137,8 +137,8 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             // );
             let lchild = &node.children[i - 1];
             let rchild = &node.children[i];
-            eprintln!("lchild - {}:{:?} and {}:{:?}", lchild.getstring(), lchild.wrapper.get_cend(), rchild.getstring(), rchild.get_offset());
-            if index > lchild.wrapper.get_cend() && index < rchild.get_offset()
+            eprintln!("lchild - {}:{:?} and {}:{:?} -- {}", lchild.getstring(), lchild.wrapper.get_cend(), rchild.getstring(), rchild.get_offset(), index);
+            if index > lchild.wrapper.get_cend() && index <= rchild.get_offset()
             //checks if the dots are present between two children
             {
                 toins = Some((i, index));
@@ -162,7 +162,7 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             let dots = match dots {
                 Dots::Dots(_) => Snode::make_dots(Mcodekind::Context(vec![], vec![]), (pos, pos + 1)),
                 Dots::MDots(_) => Snode::make_dots(Mcodekind::Minus(vec![]), (pos, pos + 1)),
-                Dots::CDots(_) => todo!(),
+                Dots::CDots(_) => Snode::make_comma_dots(Mcodekind::Context(vec![], vec![]), (pos, pos+1)),
             };
             node.children.insert(index, dots);
             return true;
@@ -1108,7 +1108,7 @@ fn buildrule(
                         .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
                     oinfo.update_all(ono, 0);
                     oinfo.dots.iter().for_each(|d| {
-                        debugcocci!("Dot insertion initiated.",);
+                        debugcocci!("Dot insertion initiated for {:?}.", d);
                         if !insert_dots(&mut snode, d, 0) {
                             eprintln!("[INTERNAL ERROR] Could not insert Dot in the plus patch at position {d:?} and node {snode:?}");
                         };

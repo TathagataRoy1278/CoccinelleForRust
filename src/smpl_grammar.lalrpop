@@ -86,18 +86,29 @@ Glob: Vec<DisjElem> = {
 Mods: ModType = {
     CODE => (<>.to_string(), vec![]),
     <pre: CODE> DOTS <mut post:Mods> => {
-        if pre.trim().ends_with(",") || post.0.trim().starts_with(",") {
-            let tmp = pre.to_string();
+        if post.0.trim().starts_with(",") {
+            let cin = post.0.find(',').unwrap();
+            post.0 = post.0[cin+1..].trim().to_string();
             post.0.insert_str(0, &format!("{}    ", pre));//extra spaces because to make up for the len of ...
-            post.1.insert(0, Dots::Dots(0));
-            post.1.iter_mut().for_each(|x| x.update(pre.len()+3));
+            post.1.insert(0, Dots::CDots(0));
+            let l = pre.len();
+            post.1.iter_mut().for_each(|x| x.update(l+1));
+            post
+        }else if pre.trim().ends_with(",") {
+            let cin = pre.rfind(',').unwrap();
+            let tmp = pre[0..cin].trim().to_string();
+            post.0.insert_str(0, &format!("{}    ", tmp));//extra spaces because to make up for the len of ...
+            post.1.insert(0, Dots::CDots(0));
+            let l = pre.len();
+            post.1.iter_mut().for_each(|x| x.update(l+1));
             post
         }
         else {
             let tmp = pre.to_string();
             post.0.insert_str(0, &format!("{}    ", pre));//extra spaces because to make up for the len of ...
             post.1.insert(0, Dots::Dots(0));
-            post.1.iter_mut().for_each(|x| x.update(pre.len()+3));
+            let l = pre.len();
+            post.1.iter_mut().for_each(|x| x.update(l+1));
             post
         }
     },
@@ -105,7 +116,7 @@ Mods: ModType = {
         let tmp = pre.to_string();
         post.0.insert_str(0, &format!("{}     ", pre));
         post.1.insert(0, Dots::MDots(0));
-        post.1.iter_mut().for_each(|x| x.update(pre.len()+3));
+        post.1.iter_mut().for_each(|x| x.update(pre.len()+1));
         post
     }
 }

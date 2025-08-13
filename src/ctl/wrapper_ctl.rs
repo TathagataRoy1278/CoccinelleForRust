@@ -535,6 +535,29 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             };
 
             get_kind_pred(ifexprctl, parent_kinds, prev_is_mvar)
+        } else if snode.has_kind(&SyntaxKind::ARG_LIST) && snode.children.iter().any(|x| x.is_comma_dots()) {
+            // basically checks for if a ..., is present
+
+            let tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(snode.clone())));
+
+            //propagates
+            let nextctl = if let Some(attach_end) = attach_end {
+                //If the node is one of { ( [ <
+
+                let connector = match connector {
+                    Connector::CAX => AX!(attach_end),
+                    Connector::NIL => attach_end,
+                    Connector::CEX => EX!(attach_end),
+                    Connector::_CAG => todo!(),
+                };
+
+                let nextctl = AND!(tmpp, connector);
+                nextctl
+            } else {
+                tmpp
+            };
+
+            nextctl
         } else if snode.has_kind(&SyntaxKind::BIN_EXPR) {
             let parent_kinds = snode.kinds();
             let mut rev_iter = snode.children.iter().rev().peekable();
