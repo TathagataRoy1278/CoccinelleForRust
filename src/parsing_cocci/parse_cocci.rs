@@ -137,7 +137,7 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             // );
             let lchild = &node.children[i - 1];
             let rchild = &node.children[i];
-            eprintln!("lchild - {}:{:?} and {}:{:?} -- {}", lchild.getstring(), lchild.wrapper.get_cend(), rchild.getstring(), rchild.get_offset(), index);
+            // eprintln!("lchild - {}:{:?} and {}:{:?} -- {}", lchild.getstring(), lchild.wrapper.get_cend(), rchild.getstring(), rchild.get_offset(), index);
             if index > lchild.wrapper.get_cend() && index <= rchild.get_offset()
             //checks if the dots are present between two children
             {
@@ -653,7 +653,7 @@ impl Patch {
         }
 
         // eprintln!("-----------------==");
-        self.plus.print_tree_kinds();
+        // self.plus.print_tree_kinds();
         let v1 = self.minus.into_preorder_mut();
         let v2 = self.plus.into_preorder_mut();
         // // eprintln!("v1 - {:?}\nv2 - {:?}", v1.iter().map(|x| x.getstring()).join(" "), v2.iter().map(|x| x.getstring()).join(" "));

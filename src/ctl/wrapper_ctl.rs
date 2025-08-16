@@ -6,7 +6,7 @@ use ra_parser::SyntaxKind;
 use crate::{
     commons::info::{L_BROS, R_BROS},
     ctl::ctl_ast::{Direction, Strict},
-    engine::ctl_cocci::{BoundValue, Predicate},
+    engine::ctl_cocci::{ArgList, ArgListElem, BoundValue, Predicate},
     parsing_cocci::ast0::{MetavarName, Snode},
 };
 
@@ -538,7 +538,20 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         } else if snode.has_kind(&SyntaxKind::ARG_LIST) && snode.children.iter().any(|x| x.is_comma_dots()) {
             // basically checks for if a ..., is present
 
-            let tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(snode.clone())));
+            let arglist = snode
+                .children
+                .iter()
+                .map(|x| {
+                    if x.is_comma_dots() {
+                        ArgListElem::DotPresent
+                    } else {
+                        ArgListElem::Arg(aux!(x, None, false, ln, freevars))
+                    }
+                })
+                .collect_vec();
+
+            let tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(ArgList(arglist))));
+
 
             //propagates
             let nextctl = if let Some(attach_end) = attach_end {

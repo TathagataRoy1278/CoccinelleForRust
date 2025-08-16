@@ -11,6 +11,7 @@ use crate::commons::ograph_extended::EdgeType;
 use crate::commons::ograph_extended::{self, NodeIndex};
 use crate::ctl::ctl_ast::{GenericCtl, GenericSubst, Modif};
 use crate::ctl::ctl_engine::{self, Graph, Pred, Subs, TripleList, WitnessTree, CTL_ENGINE};
+use crate::ctl::wrapper_ctl::make_ctl_simple;
 use crate::ctl::wrapper_ctl::WrappedBinding;
 use crate::engine::cocci_vs_rs::match_nodes;
 use crate::engine::cocci_vs_rs::Environment;
@@ -19,6 +20,32 @@ use crate::parsing_rs::ast_rs::Rnode;
 use crate::parsing_rs::control_flow::Rflow;
 
 use super::cocci_vs_rs::{MetavarBinding, Modifiers};
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ArgListElem {
+    DotPresent,
+    Arg(
+        Box<
+            GenericCtl<
+                <Predicate as Pred>::ty,
+                <Rc<GenericSubst<MetavarName, BoundValue>> as Subs>::Mvar,
+                Vec<String>,
+            >,
+        >,
+    ),
+}
+
+impl Debug for ArgListElem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DotPresent => write!(f, "Dots"),
+            Self::Arg(arg0) => write!(f, "{}", arg0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ArgList(pub Vec<ArgListElem>);
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum BoundValue {
@@ -200,7 +227,7 @@ pub enum Predicate {
     AfterNode,
     Token(bool), //bool means if token should be removed
     // ArgList(Modif, bool), // should be removed, pm
-    AstMatch(Snode),
+    AstMatch(ArgList),
 }
 
 impl Display for Predicate {
@@ -286,6 +313,16 @@ fn _tokenf(_a: &Snode, _b: &Rnode) -> Vec<MetavarBinding> {
     vec![]
 }
 
+// pub fn match_arg_lists<'a>(snode: &Snode) -> TripleList<Rflow<'a>, Substitution, Predicate> {
+//     let ret = LinkedList::new();
+
+//     for child in snode.children[1..snode.children.len() - 1].iter() {
+//         make_ctl_simple(child, false, freevars);
+//     }
+
+//     return ret;
+// }
+
 pub type CWitnessTree<'a> = WitnessTree<Rflow<'a>, Substitution, Predicate>;
 
 fn labels_for_ctl<'a>() -> fn(
@@ -314,7 +351,6 @@ fn labels_for_ctl<'a>() -> fn(
                         let envs = match_nodes(snode, rnode, inherited_bindings);
                         for env in envs {
                             if !env.failed {
-                                
                                 let mut t = vec![];
                                 if modif.ismodif() {
                                     t.push(Rc::new(GenericSubst::Subst(
@@ -448,7 +484,11 @@ fn labels_for_ctl<'a>() -> fn(
                     }
                 })
             }
-            Predicate::AstMatch(snode) => todo!(),
+            Predicate::AstMatch(snode) => {
+                todo!()
+                // As of now this only handles arglists with commas
+                // match_arg_lists(snode)
+            }
         }
     }
 

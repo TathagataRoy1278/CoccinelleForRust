@@ -1,12 +1,12 @@
 use std::{
     borrow::Borrow,
-    fmt::{Debug, Display},
+    fmt::{self, Debug, Display},
     marker::PhantomData,
 };
 
 // use super::ctl_engine::{Pred, CTL};
 
-#[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
+#[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Hash)]
 pub enum Strict {
     Strict,
     NonStrict,
@@ -20,7 +20,7 @@ pub enum Direction {
 
 pub type Keepbinding = bool;
 
-#[derive(PartialEq, Eq, PartialOrd, Ord, Clone)]
+#[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Hash)]
 pub enum GenericCtl<Pred: Display, Mvar, Anno> {
     False,
     True,
@@ -208,6 +208,12 @@ impl<Pred: Display + Clone, Mvar: Clone, Anno: Clone> GenericCtl<Pred, Mvar, Ann
         }
     }
 }
+
+// impl<Pred: Display, Mvar: Display, Anno> Debug for GenericCtl<Pred, Mvar, Anno> {
+//     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+//         write!(f, "Do not use debug")
+//     }
+// }
 
 impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
