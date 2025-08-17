@@ -38,27 +38,6 @@ type CTL = GenericCtl<
 
 type Tag = SyntaxKind;
 
-macro_rules! AND {
-    ($a: expr, $b: expr) => {
-        Box::new(CTL::And(Strict::Strict, $a, $b))
-    };
-}
-macro_rules! AX {
-    ($a: expr) => {
-        Box::new(CTL::AX(Direction::Forward, Strict::Strict, $a))
-    };
-}
-macro_rules! OR {
-    ($a: expr, $b: expr) => {
-        Box::new(CTL::Or($a, $b))
-    };
-}
-macro_rules! EX {
-    ($a: expr) => {
-        Box::new(CTL::EX(Direction::Forward, $a))
-    };
-}
-
 macro_rules! aux {
     ($a: expr, $b: expr, $c: expr, $d: expr, $e: expr) => {
         aux($a, $b, $c, $d, $e, Connector::CAX, WrapperOptions::None)
@@ -71,7 +50,7 @@ macro_rules! aux {
 impl CTL {
     pub fn add_paren(self, name: String) -> Box<Self> {
         let p = Box::new(CTL::Pred(Predicate::Paren(MetavarName::new(name), false)));
-        AND!(Box::new(self), p)
+        Box::new(self).and(p)
     }
 }
 
@@ -86,15 +65,30 @@ enum Connector {
     _CAG,
 }
 
+impl Connector {
+    fn apply(self, tail: Box<CTL>) -> Box<CTL> {
+        match self {
+            Connector::CAX => tail.ax(),
+            Connector::NIL => tail,
+            Connector::CEX => tail.ex(),
+            Connector::_CAG => unimplemented!(),
+        }
+    }
+}
+
 enum WrapperOptions {
     None,
     NoParenMvar,
 }
 
+pub fn set_pim(prev_node: &Snode) -> bool {
+    prev_node.wrapper.metavar.ismeta() || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node))
+}
+
 pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(MetavarName, usize)>) -> CTL {
     fn get_kind_pred(ctl: Box<CTL>, kind: &Vec<SyntaxKind>, prev_is_mvar: bool) -> Box<CTL> {
         let kind_pred = Box::new(CTL::Pred(Predicate::Kind(kind.clone(), prev_is_mvar)));
-        let fctl = CTL::And(Strict::Strict, kind_pred, AX!(ctl));
+        let fctl = CTL::And(Strict::Strict, kind_pred, ctl.ax());
         Box::new(fctl)
     }
 
@@ -110,12 +104,13 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         assert_eq!(dots.children.len(), 2, "[INTERNAL ERROR] Dots have not been processed or grouped properly. Check pnode and mnode assimilation code.");
         if dots.children[0].has_kind(&Tag::L_CURLY) && dots.children[1].has_kind(&Tag::R_CURLY) {
             let a2 = aux!(&dots.children[1], attach_end, false, ln, freevars); // }
-            let tmp = AND!(Box::new(CTL::Pred(Predicate::AfterNode)), AX!(a2)); // After & AX(})
-            let tmp = EX![tmp]; // Ex (After & AX (}))
-                                // // eprintln!("ln - {}", ln);
+            let tmp = Box::new(CTL::Pred(Predicate::AfterNode)).and(a2.ax()); // After & AX(})
+            let tmp = tmp.ex();
+            // Ex (After & AX (}))
+            // // eprintln!("ln - {}", ln);
             let a1 = aux!(&dots.children[0], None, pim, ln, freevars);
             // // eprintln!("ln2 - {}", ln);
-            let a1 = AND!(a1, tmp);
+            let a1 = a1.and(tmp);
             return Box::new(CTL::Exists(
                 false,
                 MetavarName::new(format!("l{}", (*ln + 1))),
@@ -155,7 +150,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
             //creates the !(a v b)
             let tmp1 = Box::new(if dots.wrapper.is_modded {
-                let tt = Box::new(CTL::Not(OR!(a1, b1)));
+                let tt = Box::new(CTL::Not(a1.or(b1)));
                 let tt2 = Box::new(CTL::Exists(
                     true,
                     MetavarName::create_v(),
@@ -164,7 +159,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 ));
                 CTL::And(Strict::Strict, tt, tt2)
             } else {
-                CTL::Not(OR!(a1, b1))
+                CTL::Not(a1.or(b1))
             });
 
             let b2 = handle_dots(s2, attach_end, pim, ln, freevars);
@@ -190,7 +185,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
             //creates the !(a v b)
             let tmp1 = Box::new(if dots.wrapper.is_modded {
-                let tt = Box::new(CTL::Not(OR!(a1, b1)));
+                let tt = Box::new(CTL::Not(a1.or(b1)));
                 let tt2 = Box::new(CTL::Exists(
                     true,
                     MetavarName::create_v(),
@@ -199,7 +194,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 ));
                 CTL::And(Strict::Strict, tt, tt2)
             } else {
-                CTL::Not(OR!(a1, b1))
+                CTL::Not(a1.or(b1))
             });
 
             //makes the A[U]
@@ -237,6 +232,43 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             GenericCtl::InnerAnd(ctl) => set_pm_true(ctl),
             GenericCtl::XX(_, _) => todo!(),
         }
+    }
+
+    fn node_pred(snode: &Snode, pm: bool) -> Box<CTL> {
+        let modif = if snode.wrapper.is_modded {
+            Modif::Modif
+        } else {
+            Modif::Unmodif
+        };
+        let p = Box::new(CTL::Pred(Predicate::Match(snode.clone(), modif, pm)));
+        if snode.wrapper.is_modded {
+            Box::new(CTL::Exists(true, MetavarName::create_v(), p))
+        } else {
+            p
+        }
+    }
+
+    fn add_brace_label(
+        mut ctl: Box<CTL>,
+        snode: &Snode,
+        ln: &mut usize,
+        options: WrapperOptions,
+    ) -> Box<CTL> {
+        if matches!(options, WrapperOptions::NoParenMvar) {
+            return ctl;
+        }
+        if let Some(kind) = snode.kinds().last() {
+            if L_BROS.contains(kind) {
+                let name = format!("l{}", *ln);
+                *ln -= 1;
+                ctl = ctl.add_paren(name);
+            } else if R_BROS.contains(kind) {
+                *ln += 1;
+                let name = format!("l{}", *ln);
+                ctl = ctl.add_paren(name);
+            }
+        }
+        ctl
     }
 
     fn aux(
@@ -284,8 +316,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //All comments are preceded and succeeded by other nodes
             //on the same level. I know it sounds weird.
 
-            let mut spb = prev_node.wrapper.metavar.ismeta()
-                || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node));
+            let mut spb = set_pim(prev_node);
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -312,43 +343,8 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             if !snode.dot_data.is_dots() {
                 // ------------- CODE TO HANDLE SINGLE SNODES -------------------
                 // Sets the modif
-                let tmpp = if snode.wrapper.is_modded {
-                    Box::new(CTL::Pred(Predicate::Match(
-                        snode.clone(),
-                        Modif::Modif,
-                        prev_is_mvar,
-                    )))
-                } else {
-                    Box::new(CTL::Pred(Predicate::Match(
-                        snode.clone(),
-                        Modif::Unmodif,
-                        prev_is_mvar,
-                    )))
-                };
-
-                //adds the _v for modifs
-                let mut tmpp = if snode.wrapper.is_modded {
-                    //is minused or has pluses attached to it
-                    Box::new(CTL::Exists(true, MetavarName::create_v(), tmpp))
-                } else {
-                    tmpp
-                };
-
-                //if the node is one of the braces, add a label to it
-                let kind = snode.kinds().last().unwrap();
-                let lname;
-                if !matches!(options, WrapperOptions::NoParenMvar) {
-                    if L_BROS.contains(kind) {
-                        lname = format!("l{}", ln);
-                        *ln -= 1;
-                        tmpp = (*tmpp).add_paren(lname);
-                    } else if R_BROS.contains(kind) {
-                        //Rs
-                        *ln += 1;
-                        lname = format!("l{}", ln);
-                        tmpp = (*tmpp).add_paren(lname);
-                    };
-                }
+                let mut head = node_pred(snode, prev_is_mvar);
+                head = add_brace_label(head, snode, ln, options);
 
                 //propagates
                 let nextctl = if let Some(mut attach_end) = attach_end {
@@ -362,14 +358,10 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                         //this also adds the OR AfterNode condition for all
                         //left braces other than { but that should not be a problem right?
                         //Since AfterNodes only appear for {s
-                        let connector = match connector {
-                            Connector::CAX => AX!(OR!(attach_end, Box::new(CTL::Pred(Predicate::AfterNode)))),
-                            Connector::NIL => OR!(attach_end, Box::new(CTL::Pred(Predicate::AfterNode))),
-                            Connector::CEX => EX!(OR!(attach_end, Box::new(CTL::Pred(Predicate::AfterNode)))),
-                            Connector::_CAG => todo!(),
-                        };
+                        let connector =
+                            connector.apply(attach_end.or(Box::new(CTL::Pred(Predicate::AfterNode))));
 
-                        let nextctl = AND!(tmpp, connector);
+                        let nextctl = head.and(connector);
 
                         Box::new(CTL::Exists(
                             false,
@@ -377,18 +369,13 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                             nextctl,
                         ))
                     } else {
-                        let connector = match connector {
-                            Connector::CAX => AX!(attach_end),
-                            Connector::NIL => attach_end,
-                            Connector::CEX => EX!(attach_end),
-                            Connector::_CAG => todo!(),
-                        };
+                        let connector = connector.apply(attach_end);
 
-                        let nextctl = AND!(tmpp, connector);
+                        let nextctl = head.and(connector);
                         nextctl
                     }
                 } else {
-                    tmpp
+                    head
                 };
 
                 nextctl
@@ -415,7 +402,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 if tmp_len != *ln {
                     eprintln!("[Internal Error] Disjunction Parenthesis are not well balanced.");
                 }
-                ctl = OR!(ctl, b);
+                ctl = ctl.or(b);
             }
 
             ctl
@@ -434,32 +421,25 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
             let ifexprctl = if prev_node.has_kind(&SyntaxKind::ELSE_KW) {
                 //has else part
-                let mut spb = prev_node.wrapper.metavar.ismeta()
-                    || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node));
+                let mut spb = set_pim(prev_node);
                 let ctl = aux!(snode, attach_end.clone(), spb, ln, freevars);
 
                 snode = rev_iter.next().unwrap();
                 // ^ else keyword
-                spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots() && dots_has_mv(&x))
-                });
+                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
                 let falsebranch = aux!(snode, Some(ctl), spb, ln, freevars);
                 // ^ this ctl is the else branch
                 let mut ctl: Box<CTL>;
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots() && dots_has_mv(&x))
-                });
+                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
                 let truebranch = aux!(snode, attach_end, spb, ln, freevars);
                 // ^ true block
 
-                let suffix = AND!(EX!(truebranch), EX!(falsebranch));
+                let suffix = truebranch.ex().and(falsebranch.ex());
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots() && dots_has_mv(&x))
-                });
+                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
                 ctl = aux!(
                     snode,
                     Some(suffix),
@@ -472,9 +452,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 // ^ condition
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots() && dots_has_mv(&x))
-                });
+                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
                 ctl = aux!(snode, Some(ctl), spb, ln, freevars);
                 // ^ if keyword
 
@@ -484,24 +462,19 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
 
                     snode = rev_iter.next().unwrap();
-                    spb = rev_iter.peek().map_or(false, |x| {
-                        x.wrapper.metavar.ismeta() || (x.dot_data.is_dots() && dots_has_mv(&x))
-                    });
+                    spb = rev_iter.peek().map_or(false, |x| set_pim(x));
                     ctl = aux!(snode, Some(ctl), spb, ln, freevars);
                 }
 
                 ctl
             } else {
                 //no else part
-                let mut spb = prev_node.wrapper.metavar.ismeta()
-                    || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node));
+                let mut spb = set_pim(prev_node);
                 let mut ctl = aux!(snode, attach_end, spb, ln, freevars);
 
                 snode = rev_iter.next().unwrap();
                 // ^ condition
-                spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots() && dots_has_mv(&x))
-                });
+                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
 
                 let truebranch = aux!(
                     snode,
@@ -514,9 +487,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 );
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| {
-                    x.wrapper.metavar.ismeta() || (x.dot_data.is_dots() && dots_has_mv(&x))
-                });
+                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
                 ctl = aux!(snode, Some(truebranch), spb, ln, freevars);
                 // ^ if keyword
 
@@ -526,9 +497,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
 
                     snode = rev_iter.next().unwrap();
-                    spb = rev_iter.peek().map_or(false, |x| {
-                        x.wrapper.metavar.ismeta() || (x.dot_data.is_dots() && dots_has_mv(&x))
-                    });
+                    spb = rev_iter.peek().map_or(false, |x| set_pim(x));
                     ctl = aux!(snode, Some(ctl), spb, ln, freevars);
                 }
                 ctl
@@ -538,33 +507,32 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         } else if snode.has_kind(&SyntaxKind::ARG_LIST) && snode.children.iter().any(|x| x.is_comma_dots()) {
             // basically checks for if a ..., is present
 
+            // Since ArgList is treated as a single ctl term in our code
+            // pim should not matter because it has no children
+            let pim = false;
             let arglist = snode
                 .children
                 .iter()
                 .map(|x| {
                     if x.is_comma_dots() {
+                        // if x.
                         ArgListElem::DotPresent
                     } else {
                         ArgListElem::Arg(aux!(x, None, false, ln, freevars))
                     }
+
                 })
                 .collect_vec();
 
             let tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(ArgList(arglist))));
 
-
             //propagates
             let nextctl = if let Some(attach_end) = attach_end {
                 //If the node is one of { ( [ <
 
-                let connector = match connector {
-                    Connector::CAX => AX!(attach_end),
-                    Connector::NIL => attach_end,
-                    Connector::CEX => EX!(attach_end),
-                    Connector::_CAG => todo!(),
-                };
+                let connector = connector.apply(attach_end);
 
-                let nextctl = AND!(tmpp, connector);
+                let nextctl = tmpp.and(connector);
                 nextctl
             } else {
                 tmpp
@@ -577,8 +545,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let mut snode = rev_iter.next().unwrap();
             let prev_node = rev_iter.peek().unwrap();
 
-            let mut spb = prev_node.wrapper.metavar.ismeta()
-                || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node));
+            let mut spb = set_pim(prev_node);
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -619,8 +586,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //All comments are preceded and succeeded by other nodes
             //on the same level. I know it sounds weird.
 
-            let mut spb = prev_node.wrapper.metavar.ismeta()
-                || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node));
+            let mut spb = set_pim(prev_node);
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -659,8 +625,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //All comments are preceded and succeeded by other nodes
             //on the same level. I know it sounds weird.
 
-            let mut spb = prev_node.wrapper.metavar.ismeta()
-                || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node));
+            let mut spb = set_pim(prev_node);
             let mut ctl = aux!(
                 snode,
                 attach_end,

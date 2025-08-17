@@ -213,6 +213,9 @@ impl Debug for Snode {
 
 impl<'a> Snode {
     // Comments inserted externally and not special constructs
+    pub fn is_metavar(&self) -> bool {
+        return self.wrapper.metavar.ismeta();
+    }
 
     pub fn remove_all_mods(&mut self) {
         let mut f = |snode: &mut Snode, _| {

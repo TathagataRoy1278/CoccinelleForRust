@@ -2,6 +2,13 @@ use std::{
     borrow::Borrow,
     fmt::{self, Debug, Display},
     marker::PhantomData,
+    rc::Rc,
+};
+
+use crate::{
+    ctl::ctl_engine::{Pred, Subs},
+    engine::ctl_cocci::{BoundValue, Predicate},
+    parsing_cocci::ast0::MetavarName,
 };
 
 // use super::ctl_engine::{Pred, CTL};
@@ -97,6 +104,22 @@ pub enum GenericCtl<Pred: Display, Mvar, Anno> {
 }
 
 impl<Pred: Display + Clone, Mvar: Clone, Anno: Clone> GenericCtl<Pred, Mvar, Anno> {
+    pub fn and(self, rhs: Box<Self>) -> Box<Self> {
+        Box::new(Self::And(Strict::Strict, Box::new(self), rhs))
+    }
+
+    pub fn or(self, rhs: Box<Self>) -> Box<Self> {
+        Box::new(Self::Or(Box::new(self), rhs))
+    }
+
+    pub fn ax(self) -> Box<Self> {
+        Box::new(Self::AX(Direction::Forward, Strict::Strict, Box::new(self)))
+    }
+
+    pub fn ex(self) -> Box<Self> {
+        Box::new(Self::EX(Direction::Forward, Box::new(self)))
+    }
+
     pub fn do_ctl(
         ctl0: &mut Box<GenericCtl<Pred, Mvar, Anno>>,
         f: &mut dyn FnMut(&mut GenericCtl<Pred, Mvar, Anno>),
