@@ -55,7 +55,7 @@ impl CTL {
 }
 
 fn dots_has_mv(dots: &Snode) -> bool {
-    dots.children[1].wrapper.metavar.ismeta()
+    dots.children[1].is_metavar()
 }
 
 enum Connector {
@@ -81,8 +81,10 @@ enum WrapperOptions {
     NoParenMvar,
 }
 
-pub fn set_pim(prev_node: &Snode) -> bool {
-    prev_node.wrapper.metavar.ismeta() || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node))
+fn is_metavar_or_arglist(prev_node: &Snode) -> bool {
+    prev_node.is_metavar()
+        || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node))
+        || prev_node.has_kind(&SyntaxKind::ARG_LIST)
 }
 
 pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(MetavarName, usize)>) -> CTL {
@@ -316,7 +318,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //All comments are preceded and succeeded by other nodes
             //on the same level. I know it sounds weird.
 
-            let mut spb = set_pim(prev_node);
+            let mut spb = is_metavar_or_arglist(prev_node);
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -333,12 +335,12 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| x.wrapper.metavar.ismeta());
+                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 ctl = aux!(snode, Some(ctl), spb, ln, freevars);
             }
 
             return ctl;
-        } else if snode.children.is_empty() || snode.wrapper.metavar.ismeta() || snode.dot_data.is_dots() {
+        } else if snode.children.is_empty() || snode.is_metavar() || snode.dot_data.is_dots() {
             //exprlist is special because it
             if !snode.dot_data.is_dots() {
                 // ------------- CODE TO HANDLE SINGLE SNODES -------------------
@@ -348,7 +350,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                 //propagates
                 let nextctl = if let Some(mut attach_end) = attach_end {
-                    if snode.wrapper.metavar.ismeta() {
+                    if is_metavar_or_arglist(snode) {
                         set_pm_true(&mut attach_end);
                     }
 
@@ -421,25 +423,24 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
             let ifexprctl = if prev_node.has_kind(&SyntaxKind::ELSE_KW) {
                 //has else part
-                let mut spb = set_pim(prev_node);
+                let mut spb = is_metavar_or_arglist(prev_node);
                 let ctl = aux!(snode, attach_end.clone(), spb, ln, freevars);
 
                 snode = rev_iter.next().unwrap();
                 // ^ else keyword
-                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
+                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 let falsebranch = aux!(snode, Some(ctl), spb, ln, freevars);
                 // ^ this ctl is the else branch
                 let mut ctl: Box<CTL>;
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
+                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 let truebranch = aux!(snode, attach_end, spb, ln, freevars);
                 // ^ true block
 
                 let suffix = truebranch.ex().and(falsebranch.ex());
-
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
+                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 ctl = aux!(
                     snode,
                     Some(suffix),
@@ -452,7 +453,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 // ^ condition
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
+                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 ctl = aux!(snode, Some(ctl), spb, ln, freevars);
                 // ^ if keyword
 
@@ -462,19 +463,19 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
 
                     snode = rev_iter.next().unwrap();
-                    spb = rev_iter.peek().map_or(false, |x| set_pim(x));
+                    spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                     ctl = aux!(snode, Some(ctl), spb, ln, freevars);
                 }
 
                 ctl
             } else {
                 //no else part
-                let mut spb = set_pim(prev_node);
+                let mut spb = is_metavar_or_arglist(prev_node);
                 let mut ctl = aux!(snode, attach_end, spb, ln, freevars);
 
                 snode = rev_iter.next().unwrap();
                 // ^ condition
-                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
+                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
 
                 let truebranch = aux!(
                     snode,
@@ -487,7 +488,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 );
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| set_pim(x));
+                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 ctl = aux!(snode, Some(truebranch), spb, ln, freevars);
                 // ^ if keyword
 
@@ -497,7 +498,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
 
                     snode = rev_iter.next().unwrap();
-                    spb = rev_iter.peek().map_or(false, |x| set_pim(x));
+                    spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                     ctl = aux!(snode, Some(ctl), spb, ln, freevars);
                 }
                 ctl
@@ -509,29 +510,47 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
             // Since ArgList is treated as a single ctl term in our code
             // pim should not matter because it has no children
-            let pim = false;
-            let arglist = snode
-                .children
-                .iter()
-                .map(|x| {
-                    if x.is_comma_dots() {
-                        // if x.
-                        ArgListElem::DotPresent
-                    } else {
-                        ArgListElem::Arg(aux!(x, None, false, ln, freevars))
+            let mut arglist = vec![];
+            let mut curr_ctl: Option<Box<CTL>> = None;
+            for i in (1..snode.children.len() - 1).rev() {
+                let arg = &snode.children[i];
+                if arg.is_comma_dots() {
+                    if let Some(ctl) = curr_ctl {
+                        arglist.push(ArgListElem::Arg(ctl));
                     }
+                    curr_ctl = None;
+                    arglist.push(ArgListElem::DotPresent);
+                } else {
+                    if i > 1 {
+                        curr_ctl = Some(aux!(
+                            arg,
+                            curr_ctl,
+                            is_metavar_or_arglist(&snode.children[i - 1]),
+                            ln,
+                            freevars
+                        ));
+                    } else {
+                        arglist.push(ArgListElem::Arg(aux!(arg, curr_ctl, false, ln, freevars)));
+                        curr_ctl = None;
+                    }
+                }
+            }
+            arglist.reverse();
+            // eprintln!("{:?}", arglist);
+            // panic!();
 
-                })
-                .collect_vec();
-
-            let tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(ArgList(arglist))));
+            let tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(
+                ArgList(arglist),
+                prev_is_mvar,
+            )));
 
             //propagates
-            let nextctl = if let Some(attach_end) = attach_end {
-                //If the node is one of { ( [ <
+            let nextctl = if let Some(mut attach_end) = attach_end {
+                if is_metavar_or_arglist(snode) {
+                    set_pm_true(&mut attach_end);
+                }
 
                 let connector = connector.apply(attach_end);
-
                 let nextctl = tmpp.and(connector);
                 nextctl
             } else {
@@ -545,7 +564,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let mut snode = rev_iter.next().unwrap();
             let prev_node = rev_iter.peek().unwrap();
 
-            let mut spb = set_pim(prev_node);
+            let mut spb = is_metavar_or_arglist(prev_node);
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -557,7 +576,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             );
 
             snode = rev_iter.next().unwrap();
-            spb = rev_iter.peek().map_or(false, |x| x.wrapper.metavar.ismeta());
+            spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
             ctl = aux!(
                 snode,
                 Some(ctl),
@@ -570,7 +589,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //So that '<' or '>' are not classified as a paren
 
             snode = rev_iter.next().unwrap();
-            spb = rev_iter.peek().map_or(false, |x| x.wrapper.metavar.ismeta());
+            spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
             ctl = aux!(snode, Some(ctl), spb, ln, freevars);
 
             get_kind_pred(ctl, parent_kinds, prev_is_mvar)
@@ -586,7 +605,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //All comments are preceded and succeeded by other nodes
             //on the same level. I know it sounds weird.
 
-            let mut spb = set_pim(prev_node);
+            let mut spb = is_metavar_or_arglist(prev_node);
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -603,7 +622,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| x.wrapper.metavar.ismeta());
+                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 ctl = aux!(
                     snode,
                     Some(ctl),
@@ -625,7 +644,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //All comments are preceded and succeeded by other nodes
             //on the same level. I know it sounds weird.
 
-            let mut spb = set_pim(prev_node);
+            let mut spb = is_metavar_or_arglist(prev_node);
             let mut ctl = aux!(
                 snode,
                 attach_end,
@@ -642,7 +661,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
 
                 snode = rev_iter.next().unwrap();
-                spb = rev_iter.peek().map_or(false, |x| x.wrapper.metavar.ismeta());
+                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 ctl = aux!(snode, Some(ctl), spb, ln, freevars);
             }
             get_kind_pred(ctl, parent_kinds, prev_is_mvar)

@@ -248,7 +248,7 @@ impl Patch {
 
                     // This ignores the inherited variables because thy had been set to -1 prior to being
                     // send into set
-                    if a > 1 || (*y == 0 && node.wrapper.metavar.ismeta() && node.getstring() == x.varname) {
+                    if a > 1 || (*y == 0 && node.is_metavar() && node.getstring() == x.varname) {
                         // If a new branch is merged or a metavariable has been
                         // encountered and it is unintialised. The second one for cases
                         // where mvar is present in only one location

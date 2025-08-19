@@ -67,7 +67,7 @@ pub struct NodeData<K: Hash> {
     first_in_edge: Option<EdgeIndex>,
 }
 
-impl<K: Hash> NodeData<K> {
+impl<'a, K: Hash> NodeData<K> {
     pub fn data(&self) -> &K {
         return &self.data;
     }

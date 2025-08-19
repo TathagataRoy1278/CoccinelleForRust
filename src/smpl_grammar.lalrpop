@@ -97,9 +97,9 @@ Mods: ModType = {
         }else if pre.trim().ends_with(",") {
             let cin = pre.rfind(',').unwrap();
             let tmp = pre[0..cin].trim().to_string();
+            let l = tmp.len();
             post.0.insert_str(0, &format!("{}    ", tmp));//extra spaces because to make up for the len of ...
             post.1.insert(0, Dots::CDots(0));
-            let l = pre.len();
             post.1.iter_mut().for_each(|x| x.update(l+1));
             post
         }

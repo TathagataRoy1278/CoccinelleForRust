@@ -15,6 +15,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 use std::{fs, isize, iter, panic};
 
+use crate::commons::ograph_extended::NodeIndex;
 use crate::engine::cocci_vs_rs::Environment;
 use crate::{ctl::ctl_ast, C};
 use std::io::prelude::*;
@@ -55,7 +56,7 @@ pub type TripleList<G: Graph, S: Subs, P: Pred> = LinkedList<Triple<G, S, P>>;
 
 type Model<'a, G: Graph, S: Subs, P: Pred> = (
     &'a G::Cfg,
-    fn(&G::Cfg, &P::ty, &Vec<&Environment>) -> TripleList<G, S, P>,
+    fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>) -> TripleList<G, S, P>,
     fn(&P::ty) -> bool,
     NodeList<G>,
 );
@@ -156,6 +157,7 @@ pub(crate) struct CTL_ENGINE<'a, G: Graph, S: Subs, P: Pred> {
     reachable_table: HashMap<(G::Node, Direction), Vec<G::Node>>,
     memo_label: HashMap<P::ty, Vec<(G::Node, SubstitutionList<S>)>>,
     cfg: &'a G::Cfg,
+    arglists: &'a [NodeIndex],
     #[allow(dead_code)]
     has_loop: bool,
     debug: bool,
@@ -330,11 +332,13 @@ where
         flow: &'a G::Cfg,
         debug: bool,
         inherited_bindings: &'a Vec<&'a Environment>,
+        arglists: &'a [NodeIndex],
     ) -> CTL_ENGINE<'a, G, S, P> {
         CTL_ENGINE {
             cfg: flow,
             reachable_table: HashMap::new(),
             memo_label: HashMap::new(),
+            arglists: arglists,
             has_loop: false,
             debug: debug,
             inherited_bindings,
@@ -963,7 +967,7 @@ where
     }
 
     // TRIPLES
-    fn triples_conj(t1: &TripleList<G, S, P>, t2: &TripleList<G, S, P>) -> TripleList<G, S, P> {
+    pub fn triples_conj(t1: &TripleList<G, S, P>, t2: &TripleList<G, S, P>) -> TripleList<G, S, P> {
         let shared: TripleList<G, S, P> = LinkedList::new();
         t1.iter().fold(shared, |rest, tt1| {
             let (s1, th1, wit1) = tt1.borrow();
@@ -1792,9 +1796,10 @@ where
     fn sat_label(
         cfg: &G::Cfg,
         memo_label: &mut HashMap<P::ty, Vec<(G::Node, SubstitutionList<S>)>>,
-        label: fn(&G::Cfg, &P::ty, &Vec<&Environment>) -> TripleList<G, S, P>,
+        label: fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>) -> TripleList<G, S, P>,
         required: &Vec<Vec<SubstitutionList<S>>>,
         p: &P::ty,
+        arglists: &'a [NodeIndex],
         inherited_bindings: &Vec<&Environment>,
     ) -> TripleList<G, S, P> {
         let triples = if P_SATLEBEL_MEMO_OPT {
@@ -1806,7 +1811,7 @@ where
                     .map(|(x, y)| Rc::new((x.clone(), y.clone(), vec![])))
                     .collect()
             } else {
-                let triples = Self::setifyll(&label(cfg, p, inherited_bindings));
+                let triples = Self::setifyll(&label(cfg, arglists, p, inherited_bindings));
                 memo_label.insert(
                     p.clone(),
                     triples
@@ -1818,7 +1823,7 @@ where
                 triples
             }
         } else {
-            Self::setifyll(&label(cfg, p, inherited_bindings))
+            Self::setifyll(&label(cfg, arglists, p, inherited_bindings))
         };
         let ntriples = CTL_ENGINE::<G, S, P>::normalize(triples);
         if P_REQUIRED_ENV_OPT {
@@ -2068,6 +2073,7 @@ where
                         label,
                         required,
                         p,
+                        self.arglists,
                         self.inherited_bindings,
                     ),
                     vec![],

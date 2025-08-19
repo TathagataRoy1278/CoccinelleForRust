@@ -44,7 +44,9 @@ macro_rules! syntaxerror {
 #[macro_export]
 macro_rules! getnext {
     ($var: expr, $children:expr) => {
-        if let Some(child) = $children.next() {
+        if let Some(child) = $children.next()
+        
+         {
             $var = child;
         } else {
             break;
@@ -55,19 +57,25 @@ macro_rules! getnext {
 #[macro_export]
 macro_rules! debugcocci {
     ($fmt:expr, $($arg:expr),*) => {
-        if log::log_enabled!(log::Level::Debug) {
+        if log::log_enabled!(log::Level::Debug)
+        
+         {
             log::debug!("{}", format!($fmt, $($arg),*));
         }
     };
 
     ($code:block) => {
-        if ::log::log_enabled!(::log::Level::Debug) {
+        if ::log::log_enabled!(::log::Level::Debug)
+        
+         {
             $code
         }
     };
 
     ($closure:stmt;) => {
-        if log::log_enabled!(log::Level::Debug) {
+        if log::log_enabled!(log::Level::Debug)
+        
+         {
             $closure
         }
     }
@@ -76,7 +84,9 @@ macro_rules! debugcocci {
 #[macro_export]
 macro_rules! debugengine {
     ($fmt:expr, $($arg:expr),*) => {
-        if log::log_enabled!(log::Level::Debug) {
+        if log::log_enabled!(log::Level::Debug)
+        
+         {
             log::debug!("{}", format!($fmt, $($arg),*));
         }
     };

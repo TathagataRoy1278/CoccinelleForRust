@@ -9,7 +9,9 @@ macro_rules! generate_tests {
         paste::paste! {
         $(
             #[test]
-            pub fn [<test$i>]() {
+            pub fn [<test$i>]()
+        
+         {
                 assert!(BINDTESTS.testtransformation(
                     concat!("test", $i, ".cocci"),
                     concat!("test", $i, ".rs"),
