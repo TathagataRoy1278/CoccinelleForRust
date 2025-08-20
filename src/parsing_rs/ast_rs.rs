@@ -11,10 +11,8 @@ use std::io::Write;
 use tempfile::NamedTempFile;
 use SyntaxKind::*;
 
-use crate::commons::info;
+use crate::commons::info::{self, ParseInfo};
 use crate::commons::util::get_rcode;
-
-type VirtualPosition = (info::ParseInfo, usize);
 
 pub struct Rcode(pub Vec<Rnode>);
 
@@ -55,15 +53,6 @@ impl PartialEq for Rcode {
         }
         true
     }
-}
-
-#[derive(Clone, PartialEq)]
-pub enum ParseInfo {
-    /* Present both in ast and list of tokens */
-    OriginTok(info::ParseInfo),
-    /* Present only in ast and generated after parsing. Used mainly
-     * by Julia, to add stuff at virtual places, beginning of func or decl */
-    FakeTok(String, VirtualPosition),
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -190,6 +179,34 @@ impl<'a> Rnode {
 
     pub fn astnode(&self) -> Option<&SyntaxNode> {
         return self.astnode.as_ref().and_then(|x| x.as_node());
+    }
+
+    pub fn get_pos_from_children(&self) -> ParseInfo {
+        fn aux_start(node: &Rnode) -> usize {
+            if node.children.len() == 0 {
+                return node.wrapper.info.charstart;
+            } else {
+                return aux_start(&node.children[0]);
+            }
+        }
+
+        fn aux_end(node: &Rnode) -> usize {
+            if node.children.len() == 0 {
+                return node.wrapper.info.charend;
+            } else {
+                return aux_start(&node.children[node.children.len() - 1]);
+            }
+        }
+
+        return ParseInfo::new(
+            String::new(),
+            aux_start(self),
+            aux_end(self),
+            0,
+            0,
+            0,
+            String::new(),
+        );
     }
 
     pub fn set_pos_from_children(&mut self) {

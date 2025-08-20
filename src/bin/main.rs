@@ -33,6 +33,7 @@ fn init_logger(args: &CoccinelleForRust) {
         options.push_str(
             "
             coccinelleforrust::parsing_cocci,
+            coccinelleforrust::parsing_rs,
             coccinelleforrust::commons,
             coccinelleforrust::engine
         ",

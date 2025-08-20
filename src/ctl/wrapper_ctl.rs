@@ -36,8 +36,6 @@ type CTL = GenericCtl<
     Vec<String>,
 >;
 
-type Tag = SyntaxKind;
-
 macro_rules! aux {
     ($a: expr, $b: expr, $c: expr, $d: expr, $e: expr) => {
         aux($a, $b, $c, $d, $e, Connector::CAX, WrapperOptions::None)
@@ -104,9 +102,12 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         // The parent_kinds is not required for dots children
         // So it is okay to set any value
         assert_eq!(dots.children.len(), 2, "[INTERNAL ERROR] Dots have not been processed or grouped properly. Check pnode and mnode assimilation code.");
-        if dots.children[0].has_kind(&Tag::L_CURLY) && dots.children[1].has_kind(&Tag::R_CURLY) {
+        let kinds1 = &dots.children[0].kinds()[0];
+        let kinds2 = &dots.children[1].kinds()[0];
+        if L_BROS.contains(kinds1) || R_BROS.contains(kinds2) {
             let a2 = aux!(&dots.children[1], attach_end, false, ln, freevars); // }
-            let tmp = Box::new(CTL::Pred(Predicate::AfterNode)).and(a2.ax()); // After & AX(})
+            let tmp = Box::new(CTL::Pred(Predicate::AfterNode(dots.wrapper.is_modded))).and(a2.ax()); // After & AX(})
+            let tmp = Box::new(CTL::Exists(true, MetavarName::create_v(), tmp));
             let tmp = tmp.ex();
             // Ex (After & AX (}))
             // // eprintln!("ln - {}", ln);
@@ -361,7 +362,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                         //left braces other than { but that should not be a problem right?
                         //Since AfterNodes only appear for {s
                         let connector =
-                            connector.apply(attach_end.or(Box::new(CTL::Pred(Predicate::AfterNode))));
+                            connector.apply(attach_end.or(Box::new(CTL::Pred(Predicate::AfterNode(false)))));
 
                         let nextctl = head.and(connector);
 

@@ -6,7 +6,10 @@ use ra_parser::SyntaxKind;
 use ra_syntax::SyntaxElement;
 use std::vec;
 
-use crate::commons::util::{attach_spaces_left, attach_spaces_right, workrnode};
+use crate::{
+    commons::util::{attach_spaces_left, attach_spaces_right, workrnode},
+    debugcocci,
+};
 
 use super::{ast_rs::Rnode, parse_rs::processrs};
 type Tag = SyntaxKind;
@@ -79,6 +82,7 @@ pub fn pre_process_old_node(rnodes: &mut Vec<&mut Rnode>) {
 
 pub fn copy_offsets_to_tokens(a: &mut Rnode, b: &mut Rnode) -> Result<(), ()> {
     // eprintln!("======{}\n======={}", a.getstring(), b.getstring());
+    debugcocci!("Processing macros - {:?} {:?}", a.to_string(), b.to_string());
     let mut atokens = a.into_preorder_mut();
     let mut btokens = b.into_preorder_mut();
     // eprintln!(
@@ -94,6 +98,7 @@ pub fn copy_offsets_to_tokens(a: &mut Rnode, b: &mut Rnode) -> Result<(), ()> {
     // );
 
     pre_process_old_node(&mut btokens);
+
     if !(atokens.len() == btokens.len()) {
         eprintln!("[INTERNAL ERROR] After conversion of macro token tree to exprlist, the number of tokens differ.\n Skipping this macro.");
         return Err(());

@@ -223,8 +223,8 @@ pub enum Predicate {
     Label(MetavarName, bool),
     //AfterNode is preceeded by { which
     //cannot beG::Node a metavar
-    AfterNode,
-    Token(bool), //bool means if token should be removed
+    AfterNode(bool), //removed or not
+    Token(bool),     //bool means if token should be removed
     // ArgList(Modif, bool), // should be removed, pm
     AstMatch(ArgList, bool), //bool -> prev_is_mvar
 }
@@ -249,7 +249,7 @@ impl Display for Predicate {
             }
             Predicate::Paren(mvar, _) => write!(f, "Paren({})", mvar),
             Predicate::Label(mvar, _) => write!(f, "Label({})", mvar),
-            Predicate::AfterNode => write!(f, "After"),
+            Predicate::AfterNode(a) => write!(f, "After{}", if *a { "removed" } else { "" }),
             Predicate::Token(_) => write!(f, "Token"),
             Predicate::AstMatch(arglist, _) => arglist.fmt(f),
         }
@@ -265,7 +265,7 @@ impl Predicate {
             | Predicate::Paren(_, pm)
             | Predicate::Label(_, pm)
             | Predicate::AstMatch(_, pm) => *pm = true,
-            Predicate::AfterNode => {}
+            Predicate::AfterNode(_) => {}
             Predicate::Token(_) => {}
         }
     }
@@ -278,7 +278,7 @@ impl Predicate {
             Predicate::Kind(_, _) => {}
             Predicate::Paren(_, _) => {}
             Predicate::Label(_, _) => {}
-            Predicate::AfterNode => {}
+            Predicate::AfterNode(a) => {*a = false;}
             Predicate::Token(modi) => {
                         *modi = false;
                     }
@@ -552,18 +552,32 @@ fn labels_for_ctl<'a>() -> fn(
                 prev.push_back(Rc::new((nodei, vec![subs], vec![])));
                 prev
             }),
-            Predicate::AfterNode => flow.nodes().iter().fold(LinkedList::new(), |mut prev, nodei| {
-                match flow.node(*nodei).data() {
-                    crate::parsing_rs::control_flow::Node::StartNode => {}
-                    crate::parsing_rs::control_flow::Node::AfterNode => {
-                        let node = Node(nodei.clone(), EdgeType::Default);
-                        prev.push_back(Rc::new((node, vec![], vec![])));
+            Predicate::AfterNode(removed) => {
+                flow.nodes().iter().fold(LinkedList::new(), |mut prev, nodei| {
+                    match flow.node(*nodei).data() {
+                        crate::parsing_rs::control_flow::Node::StartNode => {}
+                        crate::parsing_rs::control_flow::Node::AfterNode(parseinfo) => {
+                            if !*removed {
+                                let node = Node(nodei.clone(), EdgeType::Default);
+                                prev.push_back(Rc::new((node, vec![], vec![])));
+                            } else {
+                                let node = Node(nodei.clone(), EdgeType::Default);
+                                let mods: Substitution = Rc::new(GenericSubst::Subst(
+                                    MetavarName::create_v(),
+                                    BoundValue::Mod(Modifiers {
+                                        minuses: vec![(parseinfo.charstart, parseinfo.charend)],
+                                        pluses: vec![],
+                                    }),
+                                ));
+                                prev.push_back(Rc::new((node, vec![mods], vec![])));
+                            }
+                        }
+                        crate::parsing_rs::control_flow::Node::RnodeW(_) => {}
+                        crate::parsing_rs::control_flow::Node::EndNode => {}
                     }
-                    crate::parsing_rs::control_flow::Node::RnodeW(_) => {}
-                    crate::parsing_rs::control_flow::Node::EndNode => {}
-                }
-                prev
-            }),
+                    prev
+                })
+            }
             Predicate::Token(modi) => {
                 flow.nodes().iter().fold(LinkedList::new(), |mut acc, node| {
                     if flow.node(*node).data().is_dummy() {

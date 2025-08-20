@@ -1,7 +1,7 @@
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
 
-use crate::commons::info::{L_BROS, R_BROS};
+use crate::commons::info::{ParseInfo, L_BROS, R_BROS};
 use crate::commons::ograph_extended::{EdgeType, Graph, NodeIndex};
 use crate::parsing_rs::ast_rs::Rnode;
 use std::fmt::Debug;
@@ -27,7 +27,7 @@ use std::fmt::Debug;
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Node<'a> {
     StartNode,
-    AfterNode,
+    AfterNode(ParseInfo),
     RnodeW(NodeWrap<'a>),
     EndNode,
 }
@@ -36,7 +36,7 @@ impl<'a> Node<'a> {
     pub fn rnode(&self) -> Option<&'a Rnode> {
         match self {
             Node::StartNode => None,
-            Node::AfterNode => None,
+            Node::AfterNode(_) => None,
             Node::RnodeW(nodew) => return Some(nodew.rnode),
             Node::EndNode => None,
         }
@@ -45,7 +45,7 @@ impl<'a> Node<'a> {
     pub fn label(&self) -> Option<usize> {
         match self {
             Node::StartNode => None,
-            Node::AfterNode => None,
+            Node::AfterNode(_) => None,
             Node::RnodeW(nodew) => return Some(nodew.info.labels),
             Node::EndNode => None,
         }
@@ -54,7 +54,7 @@ impl<'a> Node<'a> {
     pub fn is_dummy(&self) -> bool {
         match self {
             Node::StartNode => true,
-            Node::AfterNode => true,
+            Node::AfterNode(_) => true,
             Node::RnodeW(_) => false,
             Node::EndNode => true,
         }
@@ -62,7 +62,7 @@ impl<'a> Node<'a> {
 
     pub fn paren_val(&self) -> Option<usize> {
         match self {
-            Node::StartNode | Node::EndNode | Node::AfterNode => {
+            Node::StartNode | Node::EndNode | Node::AfterNode(_) => {
                 return None;
             }
             Node::RnodeW(nodew) => Some(nodew.info.paren?),
@@ -72,7 +72,7 @@ impl<'a> Node<'a> {
     pub fn getstring(&self) -> String {
         match self {
             Node::StartNode => String::from("Start"),
-            Node::AfterNode => String::from("After"),
+            Node::AfterNode(_) => String::from("After"),
             Node::RnodeW(nodew) => {
                 if nodew.rnode.children.is_empty() {
                     format!("{}", nodew.rnode.getstring())
@@ -248,7 +248,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                     let rc = is.last().unwrap();
                     let lc = graph.successors(ind)[0]; //only one because stmt list always has { as starting
 
-                    let after = Node::AfterNode;
+                    let after = Node::AfterNode(rnode.get_pos_from_children());
                     let afi = graph.add_node(after);
                     graph.add_edge(lc, afi, EdgeType::Default);
                     graph.add_edge(afi, *rc, EdgeType::Default);
@@ -280,7 +280,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                         graph.successors(ind)[0]
                     };
 
-                    let after = Node::AfterNode;
+                    let after = Node::AfterNode(rnode.get_pos_from_children());
                     let afi = graph.add_node(after);
 
                     graph.add_edge(lc, afi, EdgeType::Default);
