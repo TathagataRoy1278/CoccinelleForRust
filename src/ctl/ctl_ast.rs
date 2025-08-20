@@ -1,14 +1,7 @@
 use std::{
     borrow::Borrow,
-    fmt::{self, Debug, Display},
+    fmt::{Debug, Display},
     marker::PhantomData,
-    rc::Rc,
-};
-
-use crate::{
-    ctl::ctl_engine::{Pred, Subs},
-    engine::ctl_cocci::{BoundValue, Predicate},
-    parsing_cocci::ast0::MetavarName,
 };
 
 // use super::ctl_engine::{Pred, CTL};

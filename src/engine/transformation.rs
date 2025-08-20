@@ -223,7 +223,6 @@ pub fn transformrnodes(
     show_graph: bool,
 ) -> Result<Rcode, ParseError> {
     let mut transformed_code = rnodes;
-    let arglists: Vec<&Rnode> = vec![];
 
     let mut saved_environments: Vec<Environment> = vec![Environment::new()];
     for rule in rules {

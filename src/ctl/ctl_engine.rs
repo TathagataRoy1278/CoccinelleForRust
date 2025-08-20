@@ -897,7 +897,7 @@ where
         }
     }
 
-    fn conj_subst(
+    pub fn conj_subst(
         env1: &SubstitutionList<S>,
         env2: &SubstitutionList<S>,
     ) -> Result<SubstitutionList<S>, &'static str> {

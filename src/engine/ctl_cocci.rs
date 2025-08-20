@@ -329,81 +329,83 @@ pub type CWitnessTree<'a> = WitnessTree<Rflow<'a>, Substitution, Predicate>;
 pub fn exists_sequence_linear(
     rnode_arglist: &[NodeIndex],
     ctl_arglist_matches: &[Vec<NodeIndex>],
-) -> Option<Vec<NodeIndex>> {
-    let n = rnode_arglist.len();
-    let mut i = 0usize; // next index in `a` we can use
-    let mut ret = vec![];
+) -> Option<Vec<Vec<NodeIndex>>> {
+    fn aux(
+        a: &[NodeIndex],
+        b: &[Vec<NodeIndex>],
+        rnode_arg_index: usize,
+        ctl_match_index: usize,
+        k: usize,
+    ) -> Option<Vec<Vec<NodeIndex>>> {
+        eprintln!("===={} {} {}", rnode_arg_index, ctl_match_index, k);
+        let arg_matches = &b[ctl_match_index];
 
-    // fn aux(a: &[NodeIndex], b: &[Vec<NodeIndex>], mut i: usize) -> Vec<Vec<NodeIndex>> {
-    //     'next_list: for arg_matches in ctl_arglist_matches {
-    //         if arg_matches.is_empty() {
-    //             // Must choose one element per list, so an empty list makes it impossible.
-    //             return None;
-    //         }
-    //         let mut j = i; // scan pointer in `a`
-    //         let mut k = 0usize; // scan pointer in `choices`
-
-    //         while j < n && k < arg_matches.len() {
-    //             let rnode_arg_nodeindex = rnode_arglist[j];
-    //             let ck = arg_matches[k];
-    //             if rnode_arg_nodeindex.to_usize() == ck.to_usize() {
-    //                 // lock this match; move `i` past it and go to the next list
-    //                 ret.push(rnode_arg_nodeindex);
-    //                 i = j + 1;
-    //                 continue 'next_list;
-    //             } else if rnode_arg_nodeindex.to_usize() < ck.to_usize() {
-    //                 j += 1; // advance in `a`
-    //             } else {
-    //                 k += 1; // advance in `choices`
-    //             }
-    //         }
-    //         // No value from `choices` appears at/after position `i` in `a`
-    //         return None;
-    //     }
-    //     todo!()
-    // }
-
-    'next_list: for arg_matches in ctl_arglist_matches {
         if arg_matches.is_empty() {
             // Must choose one element per list, so an empty list makes it impossible.
             return None;
         }
-        let mut j = i; // scan pointer in `a`
-        let mut k = 0usize; // scan pointer in `choices`
+        let mut j = rnode_arg_index; // scan pointer in `a`
+        let mut k = k; // scan pointer in `choices`
 
-        while j < n && k < arg_matches.len() {
-            let aj = rnode_arglist[j];
+        let mut all = vec![];
+
+        while j < a.len() && k < arg_matches.len() {
+            let rnode_arg_nodeindex = a[j];
             let ck = arg_matches[k];
-            if aj.to_usize() == ck.to_usize() {
+            eprintln!(
+                "===={} {} {} {:?} {:?}",
+                rnode_arg_index, ctl_match_index, k, rnode_arg_nodeindex, ck
+            );
+            if rnode_arg_nodeindex.to_usize() == ck.to_usize() {
                 // lock this match; move `i` past it and go to the next list
-                ret.push(aj);
-                i = j + 1;
-                continue 'next_list;
-            } else if aj.to_usize() < ck.to_usize() {
+                let curr_match = rnode_arg_nodeindex;
+
+                // extends all with all the other values if curr_match did not match
+                if k + 1 != arg_matches.len() {
+                    //this one is not ? terminated because we already have one match
+                    all.extend(aux(a, b, j, ctl_match_index, k + 1).unwrap_or(vec![]));
+                }
+
+                // here we have ? because we want to make sure that atleast one element from all the ctl_match_index s is presentif
+                if (ctl_match_index + 1) != b.len() {
+                    let mut rest = aux(a, b, j + 1, ctl_match_index + 1, 0)?;
+                    rest.iter_mut().for_each(|x| x.insert(0, curr_match));
+                    all.extend(rest);
+                } else {
+                    // if this is the last match
+                    all.push(vec![curr_match]);
+                };
+                break;
+            } else if rnode_arg_nodeindex.to_usize() < ck.to_usize() {
                 j += 1; // advance in `a`
             } else {
                 k += 1; // advance in `choices`
             }
         }
+
         // No value from `choices` appears at/after position `i` in `a`
-        return None;
+        if all.is_empty() {
+            return None;
+        } else {
+            Some(all)
+        }
     }
 
-    Some(ret)
+    return aux(rnode_arglist, ctl_arglist_matches, 0, 0, 0);
 }
 
 fn is_arglist_match<'a>(
     graph: &<Rflow as Graph>::Cfg,
-    node: NodeIndex,
+    arg_nodeindex: NodeIndex,
     arglist_matches: &[Vec<NodeIndex>],
-) -> Option<Vec<NodeIndex>> {
+) -> Option<Vec<Vec<NodeIndex>>> {
     let mut args = vec![];
     //ArgList should have only one direct child
-    let mut node = <Rflow as Graph>::successors(graph, &Node(node, EdgeType::Default))
+    let mut node = <Rflow as Graph>::successors(graph, &Node(arg_nodeindex, EdgeType::Default))
         .remove(0)
         .0;
     loop {
-        eprintln!("Node - {:?} {:?}", node, graph.node(node).data().rnode());
+        // eprintln!("Node - {:?} {:?}", node, graph.node(node).data().rnode());
         let mut nextarg: Vec<<Rflow as Graph>::Node> =
             <Rflow as Graph>::successors(graph, &Node(node, EdgeType::NextSibling));
         assert_eq!(
@@ -419,14 +421,16 @@ fn is_arglist_match<'a>(
             .expect("Rnode should be present here");
         node = arg.0;
 
-        args.push(arg.0);
-
         if rnode.has_kind(&SyntaxKind::R_PAREN) {
             break;
         }
+
+        args.push(arg.0);
     }
 
+    eprintln!("{:?}, {:?}", args, arglist_matches);
     return exists_sequence_linear(args.as_slice(), arglist_matches);
+    // panic!("{:?}", exists_sequence_linear(args.as_slice(), arglist_matches));
 }
 
 fn labels_for_ctl<'a>() -> fn(
@@ -596,7 +600,7 @@ fn labels_for_ctl<'a>() -> fn(
                 let mut rettriple: TripleList<Rflow<'a>, Substitution, Predicate> = LinkedList::new();
 
                 eprintln!("arglsit {:?}", arglist);
-                let mut matches_from_ctl_arglist = arglist
+                let matches_from_ctl_arglist = arglist
                     .0
                     .iter()
                     .filter_map(|x| match x {
@@ -605,57 +609,102 @@ fn labels_for_ctl<'a>() -> fn(
                     })
                     .collect_vec();
 
+                let matches_from_ctl_arglist = matches_from_ctl_arglist
+                    .into_iter()
+                    .map(|arglist| {
+                        arglist
+                            .into_iter()
+                            .sorted_by_key(|x| x.0 .0.clone())
+                            .collect_vec()
+                    })
+                    .collect_vec();
+
                 for arglist_nodeindex in rnode_arglists {
-                    let mut tmp_triple = LinkedList::new();
-
-                    matches_from_ctl_arglist.iter_mut().for_each(|arglist| {
-                        arglist.iter().sorted_by_key(|x| x.0 .0);
-                    });
-
                     // eprintln!("gmatches - {:?}", matches_from_ctl_arglist);
                     let matches = matches_from_ctl_arglist
                         .iter()
                         .map(|x| x.iter().map(|nodeindex| nodeindex.0 .0).collect_vec())
                         .collect_vec();
                     // eprintln!("gmatches - {:?}", matches);
+                    let mut ret_triples = vec![];
 
-                    if let Some(args) = is_arglist_match(flow, *arglist_nodeindex, matches.as_slice()) {
-                        for (ind, arg_nodeindex) in args.iter().enumerate() {
-                            let triple = (matches_from_ctl_arglist[ind]
-                                .iter()
-                                .find(|x| x.0 .0 == *arg_nodeindex))
-                            .unwrap()
-                            .clone();
-                            if tmp_triple.is_empty() {
-                                tmp_triple.push_back(triple);
-                            } else {
-                                let mut tmp = LinkedList::new();
-                                tmp.push_back(triple);
-                                eprintln!("mp_triple - {:?}", tmp_triple);
-                                tmp_triple = CTL_ENGINE::<Rflow<'a>, Substitution, Predicate>::triples_conj(
-                                    &tmp_triple,
-                                    &tmp,
-                                );
-                                eprintln!("tmp_triple - {:?}", tmp_triple);
+                    if let Some(argslistlist) = is_arglist_match(flow, *arglist_nodeindex, matches.as_slice())
+                    {
+                        // These are the multiple matches for each rnode argument
+                        // For example f(..., x, ...) matching f(1, 2, 3, 4, 5) would
+                        // have a bunch of triples for the same function call
+                        for arglist in argslistlist {
+                            let mut triple_acc = None;
+                            //Going through each of the arguments(non-commadots)
+                            for (ind, arg_nodeindex) in arglist.iter().enumerate() {
+                                // eprintln!("{:?}", matches_from_ctl_arglist);
+                                eprintln!("{:?}", (ind, arg_nodeindex));
+                                let mut curr_triple = (matches_from_ctl_arglist[ind]
+                                    .iter()
+                                    .find(|x| x.0 .0 == *arg_nodeindex))
+                                .unwrap()
+                                .clone();
+
+                                // This is just for comparision, it is later replaced by the proper edgetype
+                                curr_triple = Rc::new((
+                                    Node(*arglist_nodeindex, EdgeType::Default),
+                                    curr_triple.1.clone(),
+                                    curr_triple.2.clone(),
+                                ));
+
+                                if triple_acc.is_none() {
+                                    triple_acc = Some(curr_triple);
+                                    eprintln!("ump_triple - {:?}", triple_acc);
+                                } else {
+                                    // Since triples_conj only takes linkedlists
+                                    let mut tmp1 = LinkedList::new();
+                                    tmp1.push_back(triple_acc.unwrap());
+
+                                    let mut tmp2 = LinkedList::new();
+                                    tmp2.push_back(curr_triple);
+
+                                    let mut res =
+                                        CTL_ENGINE::<Rflow<'a>, Substitution, Predicate>::triples_conj(
+                                            &tmp1, &tmp2,
+                                        );
+
+                                    if res.len() > 1 {
+                                        eprintln!("[Internal Error] After conjunction of triples for the arguments in arglist there is more than one result. Should be 0 or 1.");
+                                        triple_acc = Some(res.pop_back().unwrap());
+                                    } else if res.len() == 0 {
+                                        triple_acc = None;
+                                        // No matches from here
+                                        break;
+                                    } else {
+                                        triple_acc = Some(res.pop_back().unwrap());
+                                    }
+                                    eprintln!("tmp_triple - {:?}", triple_acc);
+                                }
+                            }
+                            if let Some(t) = triple_acc {
+                                ret_triples.push(t);
                             }
                         }
 
-                        let triple = tmp_triple.pop_back().unwrap();
-
                         // Not sure the pim is necessary
-                        let triple = Rc::new((
-                            Node(
-                                *arglist_nodeindex,
-                                match pim {
-                                    true => EdgeType::PrevSibling,
-                                    false => EdgeType::Default,
-                                },
-                            ),
-                            triple.1.clone(),
-                            triple.2.clone(),
-                        ));
+                        let ret_triples_from_one_rnodearglist = ret_triples
+                            .into_iter()
+                            .map(|triple| {
+                                Rc::new((
+                                    Node(
+                                        *arglist_nodeindex,
+                                        match pim {
+                                            true => EdgeType::PrevSibling,
+                                            false => EdgeType::Default,
+                                        },
+                                    ),
+                                    triple.1.clone(),
+                                    triple.2.clone(),
+                                ))
+                            })
+                            .collect_vec();
                         // tmp_triple should always have one element
-                        rettriple.push_back(triple);
+                        rettriple.extend(ret_triples_from_one_rnodearglist);
                     }
                 }
                 return rettriple;
