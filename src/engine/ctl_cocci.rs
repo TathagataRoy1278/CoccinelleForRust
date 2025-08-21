@@ -12,6 +12,7 @@ use crate::commons::ograph_extended::{self, NodeIndex};
 use crate::ctl::ctl_ast::{GenericCtl, GenericSubst, Modif};
 use crate::ctl::ctl_engine::{self, Graph, Pred, Subs, TripleList, WitnessTree, CTL_ENGINE};
 use crate::ctl::wrapper_ctl::WrappedBinding;
+use crate::debugcocci;
 use crate::engine::cocci_vs_rs::match_nodes;
 use crate::engine::cocci_vs_rs::Environment;
 use crate::parsing_cocci::ast0::{MetavarName, Snode};
@@ -400,20 +401,22 @@ fn is_arglist_match<'a>(
     arglist_matches: &[Vec<NodeIndex>],
 ) -> Option<Vec<Vec<NodeIndex>>> {
     let mut args = vec![];
-    //ArgList should have only one direct child
+    // ArgList should have only one direct child
+    // node should be lparen
     let mut node = <Rflow as Graph>::successors(graph, &Node(arg_nodeindex, EdgeType::Default))
         .remove(0)
         .0;
+    args.push(node);
     loop {
         // eprintln!("Node - {:?} {:?}", node, graph.node(node).data().rnode());
-        let mut nextarg: Vec<<Rflow as Graph>::Node> =
+        let mut next_rnode_arg: Vec<<Rflow as Graph>::Node> =
             <Rflow as Graph>::successors(graph, &Node(node, EdgeType::NextSibling));
         assert_eq!(
-            nextarg.len(),
+            next_rnode_arg.len(),
             1,
             "[Internal Error] An arg shouldnt have more than one sibling"
         );
-        let arg = nextarg.remove(0);
+        let arg = next_rnode_arg.remove(0);
         let rnode = graph
             .get_node(arg.0)
             .data()
@@ -421,14 +424,14 @@ fn is_arglist_match<'a>(
             .expect("Rnode should be present here");
         node = arg.0;
 
+        args.push(arg.0);
+
         if rnode.has_kind(&SyntaxKind::R_PAREN) {
             break;
         }
-
-        args.push(arg.0);
     }
 
-    eprintln!("{:?}, {:?}", args, arglist_matches);
+    // eprintln!("{:?}, {:?}", args, arglist_matches);
     return exists_sequence_linear(args.as_slice(), arglist_matches);
     // panic!("{:?}", exists_sequence_linear(args.as_slice(), arglist_matches));
 }
@@ -613,7 +616,7 @@ fn labels_for_ctl<'a>() -> fn(
                 // match_arg_lists(snode)
                 let mut rettriple: TripleList<Rflow<'a>, Substitution, Predicate> = LinkedList::new();
 
-                eprintln!("arglsit {:?}", arglist);
+                debugcocci!("arglsit {:?}", arglist);
                 let matches_from_ctl_arglist = arglist
                     .0
                     .iter()
@@ -633,17 +636,20 @@ fn labels_for_ctl<'a>() -> fn(
                     })
                     .collect_vec();
 
-                for arglist_nodeindex in rnode_arglists {
+                for (argindex, arglist_nodeindex) in rnode_arglists.iter().enumerate() {
                     // eprintln!("gmatches - {:?}", matches_from_ctl_arglist);
-                    let matches = matches_from_ctl_arglist
+                    let matched_nodeindexes_for_all_args = matches_from_ctl_arglist
                         .iter()
                         .map(|x| x.iter().map(|nodeindex| nodeindex.0 .0).collect_vec())
                         .collect_vec();
                     // eprintln!("gmatches - {:?}", matches);
                     let mut ret_triples = vec![];
 
-                    if let Some(argslistlist) = is_arglist_match(flow, *arglist_nodeindex, matches.as_slice())
-                    {
+                    if let Some(argslistlist) = is_arglist_match(
+                        flow,
+                        *arglist_nodeindex,
+                        matched_nodeindexes_for_all_args.as_slice(),
+                    ) {
                         // These are the multiple matches for each rnode argument
                         // For example f(..., x, ...) matching f(1, 2, 3, 4, 5) would
                         // have a bunch of triples for the same function call

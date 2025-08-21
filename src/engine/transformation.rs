@@ -342,9 +342,9 @@ localvars = {name}()",
                     let triples =
                         processctl(&rule.ctl, &flow, &saved_environments.iter().collect_vec(), debug);
 
-                    // The witness tree including mods and mvar bindings for one unique set of bindings and mods                   
+                    // The witness tree including mods and mvar bindings for one unique set of bindings and mods
                     let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
-                    
+
                     // Each witness tree is converted into a Vec<Env>
                     // Each environment is a set of transformations and the associated metavar bindings
                     // So each witness tree returns a list of all matched metavar bindings and the associated mods
@@ -509,6 +509,7 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
 
                         BoundValue::Mod(modif) => {
                             // flag = Some(false);
+                            // eprintln!("Added mdso - {:?}", modif);
                             env.modifiers.add_modifs(modif.clone());
                         }
                         BoundValue::Label(_label) => {

@@ -111,6 +111,8 @@ fn reverse_disjs(node: &mut Snode) {
     node.children.iter_mut().for_each(|x| reverse_disjs(x));
 }
 
+// Probably more complicated than it needs to be
+// Will be fixed someday
 fn clean_mods(
     m: &String,
     mut dots: Vec<Dots>,
@@ -123,6 +125,13 @@ fn clean_mods(
     // probably a better way to do it but im too fatigued rn
     let mut todec = 0;
     for line in lines {
+        // eprintln!(
+        //     "At index - {:?} {} = {}+{}",
+        //     line,
+        //     line.len() + currlen,
+        //     line.len(),
+        //     currlen
+        // );
         if line.starts_with(MINUS_MOD_START) && line.ends_with(MINUS_MOD_END) {
             minuses.push((
                 ret.len(),

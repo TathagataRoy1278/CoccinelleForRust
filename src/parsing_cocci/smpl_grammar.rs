@@ -1,3 +1,5 @@
+use crate::debugcocci;
+
 pub type ModType = (String, Vec<Dots>); // usize are the indices where there are ellipses
 pub type RuleInfo<'a> = &'a str; //rulename as of now
 pub type RuleType<'a> = (RuleInfo<'a>, Metavars<'a>, PatchBody, &'a str, usize); //DisjBranch  because the rop level patch can be thought of as one branch
@@ -75,7 +77,7 @@ impl Dots {
         match self {
             Dots::Dots(index) | Dots::MDots(index) | Dots::CDots(index) => {
                 if *index > clen {
-                    eprintln!(
+                    debugcocci!(
                         "reducing index from {} to {:?}",
                         index,
                         index.checked_sub(inc1 + inc2)
@@ -86,6 +88,8 @@ impl Dots {
                         .expect("Subtraction error while adjusting disjunction indices.");
                     return inc1 + inc2;
                 } else {
+                    debugcocci!("reducing index from {} to {:?}", index, index.checked_sub(inc1));
+
                     *index = index
                         .checked_sub(inc1)
                         .expect("Subtraction error while adjusting disjunction indices.");

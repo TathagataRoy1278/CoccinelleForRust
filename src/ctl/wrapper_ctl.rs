@@ -513,7 +513,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             // pim should not matter because it has no children
             let mut arglist = vec![];
             let mut curr_ctl: Option<Box<CTL>> = None;
-            for i in (1..snode.children.len() - 1).rev() {
+            for i in (0..snode.children.len()).rev() {
                 let arg = &snode.children[i];
                 if arg.is_comma_dots() {
                     if let Some(ctl) = curr_ctl {
