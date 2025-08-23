@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod bindings;
+mod commadots;
 mod disjunctions;
 mod dots;
 mod lifetimes;

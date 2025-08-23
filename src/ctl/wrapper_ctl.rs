@@ -6,7 +6,7 @@ use ra_parser::SyntaxKind;
 use crate::{
     commons::info::{L_BROS, R_BROS},
     ctl::ctl_ast::{Direction, Strict},
-    engine::ctl_cocci::{ArgList, ArgListElem, BoundValue, Predicate},
+    engine::ctl_cocci::{ArgList, ArgListElem, AstType, BoundValue, Predicate},
     parsing_cocci::ast0::{MetavarName, Snode},
 };
 
@@ -513,16 +513,19 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             // pim should not matter because it has no children
             let mut arglist = vec![];
             let mut curr_ctl: Option<Box<CTL>> = None;
+            let mut curr_argslen = 0;
             for i in (0..snode.children.len()).rev() {
                 let arg = &snode.children[i];
                 if arg.is_comma_dots() {
                     if let Some(ctl) = curr_ctl {
-                        arglist.push(ArgListElem::Arg(ctl));
+                        arglist.push(ArgListElem::Arg(ctl, curr_argslen));
+                        curr_argslen = 0;
                     }
                     curr_ctl = None;
-                    arglist.push(ArgListElem::DotPresent);
+                    arglist.push(ArgListElem::DotPresent(arg.wrapper.is_modded));
                 } else {
-                    if i > 1 {
+                    curr_argslen += 1;
+                    if i > 0 {
                         curr_ctl = Some(aux!(
                             arg,
                             curr_ctl,
@@ -531,7 +534,11 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                             freevars
                         ));
                     } else {
-                        arglist.push(ArgListElem::Arg(aux!(arg, curr_ctl, false, ln, freevars)));
+                        arglist.push(ArgListElem::Arg(
+                            aux!(arg, curr_ctl, false, ln, freevars),
+                            curr_argslen,
+                        ));
+                        curr_argslen = 0;
                         curr_ctl = None;
                     }
                 }
@@ -541,7 +548,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             // panic!();
 
             let tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(
-                ArgList(arglist),
+                AstType::Arglist(ArgList(arglist)),
                 prev_is_mvar,
             )));
 

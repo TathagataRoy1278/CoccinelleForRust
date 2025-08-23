@@ -66,7 +66,7 @@ pub enum Danger {
 #[derive(Eq, PartialEq, Clone)]
 pub struct Wrap {
     pub info: info::ParseInfo,
-    index: usize,
+    pub index: usize,
     //cocci_tag: Option<Vec<Mcodekind>>,
     danger: Danger,
     pub wspaces: (String, String),

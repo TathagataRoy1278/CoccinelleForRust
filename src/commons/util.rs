@@ -136,6 +136,26 @@ macro_rules! deprecated {
     };
 }
 
+#[macro_export]
+macro_rules! dprintln {
+    () => {
+        ::std::eprintln!("\x1b[31m[INTERNAL ERROR]\x1b[0m");
+    };
+    ($($arg:tt)*) => {
+        ::std::eprintln!("\x1b[31m[INTERNAL ERROR]\x1b[0m {}", ::core::format_args!($($arg)*));
+    };
+}
+
+#[macro_export]
+macro_rules! gprintln {
+    () => {
+        ::std::eprintln!("\x1b[32m[INTERNAL OK]\x1b[0m");
+    };
+    ($($arg:tt)*) => {
+        ::std::eprintln!("\x1b[32m[INTERNAL OK]\x1b[0m {}", ::core::format_args!($($arg)*));
+    };
+}
+
 pub fn tuple_of_2<T>(v: &mut Vec<T>) -> [&mut T; 2] {
     match &mut v[..2] {
         [a, b] => [a, b],

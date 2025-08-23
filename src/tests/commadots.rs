@@ -1,7 +1,7 @@
 use super::transformationtest::TransformTest;
 
 static BINDTESTS: TransformTest = TransformTest {
-    prefix: "./src/tests/bindings/",
+    prefix: "./src/tests/commadots/",
 };
 
 macro_rules! generate_tests {

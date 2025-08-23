@@ -9,12 +9,15 @@ use ra_parser::SyntaxKind;
 
 use crate::commons::ograph_extended::EdgeType;
 use crate::commons::ograph_extended::{self, NodeIndex};
+use crate::ctl::ctl_ast::GenericWitnessTree;
 use crate::ctl::ctl_ast::{GenericCtl, GenericSubst, Modif};
 use crate::ctl::ctl_engine::{self, Graph, Pred, Subs, TripleList, WitnessTree, CTL_ENGINE};
 use crate::ctl::wrapper_ctl::WrappedBinding;
 use crate::debugcocci;
+use crate::dprintln;
 use crate::engine::cocci_vs_rs::match_nodes;
 use crate::engine::cocci_vs_rs::Environment;
+use crate::gprintln;
 use crate::parsing_cocci::ast0::{MetavarName, Snode};
 use crate::parsing_rs::ast_rs::Rnode;
 use crate::parsing_rs::control_flow::Rflow;
@@ -23,7 +26,8 @@ use super::cocci_vs_rs::{MetavarBinding, Modifiers};
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ArgListElem {
-    DotPresent,
+    ExprLisrMvar,
+    DotPresent(bool),
     Arg(
         Box<
             GenericCtl<
@@ -32,14 +36,16 @@ pub enum ArgListElem {
                 Vec<String>,
             >,
         >,
+        usize, // for number of args represented by the ctl
     ),
 }
 
 impl Debug for ArgListElem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::DotPresent => write!(f, "CommaDots"),
-            Self::Arg(arg0) => write!(f, "{}", arg0),
+            Self::DotPresent(x) => write!(f, "CommaDots({})", x),
+            Self::Arg(arg0, _) => write!(f, "{}", arg0),
+            Self::ExprLisrMvar => write!(f, "exprlistmvar"),
         }
     }
 }
@@ -214,6 +220,19 @@ impl<'a> Graph for Rflow<'a> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AstType {
+    Arglist(ArgList),
+}
+
+impl AstType {
+    pub fn get_arglist(&self) -> &ArgList {
+        match self {
+            Self::Arglist(arglist) => arglist,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Predicate {
     Match(Snode, Modif, bool),
     //bool for if is after a metavariable
@@ -227,7 +246,7 @@ pub enum Predicate {
     AfterNode(bool), //removed or not
     Token(bool),     //bool means if token should be removed
     // ArgList(Modif, bool), // should be removed, pm
-    AstMatch(ArgList, bool), //bool -> prev_is_mvar
+    AstMatch(AstType, bool), //bool -> prev_is_mvar
 }
 
 impl Display for Predicate {
@@ -322,11 +341,7 @@ fn _tokenf(_a: &Snode, _b: &Rnode) -> Vec<MetavarBinding> {
 // }tet
 pub type CWitnessTree<'a> = WitnessTree<Rflow<'a>, Substitution, Predicate>;
 
-/// Returns true if you can pick exactly one value from each sorted list in `b`
-/// so that the picked values appear in order as a (not-necessarily-contiguous)
-/// subsequence of the sorted array `a`.
-///
-/// Assumes `a` and every list in `b` are sorted non-decreasing
+/// Returns all possible subsequences(not necessarily consecutive)
 pub fn exists_sequence_linear(
     rnode_arglist: &[NodeIndex],
     ctl_arglist_matches: &[Vec<NodeIndex>],
@@ -338,7 +353,7 @@ pub fn exists_sequence_linear(
         ctl_match_index: usize,
         k: usize,
     ) -> Option<Vec<Vec<NodeIndex>>> {
-        eprintln!("===={} {} {}", rnode_arg_index, ctl_match_index, k);
+        // eprintln!("===={} {} {}", rnode_arg_index, ctl_match_index, k);
         let arg_matches = &b[ctl_match_index];
 
         if arg_matches.is_empty() {
@@ -434,6 +449,67 @@ fn is_arglist_match<'a>(
     // eprintln!("{:?}, {:?}", args, arglist_matches);
     return exists_sequence_linear(args.as_slice(), arglist_matches);
     // panic!("{:?}", exists_sequence_linear(args.as_slice(), arglist_matches));
+}
+
+fn generate_minuses<'a>(
+    flow: &'a Rflow<'a>,
+    (mut start, mut len): (NodeIndex, usize),
+    end: NodeIndex,
+) -> SubstitutionList {
+    let mut minuses: Vec<(usize, usize)> = vec![];
+
+    gprintln!("Right - {:?}", start);
+    gprintln!("len - {}\nend- {:?}", len, end);
+    //start always starts with a non-dummy node
+    assert!(!flow.get_node(start).data().is_dummy());
+
+    let start = {
+        while len > 0 {
+            let mut succs = flow.successors_with_edges(start, EdgeType::Sibling);
+            if succs.len() > 1 {
+                dprintln!("Arguments should have only one sibling node. Please report this error.");
+            }
+
+            start = succs.remove(0);
+            len -= 1;
+        }
+        start
+    };
+
+    gprintln!("Left -{:?} {:?}", start, flow.get_node(start).data().rnode());
+    let mut to_explore = vec![start];
+    while !to_explore.is_empty() {
+        let node = to_explore.pop().unwrap();
+
+        if flow.get_node(node).data().is_dummy() || node == end {
+            continue;
+        }
+
+        let rnode = flow
+            .get_node(node)
+            .data()
+            .rnode()
+            .expect("Already checked for dummy. Should not happen.");
+        if rnode.children.len() == 0 {
+            gprintln!(
+                "rnode {} {:?} {:?}",
+                rnode.wrapper.index,
+                rnode.getstring(),
+                rnode.kinds()
+            );
+            minuses.push(rnode.getpos());
+        }
+
+        to_explore.extend(flow.successors_with_edges(node, EdgeType::Default));
+    }
+
+    return vec![Rc::new(GenericSubst::Subst(
+        MetavarName::create_v(),
+        BoundValue::Mod(Modifiers {
+            minuses: minuses,
+            pluses: vec![],
+        }),
+    ))];
 }
 
 fn labels_for_ctl<'a>() -> fn(
@@ -611,71 +687,104 @@ fn labels_for_ctl<'a>() -> fn(
                     }
                 })
             }
-            Predicate::AstMatch(arglist, pim) => {
+            Predicate::AstMatch(asttype, pim) => {
+                let arglist = asttype.get_arglist();
                 // As of now this only handles arglists with commas
                 // match_arg_lists(snode)
                 let mut rettriple: TripleList<Rflow<'a>, Substitution, Predicate> = LinkedList::new();
 
                 debugcocci!("arglsit {:?}", arglist);
+                let mut arg_mod_list = vec![];
+                // let dot_mods = vec![];
                 let matches_from_ctl_arglist = arglist
                     .0
                     .iter()
                     .filter_map(|x| match x {
-                        ArgListElem::DotPresent => None,
-                        ArgListElem::Arg(argctl) => Some(processctl(argctl, flow, inherited_bindings, true)),
+                        ArgListElem::DotPresent(x) => {
+                            arg_mod_list.push(*x);
+                            None
+                        }
+                        ArgListElem::Arg(argctl, argslen) => {
+                            Some((processctl(argctl, flow, inherited_bindings, true), *argslen))
+                        }
+                        ArgListElem::ExprLisrMvar => todo!(),
                     })
                     .collect_vec();
 
                 let matches_from_ctl_arglist = matches_from_ctl_arglist
                     .into_iter()
-                    .map(|arglist| {
-                        arglist
-                            .into_iter()
-                            .sorted_by_key(|x| x.0 .0.clone())
-                            .collect_vec()
+                    .map(|(arglist, argslen)| {
+                        (
+                            arglist
+                                .into_iter()
+                                .sorted_by_key(|x| x.0 .0.clone())
+                                .collect_vec(),
+                            argslen,
+                        )
                     })
                     .collect_vec();
 
-                for (argindex, arglist_nodeindex) in rnode_arglists.iter().enumerate() {
+                for rnode_arglist_nodeindex in rnode_arglists {
                     // eprintln!("gmatches - {:?}", matches_from_ctl_arglist);
                     let matched_nodeindexes_for_all_args = matches_from_ctl_arglist
                         .iter()
-                        .map(|x| x.iter().map(|nodeindex| nodeindex.0 .0).collect_vec())
+                        .map(|(x, _)| x.iter().map(|nodeindex| nodeindex.0 .0).collect_vec())
                         .collect_vec();
                     // eprintln!("gmatches - {:?}", matches);
                     let mut ret_triples = vec![];
 
-                    if let Some(argslistlist) = is_arglist_match(
+                    if let Some(rnode_matched_argslistlist) = is_arglist_match(
                         flow,
-                        *arglist_nodeindex,
+                        *rnode_arglist_nodeindex,
                         matched_nodeindexes_for_all_args.as_slice(),
                     ) {
                         // These are the multiple matches for each rnode argument
                         // For example f(..., x, ...) matching f(1, 2, 3, 4, 5) would
                         // have a bunch of triples for the same function call
-                        for arglist in argslistlist {
+                        // So each of rnode_matched_arglist is a possible se of matches
+                        // In the case about it could be [(, 1, )] or [(, 2, )] or ...
+                        for rnode_matched_arglist in rnode_matched_argslistlist {
                             let mut triple_acc = None;
+                            let mut last: Option<(NodeIndex, usize)> = None;
                             //Going through each of the arguments(non-commadots)
-                            for (ind, arg_nodeindex) in arglist.iter().enumerate() {
+                            for (ind, arg_nodeindex) in rnode_matched_arglist.iter().enumerate() {
                                 // eprintln!("{:?}", matches_from_ctl_arglist);
                                 eprintln!("{:?}", (ind, arg_nodeindex));
                                 let mut curr_triple = (matches_from_ctl_arglist[ind]
+                                    .0
                                     .iter()
                                     .find(|x| x.0 .0 == *arg_nodeindex))
                                 .unwrap()
                                 .clone();
+                                let curr_nodeindex = curr_triple.0 .0;
+                                let argslen = matches_from_ctl_arglist[ind].1;
 
-                                // This is just for comparision, it is later replaced by the proper edgetype
+                                // curr_nodeindex = Some(curr_triple.0 .0);
+                                // This is just for comparision in triples_conj, it is later replaced by the proper edgetype
                                 curr_triple = Rc::new((
-                                    Node(*arglist_nodeindex, EdgeType::Default),
+                                    Node(*rnode_arglist_nodeindex, EdgeType::Default),
                                     curr_triple.1.clone(),
                                     curr_triple.2.clone(),
                                 ));
 
                                 if triple_acc.is_none() {
+                                    // prev_nodeindex = curr_nodeindex;
+                                    last = Some((curr_nodeindex, argslen));
                                     triple_acc = Some(curr_triple);
-                                    eprintln!("ump_triple - {:?}", triple_acc);
+                                    // eprintln!("ump_triple - {:?}", triple_acc);
                                 } else {
+                                    // When in here argindex shuold always be more than 1
+                                    assert!(ind > 0);
+
+                                    let minus_mod_subs = if arg_mod_list[ind - 1] {
+                                        generate_minuses(flow, last.unwrap(), *arg_nodeindex)
+                                    } else {
+                                        vec![]
+                                    };
+
+                                    dprintln!("MINUS MODS _ {:?}", minus_mod_subs);
+                                    last = Some((curr_nodeindex, argslen));
+
                                     // Since triples_conj only takes linkedlists
                                     let mut tmp1 = LinkedList::new();
                                     tmp1.push_back(triple_acc.unwrap());
@@ -696,9 +805,28 @@ fn labels_for_ctl<'a>() -> fn(
                                         // No matches from here
                                         break;
                                     } else {
-                                        triple_acc = Some(res.pop_back().unwrap());
+                                        let res = res.pop_back().unwrap();
+
+                                        //Adding minuses for the dots if any exist
+                                        let mut new_wits = res.2.clone();
+                                        new_wits.push(GenericWitnessTree::Wit(
+                                            Node(
+                                                *rnode_arglist_nodeindex,
+                                                match pim {
+                                                    true => EdgeType::PrevSibling,
+                                                    false => EdgeType::Default,
+                                                },
+                                            ),
+                                            minus_mod_subs,
+                                            vec![],
+                                            vec![],
+                                        ));
+                                        let res = Rc::new((res.0.clone(), res.1.clone(), new_wits));
+
+                                        // res = (res.0, res.1, )
+                                        triple_acc = Some(res);
                                     }
-                                    eprintln!("tmp_triple - {:?}", triple_acc);
+                                    // eprintln!("tmp_triple - {:?}", triple_acc);
                                 }
                             }
                             if let Some(t) = triple_acc {
@@ -712,7 +840,7 @@ fn labels_for_ctl<'a>() -> fn(
                             .map(|triple| {
                                 Rc::new((
                                     Node(
-                                        *arglist_nodeindex,
+                                        *rnode_arglist_nodeindex,
                                         match pim {
                                             true => EdgeType::PrevSibling,
                                             false => EdgeType::Default,

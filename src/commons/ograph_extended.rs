@@ -115,7 +115,10 @@ pub struct Graph<K: Hash> {
 
 impl<'a, K: Clone + Hash> Graph<K> {
     pub fn new() -> Graph<K> {
-        return Graph { nodes: vec![], edges: vec![] };
+        return Graph {
+            nodes: vec![],
+            edges: vec![],
+        };
     }
 
     pub fn node(&self, i: NodeIndex) -> NodeData<K> {
@@ -141,7 +144,12 @@ impl<'a, K: Clone + Hash> Graph<K> {
 
     pub fn add_node(&mut self, data: K) -> NodeIndex {
         let n = self.nodes.len();
-        let nd = NodeData { id: n, data, first_out_edge: None, first_in_edge: None };
+        let nd = NodeData {
+            id: n,
+            data,
+            first_out_edge: None,
+            first_in_edge: None,
+        };
         self.nodes.push(nd);
         NodeIndex(n)
     }
@@ -155,7 +163,12 @@ impl<'a, K: Clone + Hash> Graph<K> {
     }
 
     pub fn add_edge(&mut self, nodei: NodeIndex, succ: NodeIndex, edgetype: EdgeType) -> EdgeIndex {
-        let edge = EdgeData { origin: nodei, target: succ, edgetype, next_edge: None };
+        let edge = EdgeData {
+            origin: nodei,
+            target: succ,
+            edgetype,
+            next_edge: None,
+        };
 
         let mut nei = self.edges.len();
         self.edges.push(edge.clone());
@@ -235,7 +248,10 @@ impl<'a, K: Clone + Hash> Graph<K> {
 
     pub fn successors_and_edges(&'a self, source: NodeIndex) -> Vec<(NodeIndex, EdgeType)> {
         let first_o_edge = self.nodes[source.to_usize()].first_out_edge;
-        let iter = Successors { graph: self, current_edge_index: first_o_edge };
+        let iter = Successors {
+            graph: self,
+            current_edge_index: first_o_edge,
+        };
 
         let mut ret = vec![];
         for i in iter {
@@ -245,9 +261,19 @@ impl<'a, K: Clone + Hash> Graph<K> {
         return ret;
     }
 
+    pub fn successors_with_edges(&'a self, source: NodeIndex, et: EdgeType) -> Vec<NodeIndex> {
+        self.successors_and_edges(source)
+            .into_iter()
+            .filter_map(|(ni, cet)| if cet == et { Some(ni) } else { None })
+            .collect_vec()
+    }
+
     pub fn predecessors_and_edges(&self, source: NodeIndex) -> Vec<(NodeIndex, EdgeType)> {
         let first_i_edge = self.nodes[source.to_usize()].first_in_edge;
-        let iter = Predecessors { graph: self, current_edge_index: first_i_edge };
+        let iter = Predecessors {
+            graph: self,
+            current_edge_index: first_i_edge,
+        };
 
         let mut ret = vec![];
         for i in iter {
@@ -259,7 +285,10 @@ impl<'a, K: Clone + Hash> Graph<K> {
 
     pub fn successors(&'a self, source: NodeIndex) -> Vec<NodeIndex> {
         let first_o_edge = self.nodes[source.to_usize()].first_out_edge;
-        let iter = Successors { graph: self, current_edge_index: first_o_edge };
+        let iter = Successors {
+            graph: self,
+            current_edge_index: first_o_edge,
+        };
 
         let mut ret = vec![];
         for i in iter {
@@ -271,7 +300,10 @@ impl<'a, K: Clone + Hash> Graph<K> {
 
     pub fn predecessors(&self, source: NodeIndex) -> Vec<NodeIndex> {
         let first_i_edge = self.nodes[source.to_usize()].first_in_edge;
-        let iter = Predecessors { graph: self, current_edge_index: first_i_edge };
+        let iter = Predecessors {
+            graph: self,
+            current_edge_index: first_i_edge,
+        };
 
         let mut ret = vec![];
         for i in iter {
