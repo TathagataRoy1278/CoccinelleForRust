@@ -6,6 +6,7 @@ use ra_parser::SyntaxKind;
 use crate::{
     commons::info::{L_BROS, R_BROS},
     ctl::ctl_ast::{Direction, Strict},
+    dprintln,
     engine::ctl_cocci::{ArgList, ArgListElem, AstType, BoundValue, Predicate},
     parsing_cocci::ast0::{MetavarName, Snode},
 };
@@ -506,23 +507,78 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             };
 
             get_kind_pred(ifexprctl, parent_kinds, prev_is_mvar)
-        } else if snode.has_kind(&SyntaxKind::ARG_LIST) && snode.children.iter().any(|x| x.is_comma_dots()) {
+        } else if snode.has_kind(&SyntaxKind::ARG_LIST)
+            && snode
+                .children
+                .iter()
+                .any(|x| x.is_comma_dots() || x.is_mvar_exprlist())
+        {
             // basically checks for if a ..., is present
 
             // Since ArgList is treated as a single ctl term in our code
             // pim should not matter because it has no children
+            let mut expr_lists_to_ex = vec![];
             let mut arglist = vec![];
             let mut curr_ctl: Option<Box<CTL>> = None;
             let mut curr_argslen = 0;
             for i in (0..snode.children.len()).rev() {
                 let arg = &snode.children[i];
+                let prev_child = if i < (snode.children.len() - 1) {
+                    Some(&snode.children[i + 1])
+                } else {
+                    None
+                };
                 if arg.is_comma_dots() {
+                    if prev_child.is_some_and(|x| x.is_mvar_exprlist() || x.is_comma_dots()) {
+                        panic!("CommaDots(...,) and Expression Lists cannot be side by side");
+                    }
+
+                    // Pushed accumulated ctl
                     if let Some(ctl) = curr_ctl {
                         arglist.push(ArgListElem::Arg(ctl, curr_argslen));
                         curr_argslen = 0;
                     }
+
                     curr_ctl = None;
                     arglist.push(ArgListElem::DotPresent(arg.wrapper.is_modded));
+                } else if arg.is_mvar_exprlist() {
+                    if prev_child.is_some_and(|x| x.is_mvar_exprlist() || x.is_comma_dots()) {
+                        panic!("CommaDots(...,) and Expression Lists cannot be side by side");
+                    }
+
+                    // Pushed accumulated ctl
+                    if let Some(ctl) = curr_ctl {
+                        if prev_child.is_some_and(|x| x.has_kind(&SyntaxKind::COMMA)) {
+                            // removing the comma
+                            // This should make the comma be absorbed by the exrplist
+                            let no_comma = match *ctl {
+                                CTL::And(_, _comma, rest) => match *rest {
+                                    CTL::AX(_, _, rest) => rest,
+                                    _ => {
+                                        dprintln!("Should not be anything other than AX in this case.");
+                                        panic!();
+                                    }
+                                },
+                                _ => {
+                                    dprintln!("Should not be anything other than And in this case.");
+                                    panic!();
+                                }
+                            };
+                            arglist.push(ArgListElem::Arg(no_comma, curr_argslen - 1));
+                            curr_argslen = 0;
+                        } else {
+                            arglist.push(ArgListElem::Arg(ctl, curr_argslen));
+                            curr_argslen = 0;
+                        }
+                    }
+
+                    curr_ctl = None;
+                    let mvarname = arg.wrapper.metavar.getminfo().0.clone();
+                    arglist.push(ArgListElem::ExprLisrMvar(arg.clone()));
+
+                    if !expr_lists_to_ex.contains(&mvarname) {
+                        expr_lists_to_ex.push(mvarname)
+                    };
                 } else {
                     curr_argslen += 1;
                     if i > 0 {
@@ -547,11 +603,15 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             // eprintln!("{:?}", arglist);
             // panic!();
 
-            let tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(
+            let mut tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(
                 AstType::Arglist(ArgList(arglist)),
                 prev_is_mvar,
             )));
 
+            for mvar in expr_lists_to_ex {
+                tmpp = Box::new(CTL::Exists(true, mvar, tmpp));
+            }
+            // let tmpp = CTL::Exists((), (), ())
             //propagates
             let nextctl = if let Some(mut attach_end) = attach_end {
                 if is_metavar_or_arglist(snode) {

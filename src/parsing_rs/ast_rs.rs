@@ -3,6 +3,7 @@
 use std::fmt::{Debug, Display};
 use std::fs;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 
 use itertools::{izip, Itertools};
 use ra_parser::SyntaxKind;
@@ -13,6 +14,7 @@ use SyntaxKind::*;
 
 use crate::commons::info::{self, ParseInfo};
 use crate::commons::util::get_rcode;
+use crate::dprintln;
 
 pub struct Rcode(pub Vec<Rnode>);
 
@@ -560,5 +562,60 @@ impl Debug for Rnode {
             .field("astnode", &self.getunformatted())
             .field("children", &self.children)
             .finish()
+    }
+}
+
+pub fn vec_rnode_eq(a: &Vec<Rc<Rnode>>, b: &Vec<Rc<Rnode>>) -> bool {
+    if a.len() == 0 && b.len() == 0 {
+        return true;
+    }
+    let mut ai = 0;
+    let mut bi = 0;
+    while ai < a.len() && bi < b.len() {
+        let curra = &a[ai];
+        let currb = &b[bi];
+        dprintln!("comaprting {}, {}", curra.getstring(), currb.getstring());
+        if curra.has_kind(&SyntaxKind::COMMA) {
+            ai += 1;
+            continue;
+        }
+        if currb.has_kind(&SyntaxKind::COMMA) {
+            bi += 1;
+            continue;
+        }
+
+        if **curra != **currb {
+            return false;
+        }
+
+        ai += 1;
+        bi += 1;
+    }
+
+    match (ai == a.len(), bi == b.len()) {
+        (true, true) => {
+            return true;
+        }
+        (true, false) => {
+            // bi still has elements left
+            if bi == b.len() - 1 && b[bi].has_kind(&SyntaxKind::COMMA) {
+                return true;
+            } else {
+                // more than one argument or that argument not being a comma
+                return false;
+            }
+        }
+        (false, true) => {
+            // ai still has elements left
+            if ai == a.len() - 1 && a[ai].has_kind(&SyntaxKind::COMMA) {
+                return true;
+            } else {
+                // more than one argument or that argument not being a comma
+                return false;
+            }
+        }
+        (false, false) => {
+            panic!("Not possible. Atleast one must have reached .len() for the loop to exit");
+        }
     }
 }

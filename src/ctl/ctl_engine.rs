@@ -16,6 +16,7 @@ use std::rc::Rc;
 use std::{fs, isize, iter, panic};
 
 use crate::commons::ograph_extended::NodeIndex;
+use crate::dprintln;
 use crate::engine::cocci_vs_rs::Environment;
 use crate::{ctl::ctl_ast, C};
 use std::io::prelude::*;
@@ -56,7 +57,7 @@ pub type TripleList<G: Graph, S: Subs, P: Pred> = LinkedList<Triple<G, S, P>>;
 
 type Model<'a, G: Graph, S: Subs, P: Pred> = (
     &'a G::Cfg,
-    fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>) -> TripleList<G, S, P>,
+    fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>, bool) -> TripleList<G, S, P>,
     fn(&P::ty) -> bool,
     NodeList<G>,
 );
@@ -742,6 +743,8 @@ where
         match (sub1.borrow(), sub2.borrow()) {
             (GenericSubst::Subst(x1, ref v1), GenericSubst::Subst(_x2, ref v2)) => {
                 if v1 == v2 {
+                    dprintln!("v1 == v2");
+                    dprintln!("{:?} {:?}", v1, v2);
                     Some(vec![Rc::new(GenericSubst::Subst(
                         x1.clone(),
                         S::merge_val(v1, v2),
@@ -1796,11 +1799,12 @@ where
     fn sat_label(
         cfg: &G::Cfg,
         memo_label: &mut HashMap<P::ty, Vec<(G::Node, SubstitutionList<S>)>>,
-        label: fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>) -> TripleList<G, S, P>,
+        label: fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>, bool) -> TripleList<G, S, P>,
         required: &Vec<Vec<SubstitutionList<S>>>,
         p: &P::ty,
         arglists: &'a [NodeIndex],
         inherited_bindings: &Vec<&Environment>,
+        debug: bool,
     ) -> TripleList<G, S, P> {
         let triples = if P_SATLEBEL_MEMO_OPT {
             let states_subs = memo_label.get(p);
@@ -1811,7 +1815,7 @@ where
                     .map(|(x, y)| Rc::new((x.clone(), y.clone(), vec![])))
                     .collect()
             } else {
-                let triples = Self::setifyll(&label(cfg, arglists, p, inherited_bindings));
+                let triples = Self::setifyll(&label(cfg, arglists, p, inherited_bindings, debug));
                 memo_label.insert(
                     p.clone(),
                     triples
@@ -1823,7 +1827,7 @@ where
                 triples
             }
         } else {
-            Self::setifyll(&label(cfg, arglists, p, inherited_bindings))
+            Self::setifyll(&label(cfg, arglists, p, inherited_bindings, debug))
         };
         let ntriples = CTL_ENGINE::<G, S, P>::normalize(triples);
         if P_REQUIRED_ENV_OPT {
@@ -2075,6 +2079,7 @@ where
                         p,
                         self.arglists,
                         self.inherited_bindings,
+                        self.debug,
                     ),
                     vec![],
                 ),

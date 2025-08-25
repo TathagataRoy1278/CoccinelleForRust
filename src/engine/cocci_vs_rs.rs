@@ -3,10 +3,13 @@
 use std::vec;
 use std::{fmt, rc::Rc};
 
+use either::Either;
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
 use regex::Regex;
 
+use crate::dprintln;
+use crate::parsing_rs::ast_rs::vec_rnode_eq;
 use crate::{
     debugcocci, fail,
     parsing_cocci::ast0::{Mcodekind, Pluses, Snode},
@@ -20,11 +23,11 @@ type _Tag = SyntaxKind;
 //even if the node types do not match
 const _EXCEPTIONAL_MATCHES: [(_Tag, _Tag); 0] = [];
 
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, Eq, Hash)]
 pub enum BindingValue {
     PyString(String),
     Rnode(Rc<Rnode>),
-    // VecRnodes(Vec<Rc<Rnode>>),
+    VecRnode(Vec<Rc<Rnode>>), // VecRnodes(Vec<Rc<Rnode>>),
 }
 
 impl BindingValue {
@@ -32,8 +35,21 @@ impl BindingValue {
         return match self {
             BindingValue::PyString(st) => st.to_owned(),
             BindingValue::Rnode(rnode) => rnode.getstring(),
-            // BindingValue::VecRnodes(rnodes) => rnodes.iter().map(|rnode| rnode.getstring()).join(""),
+            BindingValue::VecRnode(rnodes) => {
+                format!("{:?}", rnodes)
+            }
         };
+    }
+}
+
+impl PartialEq for BindingValue {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::PyString(l0), Self::PyString(r0)) => l0 == r0,
+            (Self::Rnode(l0), Self::Rnode(r0)) => l0 == r0,
+            (Self::VecRnode(a), Self::VecRnode(b)) => vec_rnode_eq(a, b),
+            _ => false,
+        }
     }
 }
 
@@ -80,19 +96,25 @@ impl<'a> MetavarBinding {
         match &self.value {
             BindingValue::PyString(val) => val.trim() == rnode.getstring().trim(),
             BindingValue::Rnode(rnodea) => rnodea.equals(rnode),
+            BindingValue::VecRnode(_rnodes) => {
+                dprintln!("Should not compare rnode with vec<rnode>.");
+                panic!()
+            }
         }
     }
 
-    pub fn rnode_value(&self) -> &Rnode {
+    pub fn rnode_or_vecrnode_value(&self) -> Either<&Rnode, &Vec<Rc<Rnode>>> {
         match &self.value {
             BindingValue::PyString(_) => panic!("[Internal Error] Cannot convert string into rnode."),
-            BindingValue::Rnode(rnode) => return rnode,
+            BindingValue::Rnode(rnode) => return Either::Left(rnode),
+            BindingValue::VecRnode(rnodes) => Either::Right(rnodes),
         }
     }
 
     pub fn into_parts_rnode(self) -> (MetavarName, Rc<Rnode>) {
         match self.value {
             BindingValue::PyString(_) => panic!("[Internal Error] Cannot convert string into rnode."),
+            BindingValue::VecRnode(_) => panic!("[Internal Error] Cannot convert vec<rnode> into rnode."),
             BindingValue::Rnode(rnode) => return (self.metavarinfo, rnode),
         }
     }
@@ -100,6 +122,7 @@ impl<'a> MetavarBinding {
     pub fn rnode_value_owned(self) -> Rc<Rnode> {
         match self.value {
             BindingValue::PyString(_) => panic!("[Internal Error] Cannot convert string into rnode."),
+            BindingValue::VecRnode(_) => panic!("[Internal Error] Cannot convert vec<rnode> into rnode."),
             BindingValue::Rnode(rnode) => return rnode,
         }
     }
@@ -213,7 +236,6 @@ enum MetavarMatch<'a, 'b> {
     Fail,
     Maybe(&'b Snode, &'a Rnode), // Not sure if this is still needed
     MetavarMatch,
-    MetavarMultiMatch(Vec<Vec<&'b Rnode>>),
     InheritedMetavarMatch(Vec<Environment>),
     TokenMatch,
 }
@@ -490,34 +512,6 @@ pub fn match_nodes(
         MetavarMatch::Fail => fail!(),
         MetavarMatch::Maybe(_a, _b) => {
             fail!()
-        }
-        MetavarMatch::MetavarMultiMatch(multimatches) => {
-            let minfo = nodea.wrapper.metavar.getminfo();
-
-            debugcocci!(
-                "Possibly Binding {:?} to {}.{}",
-                multimatches
-                    .iter()
-                    .map(|v| v.iter().map(|x| x.getstring()).join("")),
-                minfo.0.rulename.to_string(),
-                minfo.0.varname.to_string()
-            );
-
-            let binding = MetavarBinding::new(
-                minfo.0.rulename.to_string(),
-                minfo.0.varname.to_string(),
-                nodeb.clone(),
-            );
-
-            match nodea.wrapper.mcodekind {
-                Mcodekind::Minus(_) | Mcodekind::Star => {
-                    ienv.modifiers.minuses.push(nodeb.getpos());
-                }
-                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod => {}
-            }
-
-            addplustoenv(nodea, nodeb, &mut ienv);
-            ienv.addbinding(binding);
         }
         MetavarMatch::MetavarMatch => {
             let minfo = nodea.wrapper.metavar.getminfo();

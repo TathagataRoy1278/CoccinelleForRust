@@ -4,6 +4,7 @@ use std::fmt::Display;
 use std::hash::Hash;
 use std::rc::Rc;
 
+use either::Either;
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
 
@@ -13,12 +14,14 @@ use crate::ctl::ctl_ast::GenericWitnessTree;
 use crate::ctl::ctl_ast::{GenericCtl, GenericSubst, Modif};
 use crate::ctl::ctl_engine::{self, Graph, Pred, Subs, TripleList, WitnessTree, CTL_ENGINE};
 use crate::ctl::wrapper_ctl::WrappedBinding;
-use crate::debugcocci;
 use crate::dprintln;
 use crate::engine::cocci_vs_rs::match_nodes;
+use crate::engine::cocci_vs_rs::BindingValue;
 use crate::engine::cocci_vs_rs::Environment;
 use crate::gprintln;
+use crate::parsing_cocci::ast0::MetaVar;
 use crate::parsing_cocci::ast0::{MetavarName, Snode};
+use crate::parsing_rs::ast_rs::vec_rnode_eq;
 use crate::parsing_rs::ast_rs::Rnode;
 use crate::parsing_rs::control_flow::Rflow;
 
@@ -26,7 +29,7 @@ use super::cocci_vs_rs::{MetavarBinding, Modifiers};
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ArgListElem {
-    ExprLisrMvar,
+    ExprLisrMvar(Snode),
     DotPresent(bool),
     Arg(
         Box<
@@ -45,7 +48,7 @@ impl Debug for ArgListElem {
         match self {
             Self::DotPresent(x) => write!(f, "CommaDots({})", x),
             Self::Arg(arg0, _) => write!(f, "{}", arg0),
-            Self::ExprLisrMvar => write!(f, "exprlistmvar"),
+            Self::ExprLisrMvar(mvar) => write!(f, "{:?}", mvar),
         }
     }
 }
@@ -53,13 +56,34 @@ impl Debug for ArgListElem {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ArgList(pub Vec<ArgListElem>);
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Eq)]
 pub enum BoundValue {
     Sub(Rc<Rnode>),
+    MultiSub(Vec<Rc<Rnode>>),
     Mod(Modifiers),
     Paren(usize),
     Label(usize),
     ValString(String),
+}
+
+impl PartialEq for BoundValue {
+    fn eq(&self, other: &Self) -> bool {
+        use BoundValue::*;
+        match (self, other) {
+            // multi sub is speacial
+            (MultiSub(a), MultiSub(b)) => vec_rnode_eq(a, b),
+
+            // --- everything else stays “normal” (structural, order-sensitive) ---
+            (Sub(a), Sub(b)) => a == b,
+            (Mod(a), Mod(b)) => a == b,
+            (Paren(a), Paren(b)) => a == b,
+            (Label(a), Label(b)) => a == b,
+            (ValString(a), ValString(b)) => a == b,
+
+            // different variants never equal
+            _ => false,
+        }
+    }
 }
 
 type Substitution = crate::ctl::ctl_engine::Substitution<MetavarName, BoundValue>;
@@ -72,6 +96,9 @@ impl Debug for BoundValue {
             Self::Label(l) => write!(f, "Label({})", l),
             Self::Paren(l) => write!(f, "Paren({})", l),
             Self::ValString(l) => write!(f, "{}", l),
+            Self::MultiSub(vecofrnodes) => {
+                write!(f, "{}", vecofrnodes.iter().map(|x| x.getstring()).join(" "))
+            }
         }
     }
 }
@@ -324,6 +351,9 @@ fn create_subs(s: MetavarBinding) -> Substitution {
         super::cocci_vs_rs::BindingValue::Rnode(rnode) => {
             return Rc::new(GenericSubst::Subst(s.metavarinfo, BoundValue::Sub(rnode)))
         }
+        super::cocci_vs_rs::BindingValue::VecRnode(rnodes) => {
+            return Rc::new(GenericSubst::Subst(s.metavarinfo, BoundValue::MultiSub(rnodes)))
+        }
     }
 }
 fn _tokenf(_a: &Snode, _b: &Rnode) -> Vec<MetavarBinding> {
@@ -368,10 +398,10 @@ pub fn exists_sequence_linear(
         while j < a.len() && k < arg_matches.len() {
             let rnode_arg_nodeindex = a[j];
             let ck = arg_matches[k];
-            eprintln!(
-                "===={} {} {} {:?} {:?}",
-                rnode_arg_index, ctl_match_index, k, rnode_arg_nodeindex, ck
-            );
+            // eprintln!(
+            //     "===={} {} {} {:?} {:?}",
+            //     rnode_arg_index, ctl_match_index, k, rnode_arg_nodeindex, ck
+            // );
             if rnode_arg_nodeindex.to_usize() == ck.to_usize() {
                 // lock this match; move `i` past it and go to the next list
                 let curr_match = rnode_arg_nodeindex;
@@ -451,6 +481,128 @@ fn is_arglist_match<'a>(
     // panic!("{:?}", exists_sequence_linear(args.as_slice(), arglist_matches));
 }
 
+fn create_mods_and_subs_from_expr_list<'a>(
+    flow: &'a Rflow<'a>,
+    inherited_bindings: &Vec<&Environment>,
+    mvar: &MetaVar,
+    is_minus: bool,
+    (mut start, mut len): (NodeIndex, usize),
+    end: NodeIndex,
+) -> (SubstitutionList, SubstitutionList) {
+    let mvar_name = mvar.getminfo().0.clone();
+    let mut bound_nodes = vec![];
+    let mut minuses = vec![];
+
+    //start always starts with a non-dummy node as it is an argument
+    assert!(!flow.get_node(start).data().is_dummy());
+
+    let start = {
+        while len > 0 {
+            let mut succs = flow.successors_with_edges(start, EdgeType::Sibling);
+            if succs.len() > 1 {
+                dprintln!("Arguments should have only one sibling node. Please report this error.");
+            }
+
+            start = succs.remove(0);
+            len -= 1;
+        }
+        start
+    };
+
+    gprintln!("have curr = {}", start.to_usize());
+    let mut curr = start;
+
+    // if start node is already end then just exit
+    while curr != end {
+        assert!(!flow.get_node(curr).data().is_dummy());
+        bound_nodes.push(Rc::new(flow.get_node(curr).data().rnode().unwrap().clone()));
+
+        // Next node
+        let mut succs = flow.successors_with_edges(curr, EdgeType::Sibling);
+        if succs.len() > 1 {
+            dprintln!("Arguments should have only one sibling node. Please report this error.");
+        }
+
+        curr = succs.remove(0);
+    }
+
+    if is_minus {
+        let mut to_explore = vec![start];
+        while !to_explore.is_empty() {
+            let node = to_explore.pop().unwrap();
+
+            if flow.get_node(node).data().is_dummy() || node == end {
+                continue;
+            }
+
+            let rnode = flow
+                .get_node(node)
+                .data()
+                .rnode()
+                .expect("Already checked for dummy. Should not happen.");
+            if rnode.children.len() == 0 {
+                gprintln!(
+                    "rnode {} {:?} {:?}",
+                    rnode.wrapper.index,
+                    rnode.getstring(),
+                    rnode.kinds()
+                );
+                minuses.push(rnode.getpos());
+            }
+
+            to_explore.extend(flow.successors_with_edges(node, EdgeType::Default));
+        }
+    }
+
+    let mods = vec![Rc::new(GenericSubst::Subst(
+        MetavarName::create_v(),
+        BoundValue::Mod(Modifiers {
+            minuses: minuses,
+            pluses: vec![],
+        }),
+    ))];
+
+    if mvar.isinherited() {
+        let new_envs = inherited_bindings
+            .iter()
+            .filter(|env| {
+                env.bindings.iter().any(|binding| {
+                    binding.metavarinfo == mvar_name
+                        && binding.value == BindingValue::VecRnode(bound_nodes.clone())
+                })
+            })
+            .collect_vec();
+        let subs = new_envs
+            .into_iter()
+            .flat_map(|env| {
+                env.bindings
+                    .iter()
+                    .map(|binding| create_subs(binding.clone()))
+                    .collect_vec()
+            })
+            .collect_vec();
+
+        //No matches
+        if subs.is_empty() {
+            return (vec![], vec![]);
+        } else {
+            return (mods, subs);
+        }
+    } else {
+        return (
+            mods,
+            vec![Rc::new(GenericSubst::Subst(
+                mvar_name,
+                BoundValue::MultiSub(bound_nodes),
+            ))],
+        );
+    }
+}
+
+// flow is the whole cfg
+// (start, len) is the last ctl geoup term and the number of snodes
+// it covers sibling wise
+// end is the start of the ctl where the thing must stop
 fn generate_minuses<'a>(
     flow: &'a Rflow<'a>,
     (mut start, mut len): (NodeIndex, usize),
@@ -458,8 +610,8 @@ fn generate_minuses<'a>(
 ) -> SubstitutionList {
     let mut minuses: Vec<(usize, usize)> = vec![];
 
-    gprintln!("Right - {:?}", start);
-    gprintln!("len - {}\nend- {:?}", len, end);
+    // gprintln!("Right - {:?}", start);
+    // gprintln!("len - {}\nend- {:?}", len, end);
     //start always starts with a non-dummy node
     assert!(!flow.get_node(start).data().is_dummy());
 
@@ -476,7 +628,6 @@ fn generate_minuses<'a>(
         start
     };
 
-    gprintln!("Left -{:?} {:?}", start, flow.get_node(start).data().rnode());
     let mut to_explore = vec![start];
     while !to_explore.is_empty() {
         let node = to_explore.pop().unwrap();
@@ -517,6 +668,7 @@ fn labels_for_ctl<'a>() -> fn(
     arglists: &[NodeIndex],
     &<Predicate as Pred>::ty,
     &Vec<&Environment>,
+    bool,
 ) -> LinkedList<
     Rc<(
         <Rflow<'a> as Graph>::Node,
@@ -529,6 +681,7 @@ fn labels_for_ctl<'a>() -> fn(
         rnode_arglists: &[NodeIndex],
         p: &<Predicate as Pred>::ty,
         inherited_bindings: &Vec<&Environment>,
+        debug: bool,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate> {
         match &p {
             Predicate::Match(snode, modif, pim) => {
@@ -693,21 +846,24 @@ fn labels_for_ctl<'a>() -> fn(
                 // match_arg_lists(snode)
                 let mut rettriple: TripleList<Rflow<'a>, Substitution, Predicate> = LinkedList::new();
 
-                debugcocci!("arglsit {:?}", arglist);
-                let mut arg_mod_list = vec![];
+                // gprintln!("arglsit {:?}", arglist);
+                let mut arg_mod_or_mvar_list = vec![];
                 // let dot_mods = vec![];
                 let matches_from_ctl_arglist = arglist
                     .0
                     .iter()
                     .filter_map(|x| match x {
                         ArgListElem::DotPresent(x) => {
-                            arg_mod_list.push(*x);
+                            arg_mod_or_mvar_list.push(Either::Left(*x));
                             None
                         }
                         ArgListElem::Arg(argctl, argslen) => {
-                            Some((processctl(argctl, flow, inherited_bindings, true), *argslen))
+                            Some((processctl(argctl, flow, inherited_bindings, debug), *argslen))
                         }
-                        ArgListElem::ExprLisrMvar => todo!(),
+                        ArgListElem::ExprLisrMvar(mvar) => {
+                            arg_mod_or_mvar_list.push(Either::Right(mvar));
+                            None
+                        }
                     })
                     .collect_vec();
 
@@ -724,8 +880,8 @@ fn labels_for_ctl<'a>() -> fn(
                     })
                     .collect_vec();
 
+                // gprintln!("gmatches - {:?}", matches_from_ctl_arglist);
                 for rnode_arglist_nodeindex in rnode_arglists {
-                    // eprintln!("gmatches - {:?}", matches_from_ctl_arglist);
                     let matched_nodeindexes_for_all_args = matches_from_ctl_arglist
                         .iter()
                         .map(|(x, _)| x.iter().map(|nodeindex| nodeindex.0 .0).collect_vec())
@@ -749,7 +905,7 @@ fn labels_for_ctl<'a>() -> fn(
                             //Going through each of the arguments(non-commadots)
                             for (ind, arg_nodeindex) in rnode_matched_arglist.iter().enumerate() {
                                 // eprintln!("{:?}", matches_from_ctl_arglist);
-                                eprintln!("{:?}", (ind, arg_nodeindex));
+                                // eprintln!("{:?}", (ind, arg_nodeindex));
                                 let mut curr_triple = (matches_from_ctl_arglist[ind]
                                     .0
                                     .iter()
@@ -776,13 +932,41 @@ fn labels_for_ctl<'a>() -> fn(
                                     // When in here argindex shuold always be more than 1
                                     assert!(ind > 0);
 
-                                    let minus_mod_subs = if arg_mod_list[ind - 1] {
-                                        generate_minuses(flow, last.unwrap(), *arg_nodeindex)
+                                    let (minus_mods, subs) = if arg_mod_or_mvar_list[ind - 1].is_left()
+                                        && arg_mod_or_mvar_list[ind - 1].unwrap_left()
+                                    {
+                                        (generate_minuses(flow, last.unwrap(), *arg_nodeindex), vec![])
+                                    } else if arg_mod_or_mvar_list[ind - 1].is_right() {
+                                        let snode = arg_mod_or_mvar_list[ind - 1].unwrap_right().clone();
+                                        create_mods_and_subs_from_expr_list(
+                                            flow,
+                                            inherited_bindings,
+                                            &snode.wrapper.metavar,
+                                            snode.wrapper.mcodekind.is_minus(),
+                                            last.unwrap(),
+                                            *arg_nodeindex,
+                                        )
                                     } else {
-                                        vec![]
+                                        (vec![], vec![])
                                     };
 
-                                    dprintln!("MINUS MODS _ {:?}", minus_mod_subs);
+                                    // Checks if the metavar returned any mathces
+                                    // if not no triples will be returned
+
+                                    if arg_mod_or_mvar_list[ind - 1].is_right() && subs.is_empty() {
+                                        triple_acc = None;
+                                        break;
+                                    }
+
+                                    let mut new_subs = curr_triple.1.clone();
+                                    new_subs.extend(subs);
+                                    new_subs.sort_by_key(|x| x.mvar().clone());
+                                    let new_curr_triple =
+                                        Rc::new((curr_triple.0.clone(), new_subs, curr_triple.2.clone()));
+
+                                    gprintln!("Trilpe - {:?}", new_curr_triple);
+
+                                    // dprintln!("MINUS MODS _ {:?}", minus_mod_subs);
                                     last = Some((curr_nodeindex, argslen));
 
                                     // Since triples_conj only takes linkedlists
@@ -790,15 +974,17 @@ fn labels_for_ctl<'a>() -> fn(
                                     tmp1.push_back(triple_acc.unwrap());
 
                                     let mut tmp2 = LinkedList::new();
-                                    tmp2.push_back(curr_triple);
+                                    tmp2.push_back(new_curr_triple);
 
+                                    gprintln!("conjing {:?}, {:?}", tmp1, tmp2);
                                     let mut res =
                                         CTL_ENGINE::<Rflow<'a>, Substitution, Predicate>::triples_conj(
                                             &tmp1, &tmp2,
                                         );
 
+                                    gprintln!("After conj - {:?}", res);
                                     if res.len() > 1 {
-                                        eprintln!("[Internal Error] After conjunction of triples for the arguments in arglist there is more than one result. Should be 0 or 1.");
+                                        dprintln!("After conjunction of triples for the arguments in arglist there is more than one result. Should be 0 or 1.");
                                         triple_acc = Some(res.pop_back().unwrap());
                                     } else if res.len() == 0 {
                                         triple_acc = None;
@@ -807,7 +993,16 @@ fn labels_for_ctl<'a>() -> fn(
                                     } else {
                                         let res = res.pop_back().unwrap();
 
-                                        //Adding minuses for the dots if any exist
+                                        // This is for the binding of the the expression list
+                                        // There should only be at most one expression list in between
+                                        //two concrete ctl terms which represent arguments
+                                        // let mut new_subs = res.1.clone();
+                                        // if !subs.is_empty() {
+                                        //     assert_eq!(subs.len(), 1);
+                                        //     new_subs.extend(subs);
+                                        // }
+
+                                        // This is the minuses from the ..., or expression list if they exist
                                         let mut new_wits = res.2.clone();
                                         new_wits.push(GenericWitnessTree::Wit(
                                             Node(
@@ -817,7 +1012,7 @@ fn labels_for_ctl<'a>() -> fn(
                                                     false => EdgeType::Default,
                                                 },
                                             ),
-                                            minus_mod_subs,
+                                            minus_mods,
                                             vec![],
                                             vec![],
                                         ));
@@ -938,6 +1133,7 @@ pub fn model_for_ctl<'a>(
         &[NodeIndex],
         &<Predicate as Pred>::ty,
         &Vec<&Environment>,
+        bool,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate>,
     // impl Fn(<Predicate as Pred>::ty) -> Vec<(<Rflow<'a> as Graph>::Node, SubstitutionList, Vec<WitnessTree<Rflow<'a>, Substitution, Predicate>>)> + 'a,
     fn(&<Predicate as Pred>::ty) -> bool,

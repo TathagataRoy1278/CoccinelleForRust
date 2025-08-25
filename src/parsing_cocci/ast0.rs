@@ -628,6 +628,13 @@ impl<'a> Snode {
         return self.has_kind(&SyntaxKind::ARG_LIST);
     }
 
+    pub fn is_mvar_exprlist(&self) -> bool {
+        match &self.wrapper.metavar {
+            MetaVar::ExpList(_) => true,
+            _ => false,
+        }
+    }
+
     pub fn isexpr(&self) -> bool {
         use SyntaxKind::*;
 

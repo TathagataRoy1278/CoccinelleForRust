@@ -51,17 +51,22 @@ impl LoggingStdout {
 // Result because sometimes we get environments with incomplete
 // bindings, in that case we do not want to panix but throw
 // a proper error
-fn copytornodewithenv(snode: Snode, env: &Environment) -> Result<Rnode, &'static str> {
+fn copytornodewithenv(snode: Snode, env: &Environment) -> Result<Vec<Rnode>, &'static str> {
     if !snode.wrapper.metavar.isnotmeta() {
         if let Some(mvar) = env
             .bindings
             .iter()
             .find(|x| x.metavarinfo.varname == snode.getstring())
         {
-            let mut rnode = (*(mvar.rnode_value())).clone();
-            let wsf = format!(" {}", rnode.wrapper.wspaces.0);
-            rnode.wrapper.wspaces.0 = wsf;
-            return Ok(rnode);
+            let value = mvar.rnode_or_vecrnode_value();
+            let mut rnodes = match value {
+                either::Either::Left(rnode) => vec![rnode.clone()],
+                either::Either::Right(rnodes) => rnodes.iter().map(|rnode| (**rnode).clone()).collect_vec(),
+            };
+            // let mut rnode = (*(mvar.rnode_or_vecrnode_value())).clone();
+            let wsf = format!(" {}", rnodes[0].wrapper.wspaces.0);
+            rnodes[0].wrapper.wspaces.0 = wsf;
+            return Ok(rnodes);
         } else {
             return Err("All metavariables must be present in environment");
         }
@@ -77,15 +82,15 @@ fn copytornodewithenv(snode: Snode, env: &Environment) -> Result<Rnode, &'static
     // }
     let mut rnode = Rnode::new(wdummy, snode.asttoken, kind, vec![]);
     for child in snode.children {
-        rnode.children.push(copytornodewithenv(child, env)?);
+        rnode.children.extend(copytornodewithenv(child, env)?);
     }
-    Ok(rnode)
+    Ok(vec![rnode])
 }
 
 fn snodetornode(snodes: Vec<Snode>, env: &Environment) -> Result<Vec<Rnode>, &'static str> {
     let mut rnodevec = vec![];
     for snode in snodes {
-        rnodevec.push(copytornodewithenv(snode, env)?);
+        rnodevec.extend(copytornodewithenv(snode, env)?);
     }
     Ok(rnodevec)
 }
@@ -224,7 +229,7 @@ pub fn transformrnodes(
 ) -> Result<Rcode, ParseError> {
     let mut transformed_code = rnodes;
 
-    let mut saved_environments: Vec<Environment> = vec![Environment::new()];
+    let mut saved_environments: Vec<Environment> = vec![];
     for rule in rules {
         match rule.ruletype {
             crate::parsing_cocci::ast0::RuleType::Initialize => todo!(),
@@ -506,7 +511,6 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
                             })
                             // genvs.extend(cv);
                         }
-
                         BoundValue::Mod(modif) => {
                             // flag = Some(false);
                             // eprintln!("Added mdso - {:?}", modif);
@@ -518,7 +522,14 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
                         BoundValue::Paren(_) => {
                             panic!("Should not come here")
                         }
-                        BoundValue::ValString(_) => {}
+                        BoundValue::ValString(_val) => todo!(),
+                        BoundValue::MultiSub(rnodes) => {
+                            env.addbinding(MetavarBinding {
+                                metavarinfo: mvar.clone(),
+                                value: BindingValue::VecRnode(rnodes.clone()),
+                                neg: false,
+                            });
+                        }
                     },
                     GenericSubst::NegSubst(_, _) => {}
                 }

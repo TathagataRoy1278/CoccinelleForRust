@@ -324,6 +324,41 @@ impl Patch {
         }
     }
 
+    pub fn remove_comma_around_exprlist_mvar(&mut self) {
+        fn aux(node: &mut Snode) {
+            let mut inds_to_remove = vec![];
+
+            if node.has_kind(&SyntaxKind::ARG_LIST) {
+                let l = node.children.len();
+                for (ind, child) in node.children.iter().enumerate() {
+                    if child.is_mvar_exprlist() {
+                        if ind == l - 2 && node.children[ind - 1].has_kind(&SyntaxKind::COMMA){
+                            // before rparen
+                            // assert!(node.children[ind - 1].has_kind(&SyntaxKind::COMMA));
+                            inds_to_remove.push(ind - 1);
+                        }
+                        else {
+                            // Not at right end os the arg list, so can remove the comma after
+                            if node.children[ind + 1].has_kind(&SyntaxKind::COMMA) {
+                                inds_to_remove.push(ind + 1);
+                            }
+                        }
+                    }
+                }
+
+                // inds_is_sorted
+                inds_to_remove.sort_unstable();
+                inds_to_remove.iter().rev().for_each(|ind| {node.children.remove(*ind);});
+            }
+            else {
+                node.children.iter_mut().for_each(|x| aux(x));
+            }
+        }
+
+        aux(&mut self.minus);
+        aux(&mut self.plus);
+    }
+
     pub fn group_dots(&mut self) {
         self.minus = group_dots_and_rev(&self.minus);
         fn rev(node: &mut Snode){
@@ -980,6 +1015,7 @@ fn parse_patch_from_snode(
     patch.striplet(hastype);
     // patch.minus.print_tree_kinds();
     // patch.plus.print_tree_kinds();
+    // patch.remove_comma_around_exprlist_mvar();
     patch.tag_plus();
     patch.remove_fake_mods();
 
