@@ -16,7 +16,6 @@ use std::rc::Rc;
 use std::{fs, isize, iter, panic};
 
 use crate::commons::ograph_extended::NodeIndex;
-use crate::dprintln;
 use crate::engine::cocci_vs_rs::Environment;
 use crate::{ctl::ctl_ast, C};
 use std::io::prelude::*;
@@ -743,8 +742,6 @@ where
         match (sub1.borrow(), sub2.borrow()) {
             (GenericSubst::Subst(x1, ref v1), GenericSubst::Subst(_x2, ref v2)) => {
                 if v1 == v2 {
-                    dprintln!("v1 == v2");
-                    dprintln!("{:?} {:?}", v1, v2);
                     Some(vec![Rc::new(GenericSubst::Subst(
                         x1.clone(),
                         S::merge_val(v1, v2),

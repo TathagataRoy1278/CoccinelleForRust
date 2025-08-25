@@ -509,7 +509,6 @@ fn create_mods_and_subs_from_expr_list<'a>(
         start
     };
 
-    gprintln!("have curr = {}", start.to_usize());
     let mut curr = start;
 
     // if start node is already end then just exit
@@ -642,12 +641,12 @@ fn generate_minuses<'a>(
             .rnode()
             .expect("Already checked for dummy. Should not happen.");
         if rnode.children.len() == 0 {
-            gprintln!(
-                "rnode {} {:?} {:?}",
-                rnode.wrapper.index,
-                rnode.getstring(),
-                rnode.kinds()
-            );
+            // gprintln!(
+            //     "rnode {} {:?} {:?}",
+            //     rnode.wrapper.index,
+            //     rnode.getstring(),
+            //     rnode.kinds()
+            // );
             minuses.push(rnode.getpos());
         }
 
@@ -964,9 +963,6 @@ fn labels_for_ctl<'a>() -> fn(
                                     let new_curr_triple =
                                         Rc::new((curr_triple.0.clone(), new_subs, curr_triple.2.clone()));
 
-                                    gprintln!("Trilpe - {:?}", new_curr_triple);
-
-                                    // dprintln!("MINUS MODS _ {:?}", minus_mod_subs);
                                     last = Some((curr_nodeindex, argslen));
 
                                     // Since triples_conj only takes linkedlists
@@ -976,13 +972,13 @@ fn labels_for_ctl<'a>() -> fn(
                                     let mut tmp2 = LinkedList::new();
                                     tmp2.push_back(new_curr_triple);
 
-                                    gprintln!("conjing {:?}, {:?}", tmp1, tmp2);
+                                    // gprintln!("conjing {:?}, {:?}", tmp1, tmp2);
                                     let mut res =
                                         CTL_ENGINE::<Rflow<'a>, Substitution, Predicate>::triples_conj(
                                             &tmp1, &tmp2,
                                         );
 
-                                    gprintln!("After conj - {:?}", res);
+                                    // gprintln!("After conj - {:?}", res);
                                     if res.len() > 1 {
                                         dprintln!("After conjunction of triples for the arguments in arglist there is more than one result. Should be 0 or 1.");
                                         triple_acc = Some(res.pop_back().unwrap());
