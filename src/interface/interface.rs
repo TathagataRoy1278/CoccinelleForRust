@@ -43,6 +43,9 @@ pub struct CoccinelleForRust {
     #[arg(short, long)]
     pub no_parallel: bool,
 
+    #[arg(short, long, default_value_t = String::new())]
+    pub import_pyfile: String,
+
     /// Used only for development
     /// Do not use
     #[arg(long)]

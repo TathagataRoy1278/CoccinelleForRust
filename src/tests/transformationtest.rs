@@ -26,6 +26,7 @@ impl<'a> TransformTest<'a> {
             &CoccinelleForRust::parse_from(vec!["cfr", "--coccifile", "dummy1", "dummy2"]),
             &rules,
             rustcode,
+            &mut None,
         )
         .ok()
         .unwrap();

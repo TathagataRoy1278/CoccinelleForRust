@@ -1,19 +1,49 @@
-use pyo3::{ffi::c_str, prelude::*};
+use std::{ffi::CString, fs, path::Path};
 
-pub fn init_python() -> PyResult<()> {
+use pyo3::{
+    ffi::c_str,
+    prelude::*,
+    types::{PyDict, PyList},
+};
+
+use crate::dprintln;
+
+pub fn init_python<'py>(path: &str) -> Py<PyDict> {
     pyo3::prepare_freethreaded_python();
-    Python::with_gil(|py| {
-        let _: PyResult<()> = py.run(
-            c_str!(
-                "
-class Coccinelle:
-    pass
 
-coccinelle = Coccinelle()"
-            ),
-            None,
-            None,
-        );
-        Ok(())
-    })
+    let module: PyResult<Py<PyDict>> = Python::with_gil(|py| {
+        // Our custom module
+        let gdict = PyDict::new(py);
+
+        let path = Path::new(path);
+
+        if path.exists() {
+            dprintln!("testes");
+            let py_app = CString::new(fs::read_to_string(path).expect("Could not read python file."))
+                .expect("Could not convert file contents into Cstring.");
+            let syspath = py.import("sys")?.getattr("path")?.downcast_into::<PyList>()?;
+            syspath.insert(0, path)?;
+            let module = PyModule::from_code(py, py_app.as_c_str(), c_str!(""), c_str!(""))
+                .expect("Could not load python file");
+            gdict
+                .set_item("m", &module)
+                .expect("Could not load module to global dict.");
+
+            let tmp = PyDict::new(py);
+            tmp.set_item("g", &gdict).unwrap();
+            tmp.set_item("m", &module).unwrap();
+
+            py.run(c_str!("g.update(m.__dict__)
+class Coccinelle:
+\tpass
+
+coccinelle = Coccinelle()
+g['coccinelle'] = coccinelle
+"), Some(&tmp), Some(&tmp))?;
+        }
+
+        return Ok(gdict.unbind());
+    });
+
+    return module.expect("Could not initialize python");
 }

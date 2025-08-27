@@ -3,7 +3,6 @@
 use std::vec;
 use std::{fmt, rc::Rc};
 
-use either::Either;
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
 use regex::Regex;
@@ -35,9 +34,26 @@ impl BindingValue {
         return match self {
             BindingValue::PyString(st) => st.to_owned(),
             BindingValue::Rnode(rnode) => rnode.getstring(),
-            BindingValue::VecRnode(rnodes) => {
-                format!("{:?}", rnodes)
-            }
+            BindingValue::VecRnode(rnodes) => match rnodes.len() {
+                0 => return String::new(),
+                1 => return rnodes[0].to_string(),
+                _ => {
+                    let (start, end) = (
+                        if rnodes[0].has_kind(&SyntaxKind::COMMA) {
+                            1
+                        } else {
+                            0
+                        },
+                        (if rnodes[rnodes.len() - 1].has_kind(&SyntaxKind::COMMA) {
+                            rnodes.len() - 1
+                        } else {
+                            rnodes.len()
+                        }),
+                    );
+
+                    rnodes[start..end].iter().map(|rnode| rnode.getstring()).join("")
+                }
+            },
         };
     }
 }
@@ -100,14 +116,6 @@ impl<'a> MetavarBinding {
                 dprintln!("Should not compare rnode with vec<rnode>.");
                 panic!()
             }
-        }
-    }
-
-    pub fn rnode_or_vecrnode_value(&self) -> Either<&Rnode, &Vec<Rc<Rnode>>> {
-        match &self.value {
-            BindingValue::PyString(_) => panic!("[Internal Error] Cannot convert string into rnode."),
-            BindingValue::Rnode(rnode) => return Either::Left(rnode),
-            BindingValue::VecRnode(rnodes) => Either::Right(rnodes),
         }
     }
 

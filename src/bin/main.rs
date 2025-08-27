@@ -262,9 +262,11 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
     if needs_types {
         let (rules, _, _, hasscripts) = process_cocci(&patchstring);
 
-        if hasscripts {
-            init_python().expect("Could not initialize python runtime.");
-        }
+        let mut pydict = if hasscripts {
+            Some(init_python(&args.import_pyfile))
+        } else {
+            None
+        };
 
         let target_paths = files.iter().map(|x| PathBuf::from(x.clone())).collect_vec();
         let targetpath = &target_paths[0]; //Just taking one file. I am assuming all files must be in the same cargo project
@@ -351,7 +353,8 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                         .0
                         .iter_mut()
                         .for_each(|rnode| set_types(rnode, &semantics, &db, hircrate));
-                    let transformedcode = transformation::transformfile_with_types(args, &rules, rcode);
+                    let transformedcode =
+                        transformation::transformfile_with_types(args, &rules, rcode, &mut pydict);
                     let mut transformedcode = match transformedcode {
                         Ok(node) => node,
                         Err(error) => {
@@ -376,9 +379,11 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                 eprintln!("Processing {}", targetpath);
             }
             let (rules, _, hasstars, hasscripts) = process_cocci(&patchstring);
-            if hasscripts {
-                init_python().expect("Could not initialize python runtime");
-            }
+            let mut pymodule = if hasscripts {
+                Some(init_python(&args.import_pyfile))
+            } else {
+                None
+            };
 
             let rcode =
                 fs::read_to_string(&targetpath).expect(&format!("{} {}", "Could not read file", targetpath));
@@ -389,7 +394,7 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
             // // eprintln!("{:?}", files_tmp);
             // rules[0].patch.minus.print_tree();
 
-            let transformedcode = transformation::transformfile(args, &rules, rcode);
+            let transformedcode = transformation::transformfile(args, &rules, rcode, &mut pymodule);
             let mut transformedcode = match transformedcode {
                 Ok(node) => node,
                 Err(error) => {

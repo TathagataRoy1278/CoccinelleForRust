@@ -14,7 +14,6 @@ use SyntaxKind::*;
 
 use crate::commons::info::{self, ParseInfo};
 use crate::commons::util::get_rcode;
-use crate::dprintln;
 
 pub struct Rcode(pub Vec<Rnode>);
 
@@ -66,7 +65,14 @@ pub enum Danger {
 }
 
 #[derive(Eq, PartialEq, Clone)]
+pub enum RnodeFakeData {
+    NoFake,
+    PyString(String),
+}
+
+#[derive(Eq, PartialEq, Clone)]
 pub struct Wrap {
+    pub fake_data: RnodeFakeData,
     pub info: info::ParseInfo,
     pub index: usize,
     //cocci_tag: Option<Vec<Mcodekind>>,
@@ -95,6 +101,7 @@ impl Wrap {
         danger: Danger,
     ) -> Wrap {
         Wrap {
+            fake_data: RnodeFakeData::NoFake,
             info: info,
             index: index,
             //cocci_tag: cocci_tag,
@@ -123,6 +130,21 @@ impl Wrap {
         return self.exp_ty.as_ref();
     }
 
+    pub fn make_fake(fake_data: RnodeFakeData) -> Wrap {
+        let wp = (String::from(" "), String::from(""));
+        Wrap {
+            fake_data: fake_data,
+            info: info::ParseInfo::new(String::new(), 0, 0, 0, 0, 0, String::new()),
+            index: 0,
+            //cocci_tag: None,
+            danger: Danger::NoDanger,
+            wspaces: wp,
+            isremoved: false,
+            plussed: (vec![], vec![]),
+            exp_ty: None,
+        }
+    }
+
     pub fn dummy(nc: usize) -> Wrap {
         let wp = if nc == 0 {
             (String::from(" "), String::from(""))
@@ -130,6 +152,7 @@ impl Wrap {
             (String::new(), String::new())
         };
         Wrap {
+            fake_data: RnodeFakeData::NoFake,
             info: info::ParseInfo::new(String::new(), 0, 0, 0, 0, 0, String::new()),
             index: 0,
             //cocci_tag: None,
@@ -179,6 +202,15 @@ impl<'a> Rnode {
         };
     }
 
+    pub fn make_fake(fake_data: RnodeFakeData) -> Rnode {
+        return Rnode {
+            wrapper: Wrap::make_fake(fake_data),
+            astnode: None,
+            kind: vec![],
+            children: vec![],
+        };
+    }
+
     pub fn astnode(&self) -> Option<&SyntaxNode> {
         return self.astnode.as_ref().and_then(|x| x.as_node());
     }
@@ -223,7 +255,10 @@ impl<'a> Rnode {
     }
 
     pub fn totoken(&self) -> String {
-        self.astnode.as_ref().unwrap().to_string()
+        match &self.wrapper.fake_data {
+            RnodeFakeData::NoFake => self.astnode.as_ref().unwrap().to_string(),
+            RnodeFakeData::PyString(valstring) => return valstring.to_string(),
+        }
     }
 
     pub fn kinds(&'a self) -> &'a Vec<SyntaxKind> {
@@ -574,7 +609,6 @@ pub fn vec_rnode_eq(a: &Vec<Rc<Rnode>>, b: &Vec<Rc<Rnode>>) -> bool {
     while ai < a.len() && bi < b.len() {
         let curra = &a[ai];
         let currb = &b[bi];
-        dprintln!("comaprting {}, {}", curra.getstring(), currb.getstring());
         if curra.has_kind(&SyntaxKind::COMMA) {
             ai += 1;
             continue;

@@ -3,14 +3,14 @@
 use std::{
     borrow::Borrow,
     cmp::{max, min},
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     ffi::CStr,
 };
 
 use itertools::Itertools;
 use pyo3::{
     prelude::*,
-    types::{PyAnyMethods, PyDict},
+    types::{PyAnyMethods, PyDict, PyMapping},
     PyResult, Python,
 };
 
@@ -20,11 +20,12 @@ use crate::{
         util::{show_cfg, show_ctl_graph, workrnode},
     },
     ctl::ctl_ast::{GenericSubst, GenericWitnessTree},
-    debugcocci,
+    debugcocci, dprintln,
     engine::{
         cocci_vs_rs::{BindingValue, MetavarBinding},
         ctl_cocci::{processctl, BoundValue},
     },
+    gprintln,
     interface::interface::CoccinelleForRust,
     parsing_cocci::{
         ast0::{MetaVar, MetavarName, Snode},
@@ -53,15 +54,20 @@ impl LoggingStdout {
 // a proper error
 fn copytornodewithenv(snode: Snode, env: &Environment) -> Result<Vec<Rnode>, &'static str> {
     if !snode.wrapper.metavar.isnotmeta() {
+        dprintln!("snode - {}", snode.getstring());
+        dprintln!("{:?}", env.bindings);
         if let Some(mvar) = env
             .bindings
             .iter()
             .find(|x| x.metavarinfo.varname == snode.getstring())
         {
-            let value = mvar.rnode_or_vecrnode_value();
+            let value = &mvar.value;
             let mut rnodes = match value {
-                either::Either::Left(rnode) => vec![rnode.clone()],
-                either::Either::Right(rnodes) => rnodes.iter().map(|rnode| (**rnode).clone()).collect_vec(),
+                BindingValue::Rnode(rnode) => vec![(**rnode).clone()],
+                BindingValue::VecRnode(rnodes) => rnodes.iter().map(|rnode| (**rnode).clone()).collect_vec(),
+                BindingValue::PyString(valstring) => vec![Rnode::make_fake(
+                    crate::parsing_rs::ast_rs::RnodeFakeData::PyString(valstring.to_string()),
+                )],
             };
             // let mut rnode = (*(mvar.rnode_or_vecrnode_value())).clone();
             let wsf = format!(" {}", rnodes[0].wrapper.wspaces.0);
@@ -226,61 +232,67 @@ pub fn transformrnodes(
     rnodes: Rcode,
     debug: bool,
     show_graph: bool,
+    pydict: &mut Option<Py<PyDict>>,
 ) -> Result<Rcode, ParseError> {
     let mut transformed_code = rnodes;
 
     let mut saved_environments: Vec<Environment> = vec![];
     for rule in rules {
         match rule.ruletype {
-            crate::parsing_cocci::ast0::RuleType::Initialize => todo!(),
+            crate::parsing_cocci::ast0::RuleType::Initialize => {
+                todo!()
+            }
             crate::parsing_cocci::ast0::RuleType::Script => {
-                // let pyengine = pyengine.expect("[Internal Error] Python runtime not initialized.");
+                // First import the file passed in the cli
+                let dict = pydict.as_mut().unwrap();
+
                 let metavars = &rule.metavars;
-                let mut returnvals: HashMap<String, String> = HashMap::new();
+
                 let _: PyResult<()> = Python::with_gil(|py| {
+                    let dict = dict.bind(py);
                     let ic = rule.body.to_python();
+                    let ic = ic.trim();
 
                     let indented = ic
                         .lines()
-                        .map(|line| format!("        {}", line))
+                        .map(|line| format!("    {}", line))
                         .collect::<Vec<_>>()
                         .join("\n");
                     let mut wrapped = format!(
-                        "def {name}():
-    try:
+                        "
+try:
 {indented}
-        return {{'locals': locals(), 'error': None}}
-    except Exception as e:
-        return {{'locals': None, 'error': str(e)}}
-
-localvars = {name}()",
-                        name = rule.name,
+    res = {{'locals': locals(), 'error': None}}
+except Exception as e:
+    res = {{'locals': None, 'error': str(e)}}
+",
                         indented = indented // your code already indented by 4 spaces
                     );
                     debugcocci!("{} code - \n{}", rule.name, wrapped);
                     wrapped.push('\0');
+
                     let python_code = CStr::from_bytes_with_nul(wrapped.as_str().as_bytes())
                         .expect("Could not convert to cstr");
-                    'outer: for env in &saved_environments {
-                        // 2) Prepare a fresh locals dict
-                        let locals = PyDict::new(py);
 
+                    'outer: for env in &mut saved_environments {
+                        let localdict = PyDict::new(py);
+                        // 2) Prepare a fresh locals dict
                         if metavars.len() != 0 {
                             for mvar in metavars {
-                                eprintln!("========== {:?}", mvar);
+                                // eprintln!("========== {:?}", mvar);
                                 match mvar {
                                     MetaVar::Exp((mvar, _, _))
                                     | MetaVar::ExpList((mvar, _, _))
                                     | MetaVar::Id((mvar, _, _))
                                     | MetaVar::Type((mvar, _, _)) => {
                                         if let Some(binding) = env.bindings.iter().find(|binding| {
-                                            eprintln!("{:?}", binding.metavarinfo);
+                                            // eprintln!("{:?}", binding.metavarinfo);
                                             mvar.rulename == binding.metavarinfo.rulename
                                                 && mvar.varname == binding.metavarinfo.varname
                                         }) {
-                                            let alias = &binding.metavarinfo.alias;
+                                            let alias = &mvar.alias;
                                             let value = binding.value.to_string();
-                                            locals
+                                            localdict
                                                 .set_item(alias, &value)
                                                 .expect("Could not set inherited metavar.");
                                             debugcocci!("Set {} to {} in locals {}", alias, value, rule.name);
@@ -295,37 +307,50 @@ localvars = {name}()",
                                         }
                                     }
                                     _ => {
-                                        panic!("Only Expression metavariables can be uesd. Please check definitin of rule {}.", rule.name)
+                                        panic!("Only Expression metavariables can be used. Please check definition of rule {}.", rule.name)
                                     }
                                 }
                             }
                         }
 
-                        let _ = py.run(python_code, Some(&locals), Some(&locals));
-                        // eprintln!("locals - {:?}", locals);
-                        let localvars = locals.get_item("localvars")?.expect("Could not find localvars.");
+                        dict.update(localdict.downcast::<PyMapping>()?)
+                            .expect("Could not load localdict into global dict");
+                        // debugcocci!("Using globals - {dict:?} and locals - {localdict:?}",);
+                        let _ = py.run(python_code, Some(&dict), Some(&localdict));
+                        eprintln!("dict - {:?}", localdict);
+                        let localvars = localdict.get_item("res")?.expect("Could not find localvars.");
+                        // eprintln!("locals - {:?}", localvars);
                         let localdict = localvars.downcast::<PyDict>()?;
-                        for (key, item) in localdict {
-                            returnvals.insert(key.to_string(), item.to_string());
+                        let errors = localdict.get_item("error")?.expect("Could not get errors.");
+
+                        if !errors.is_none() {
+                            dprintln!("Python Error encountered");
+                            dprintln!("{:?}", errors);
                         }
+
+                        let return_vars = localdict
+                            .get_item("locals")?
+                            .expect("Could not get saved variables");
+                        let return_vars = return_vars.downcast::<PyDict>()?;
+                        dprintln!("returvars - {return_vars:?}");
+
+                        for (key, item) in return_vars {
+                            env.addbinding(MetavarBinding {
+                                metavarinfo: MetavarName {
+                                    rulename: rule.name.to_string(),
+                                    varname: key.to_string(),
+                                    alias: key.to_string(),
+                                },
+                                value: BindingValue::PyString(item.to_string()),
+                                neg: false,
+                            });
+                            gprintln!("added bindinf to {:?}", env.bindings);
+                        }
+
+                        // eprintln!("{:?}", returnvals);
                     }
                     Ok(())
                 });
-
-                let mut env = Environment::new();
-                for (key, item) in returnvals {
-                    env.addbinding(MetavarBinding {
-                        metavarinfo: MetavarName {
-                            rulename: rule.name.clone(),
-                            varname: key.clone(),
-                            alias: key,
-                        },
-                        value: BindingValue::PyString(item),
-                        neg: false,
-                    });
-                }
-
-                saved_environments.push(env);
                 // eprintln!("saved_e - {:?}", saved_environments);
             }
             crate::parsing_cocci::ast0::RuleType::Finalize => todo!(),
@@ -362,6 +387,7 @@ localvars = {name}()",
                 });
                 // eprintln!("forests - {:#?}", forests);
                 // let exprlistenvs = match_expr_lists();
+                dprintln!("forests - {:?}", forests);
 
                 forests.iter().enumerate().for_each(|(i, forest)| {
                     transformrnode(forest, &mut rnodes[i][0]);
@@ -411,6 +437,7 @@ pub fn transformfile(
     args: &CoccinelleForRust,
     rules: &Vec<Rule>,
     rustcode: String,
+    pydict: &mut Option<Py<PyDict>>,
 ) -> Result<Rcode, ParseError> {
     let parsedrnode = processrs(&rustcode);
     let transformedcode = match parsedrnode {
@@ -443,6 +470,7 @@ pub fn transformfile(
         transformedcode,
         args.verbose_ctl_engine,
         args.show_ctl_graph,
+        pydict,
     );
 }
 
@@ -450,6 +478,7 @@ pub fn transformfile_with_types(
     args: &CoccinelleForRust,
     rules: &Vec<Rule>,
     node: Rcode,
+    pymodule: &mut Option<Py<PyDict>>,
 ) -> Result<Rcode, ParseError> {
     //If this passes then The rnode has been parsed successfully
     let transformedcode = node;
@@ -475,6 +504,7 @@ pub fn transformfile_with_types(
         transformedcode,
         args.verbose_ctl_engine,
         args.show_ctl_graph,
+        pymodule,
     );
 }
 
@@ -522,7 +552,13 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
                         BoundValue::Paren(_) => {
                             panic!("Should not come here")
                         }
-                        BoundValue::ValString(_val) => todo!(),
+                        BoundValue::ValString(val) => {
+                            env.addbinding(MetavarBinding {
+                                metavarinfo: mvar.clone(),
+                                value: BindingValue::PyString(val.to_string()),
+                                neg: false,
+                            });
+                        }
                         BoundValue::MultiSub(rnodes) => {
                             env.addbinding(MetavarBinding {
                                 metavarinfo: mvar.clone(),
@@ -576,7 +612,7 @@ fn transformrnode(trees: &Vec<Vec<Vec<Environment>>>, rnode: &mut Rnode) {
         // // eprintln!("len -= {}", trees.len());
         for envs in tree {
             envs.into_iter().for_each(|env| {
-                // eprintln!("env {:?}", env);
+                dprintln!("env {:?}", env);
                 transform(rnode, &env);
             });
         }
