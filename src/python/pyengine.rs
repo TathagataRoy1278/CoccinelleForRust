@@ -6,7 +6,6 @@ use pyo3::{
     types::{PyDict, PyList},
 };
 
-use crate::dprintln;
 
 pub fn init_python<'py>(path: &str) -> Py<PyDict> {
     pyo3::prepare_freethreaded_python();
@@ -18,7 +17,6 @@ pub fn init_python<'py>(path: &str) -> Py<PyDict> {
         let path = Path::new(path);
 
         if path.exists() {
-            dprintln!("testes");
             let py_app = CString::new(fs::read_to_string(path).expect("Could not read python file."))
                 .expect("Could not convert file contents into Cstring.");
             let syspath = py.import("sys")?.getattr("path")?.downcast_into::<PyList>()?;

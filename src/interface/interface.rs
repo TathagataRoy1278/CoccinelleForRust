@@ -58,7 +58,7 @@ pub struct CoccinelleForRust {
     /// Exports the cfg in current directory as cfg.png and opens it
     /// Note that this uses graphviz for writing and w3m for viewing
     #[arg(long)]
-    pub show_cfg: bool,
+    pub show_cfg: Option<String>,
 
     #[arg(long)]
     pub show_ctl: bool,

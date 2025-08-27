@@ -8,6 +8,7 @@ use either::Either;
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
 
+use crate::commons::info::R_BROS;
 use crate::commons::ograph_extended::EdgeType;
 use crate::commons::ograph_extended::{self, NodeIndex};
 use crate::ctl::ctl_ast::GenericWitnessTree;
@@ -448,12 +449,13 @@ fn is_arglist_match<'a>(
     let mut args = vec![];
     // ArgList should have only one direct child
     // node should be lparen
+
+    //Should be first arg
     let mut node = <Rflow as Graph>::successors(graph, &Node(arg_nodeindex, EdgeType::Default))
         .remove(0)
         .0;
     args.push(node);
     loop {
-        // eprintln!("Node - {:?} {:?}", node, graph.node(node).data().rnode());
         let mut next_rnode_arg: Vec<<Rflow as Graph>::Node> =
             <Rflow as Graph>::successors(graph, &Node(node, EdgeType::NextSibling));
         assert_eq!(
@@ -471,7 +473,7 @@ fn is_arglist_match<'a>(
 
         args.push(arg.0);
 
-        if rnode.has_kind(&SyntaxKind::R_PAREN) {
+        if R_BROS.iter().any(|r| rnode.has_kind(&r)) {
             break;
         }
     }
@@ -540,12 +542,12 @@ fn create_mods_and_subs_from_expr_list<'a>(
                 .rnode()
                 .expect("Already checked for dummy. Should not happen.");
             if rnode.children.len() == 0 {
-                gprintln!(
-                    "rnode {} {:?} {:?}",
-                    rnode.wrapper.index,
-                    rnode.getstring(),
-                    rnode.kinds()
-                );
+                // gprintln!(
+                //     "rnode {} {:?} {:?}",
+                //     rnode.wrapper.index,
+                //     rnode.getstring(),
+                //     rnode.kinds()
+                // );
                 minuses.push(rnode.getpos());
             }
 
@@ -879,12 +881,11 @@ fn labels_for_ctl<'a>() -> fn(
                     })
                     .collect_vec();
 
-                // gprintln!("gmatches - {:?}", matches_from_ctl_arglist);
+                let matched_nodeindexes_for_all_args = matches_from_ctl_arglist
+                    .iter()
+                    .map(|(x, _)| x.iter().map(|nodeindex| nodeindex.0 .0).collect_vec())
+                    .collect_vec();
                 for rnode_arglist_nodeindex in rnode_arglists {
-                    let matched_nodeindexes_for_all_args = matches_from_ctl_arglist
-                        .iter()
-                        .map(|(x, _)| x.iter().map(|nodeindex| nodeindex.0 .0).collect_vec())
-                        .collect_vec();
                     // eprintln!("gmatches - {:?}", matches);
                     let mut ret_triples = vec![];
 

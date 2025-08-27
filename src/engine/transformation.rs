@@ -17,6 +17,7 @@ use pyo3::{
 use crate::{
     commons::{
         info::ParseError,
+        ograph_extended::NodeIndex,
         util::{show_cfg, show_ctl_graph, workrnode},
     },
     ctl::ctl_ast::{GenericSubst, GenericWitnessTree},
@@ -54,8 +55,6 @@ impl LoggingStdout {
 // a proper error
 fn copytornodewithenv(snode: Snode, env: &Environment) -> Result<Vec<Rnode>, &'static str> {
     if !snode.wrapper.metavar.isnotmeta() {
-        dprintln!("snode - {}", snode.getstring());
-        dprintln!("{:?}", env.bindings);
         if let Some(mvar) = env
             .bindings
             .iter()
@@ -332,7 +331,6 @@ except Exception as e:
                             .get_item("locals")?
                             .expect("Could not get saved variables");
                         let return_vars = return_vars.downcast::<PyDict>()?;
-                        dprintln!("returvars - {return_vars:?}");
 
                         for (key, item) in return_vars {
                             env.addbinding(MetavarBinding {
@@ -344,7 +342,6 @@ except Exception as e:
                                 value: BindingValue::PyString(item.to_string()),
                                 neg: false,
                             });
-                            gprintln!("added bindinf to {:?}", env.bindings);
                         }
 
                         // eprintln!("{:?}", returnvals);
@@ -387,7 +384,6 @@ except Exception as e:
                 });
                 // eprintln!("forests - {:#?}", forests);
                 // let exprlistenvs = match_expr_lists();
-                dprintln!("forests - {:?}", forests);
 
                 forests.iter().enumerate().for_each(|(i, forest)| {
                     transformrnode(forest, &mut rnodes[i][0]);
@@ -448,7 +444,7 @@ pub fn transformfile(
     };
     //If this passes then The rnode has been parsed successfully
 
-    if args.show_cfg {
+    if let Some(func) = &args.show_cfg {
         let asts = &transformedcode
             .0
             .clone()
@@ -456,9 +452,26 @@ pub fn transformfile(
             .map(|x| vec![x])
             .collect_vec();
         let flows = asts_to_flow(asts);
-        flows.into_iter().for_each(|flow| {
-            show_cfg(&flow);
-        })
+
+        if func == "all" {
+            flows.into_iter().for_each(|flow| {
+                show_cfg(&flow);
+            })
+        } else {
+            flows
+                .iter()
+                .find(|x| {
+                    x.get_node(NodeIndex(3))
+                        .data()
+                        .rnode()
+                        .unwrap()
+                        .getstring()
+                        .trim()
+                        .to_lowercase()
+                        .starts_with(func.to_lowercase().as_str())
+                })
+                .map(|x| show_cfg(x));
+        }
     }
 
     if args.show_ctl {
@@ -482,7 +495,8 @@ pub fn transformfile_with_types(
 ) -> Result<Rcode, ParseError> {
     //If this passes then The rnode has been parsed successfully
     let transformedcode = node;
-    if args.show_cfg {
+
+    if let Some(func) = &args.show_cfg {
         let asts = &transformedcode
             .0
             .clone()
@@ -490,9 +504,25 @@ pub fn transformfile_with_types(
             .map(|x| vec![x])
             .collect_vec();
         let flows = asts_to_flow(asts);
-        flows.into_iter().for_each(|flow| {
-            show_cfg(&flow);
-        })
+
+        if func == ".all" {
+            flows.into_iter().for_each(|flow| {
+                show_cfg(&flow);
+            })
+        } else {
+            flows
+                .iter()
+                .find(|x| {
+                    x.get_node(NodeIndex(3))
+                        .data()
+                        .rnode()
+                        .unwrap()
+                        .getstring()
+                        .trim()
+                        == func
+                })
+                .map(|x| show_cfg(x));
+        }
     }
 
     if args.show_ctl {
@@ -612,7 +642,7 @@ fn transformrnode(trees: &Vec<Vec<Vec<Environment>>>, rnode: &mut Rnode) {
         // // eprintln!("len -= {}", trees.len());
         for envs in tree {
             envs.into_iter().for_each(|env| {
-                dprintln!("env {:?}", env);
+                // dprintln!("env {:?}", env);
                 transform(rnode, &env);
             });
         }

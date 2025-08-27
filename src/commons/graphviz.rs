@@ -4,6 +4,14 @@ use crate::{commons::ograph_extended::EdgeType, parsing_rs::control_flow::Rflow}
 
 use super::ograph_extended::NodeIndex;
 
+fn escape_dot_label(s: &str) -> String {
+    s.replace('\\', "\\\\") // escape backslashes
+        .replace('"', "\\\"") // escape quotes
+        .replace('\n', "\\n") // escape newlines
+        .replace('{', "\\{") // optional: escape braces
+        .replace('}', "\\}")
+}
+
 pub fn make_graphviz(graph: &Rflow, filename: &str) {
     fn aux(node: NodeIndex, graph: &Rflow, table: &mut HashSet<(NodeIndex, NodeIndex, EdgeType)>) -> String {
         let mut res = String::new();
@@ -23,7 +31,7 @@ pub fn make_graphviz(graph: &Rflow, filename: &str) {
                     "{} [label = \"{}:{} Pval - {}\"]\n",
                     node.0,
                     node.0,
-                    graph.node(node).data().getstring(),
+                    escape_dot_label(&graph.node(node).data().getstring()),
                     parenval
                 ));
             } else {
@@ -31,7 +39,7 @@ pub fn make_graphviz(graph: &Rflow, filename: &str) {
                     "{} [label = \"{}:{}\"]\n",
                     node.0,
                     node.0,
-                    graph.node(node).data().getstring()
+                    escape_dot_label(&graph.node(node).data().getstring())
                 ));
             }
 

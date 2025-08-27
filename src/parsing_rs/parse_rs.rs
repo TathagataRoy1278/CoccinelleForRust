@@ -5,9 +5,7 @@ use ra_parser::SyntaxKind;
 use ra_syntax::{SourceFile, SyntaxElement, SyntaxError, SyntaxNode};
 
 use crate::{
-    commons::info::{ParseInfo, EDITION},
-    parsing_cocci::{ast0::Snode, parse_cocci::process_cocci},
-    parsing_rs::visitor_ast::work_node,
+    commons::info::{EDITION, ParseInfo}, parsing_cocci::{ast0::Snode, parse_cocci::process_cocci}, parsing_rs::visitor_ast::work_node
 };
 
 use super::ast_rs::{Rcode, Rnode, Wrap};

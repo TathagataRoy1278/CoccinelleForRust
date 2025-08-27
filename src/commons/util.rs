@@ -44,9 +44,7 @@ macro_rules! syntaxerror {
 #[macro_export]
 macro_rules! getnext {
     ($var: expr, $children:expr) => {
-        if let Some(child) = $children.next()
-        
-         {
+        if let Some(child) = $children.next() {
             $var = child;
         } else {
             break;
@@ -58,7 +56,7 @@ macro_rules! getnext {
 macro_rules! debugcocci {
     ($fmt:expr, $($arg:expr),*) => {
         if log::log_enabled!(log::Level::Debug)
-        
+
          {
             log::debug!("{}", format!($fmt, $($arg),*));
         }
@@ -66,7 +64,7 @@ macro_rules! debugcocci {
 
     ($code:block) => {
         if ::log::log_enabled!(::log::Level::Debug)
-        
+
          {
             $code
         }
@@ -74,7 +72,7 @@ macro_rules! debugcocci {
 
     ($closure:stmt;) => {
         if log::log_enabled!(log::Level::Debug)
-        
+
          {
             $closure
         }
@@ -85,7 +83,7 @@ macro_rules! debugcocci {
 macro_rules! debugengine {
     ($fmt:expr, $($arg:expr),*) => {
         if log::log_enabled!(log::Level::Debug)
-        
+
          {
             log::debug!("{}", format!($fmt, $($arg),*));
         }
@@ -586,6 +584,7 @@ pub fn show_cfg(flow: &Rflow) {
     let fname_jpg = format!("/tmp/.cfg{}.jpg", ra);
 
     make_graphviz(flow, &fname_dot);
+    debugcocci!("dot file written to {}", fname_dot);
 
     Command::new("dot")
         .arg("-Tjpg")
