@@ -56,6 +56,37 @@ impl BindingValue {
             },
         };
     }
+
+    pub fn to_string_vec(&self) -> Option<Vec<String>> {
+        return match self {
+            BindingValue::VecRnode(rnodes) => match rnodes.len() {
+                0 => return Some(vec![String::new()]),
+                1 => return Some(vec![rnodes[0].to_string()]),
+                _ => {
+                    let (start, end) = (
+                        if rnodes[0].has_kind(&SyntaxKind::COMMA) {
+                            1
+                        } else {
+                            0
+                        },
+                        (if rnodes[rnodes.len() - 1].has_kind(&SyntaxKind::COMMA) {
+                            rnodes.len() - 1
+                        } else {
+                            rnodes.len()
+                        }),
+                    );
+
+                    Some(
+                        rnodes[start..end]
+                            .iter()
+                            .map(|rnode| rnode.getstring())
+                            .collect_vec(),
+                    )
+                }
+            },
+            _ => None,
+        };
+    }
 }
 
 impl PartialEq for BindingValue {

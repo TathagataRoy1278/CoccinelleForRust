@@ -1,11 +1,10 @@
-use std::{ffi::CString, fs, path::Path};
+use std::{ffi::CString, fs, path::Path, str::FromStr};
 
 use pyo3::{
     ffi::c_str,
     prelude::*,
     types::{PyDict, PyList},
 };
-
 
 pub fn init_python<'py>(path: &str) -> Py<PyDict> {
     pyo3::prepare_freethreaded_python();
@@ -31,13 +30,13 @@ pub fn init_python<'py>(path: &str) -> Py<PyDict> {
             tmp.set_item("g", &gdict).unwrap();
             tmp.set_item("m", &module).unwrap();
 
-            py.run(c_str!("g.update(m.__dict__)
-class Coccinelle:
-\tpass
+            let cocci_py_code = include_str!("coccinelle.py");
 
-coccinelle = Coccinelle()
-g['coccinelle'] = coccinelle
-"), Some(&tmp), Some(&tmp))?;
+            py.run(
+                &CString::from_str(cocci_py_code).expect("Could not load coccinelle.py"),
+                Some(&tmp),
+                Some(&tmp),
+            )?;
         }
 
         return Ok(gdict.unbind());

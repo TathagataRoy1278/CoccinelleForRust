@@ -10,7 +10,7 @@ use std::{
 use itertools::Itertools;
 use pyo3::{
     prelude::*,
-    types::{PyAnyMethods, PyDict, PyMapping},
+    types::{PyAnyMethods, PyDict, PyList, PyMapping},
     PyResult, Python,
 };
 
@@ -23,10 +23,9 @@ use crate::{
     ctl::ctl_ast::{GenericSubst, GenericWitnessTree},
     debugcocci, dprintln,
     engine::{
-        cocci_vs_rs::{BindingValue, MetavarBinding},
+        cocci_vs_rs::{BindingValue, MetavarBinding, Modifiers},
         ctl_cocci::{processctl, BoundValue},
     },
-    gprintln,
     interface::interface::CoccinelleForRust,
     parsing_cocci::{
         ast0::{MetaVar, MetavarName, Snode},
@@ -244,7 +243,6 @@ pub fn transformrnodes(
             crate::parsing_cocci::ast0::RuleType::Script => {
                 // First import the file passed in the cli
                 let dict = pydict.as_mut().unwrap();
-
                 let metavars = &rule.metavars;
 
                 let _: PyResult<()> = Python::with_gil(|py| {
@@ -279,6 +277,9 @@ except Exception as e:
                         if metavars.len() != 0 {
                             for mvar in metavars {
                                 // eprintln!("========== {:?}", mvar);
+                                if !mvar.isinherited() {
+                                    continue;
+                                }
                                 match mvar {
                                     MetaVar::Exp((mvar, _, _))
                                     | MetaVar::ExpList((mvar, _, _))
@@ -290,11 +291,36 @@ except Exception as e:
                                                 && mvar.varname == binding.metavarinfo.varname
                                         }) {
                                             let alias = &mvar.alias;
-                                            let value = binding.value.to_string();
-                                            localdict
-                                                .set_item(alias, &value)
-                                                .expect("Could not set inherited metavar.");
-                                            debugcocci!("Set {} to {} in locals {}", alias, value, rule.name);
+                                            match &binding.value {
+                                                value @ BindingValue::VecRnode(_) => {
+                                                    let value = value.to_string_vec().expect(
+                                                        "Could not convert vecrnodes ro string vector.",
+                                                    );
+                                                    debugcocci!(
+                                                        "Set {} to {:?} in locals {}",
+                                                        alias,
+                                                        value,
+                                                        rule.name
+                                                    );
+                                                    let list =
+                                                        PyList::new(py, value).expect("Could not make list");
+                                                    localdict
+                                                        .set_item(alias, list)
+                                                        .expect("Could not set inherited metavar.");
+                                                }
+                                                node => {
+                                                    let value = node.to_string();
+                                                    debugcocci!(
+                                                        "Set {} to {} in locals {}",
+                                                        alias,
+                                                        value,
+                                                        rule.name
+                                                    );
+                                                    localdict
+                                                        .set_item(alias, &node.to_string())
+                                                        .expect("Could not set inherited metavar.");
+                                                }
+                                            };
                                         } else {
                                             debugcocci!(
                                                 "No matching metavariables found for rule {}",
@@ -316,7 +342,6 @@ except Exception as e:
                             .expect("Could not load localdict into global dict");
                         // debugcocci!("Using globals - {dict:?} and locals - {localdict:?}",);
                         let _ = py.run(python_code, Some(&dict), Some(&localdict));
-                        eprintln!("dict - {:?}", localdict);
                         let localvars = localdict.get_item("res")?.expect("Could not find localvars.");
                         // eprintln!("locals - {:?}", localvars);
                         let localdict = localvars.downcast::<PyDict>()?;
@@ -325,6 +350,7 @@ except Exception as e:
                         if !errors.is_none() {
                             dprintln!("Python Error encountered");
                             dprintln!("{:?}", errors);
+                            panic!();
                         }
 
                         let return_vars = localdict
@@ -333,6 +359,20 @@ except Exception as e:
                         let return_vars = return_vars.downcast::<PyDict>()?;
 
                         for (key, item) in return_vars {
+                            if key.to_string() == "include_match" {
+                                if item.to_string() == "False" {
+                                    env.bindings = vec![];
+                                    env.modifiers = Modifiers {
+                                        minuses: vec![],
+                                        pluses: vec![],
+                                    };
+                                    continue 'outer;
+                                }
+                            }
+
+                            if !metavars.iter().any(|x| x.getname() == key.to_string()) {
+                                continue;
+                            }
                             env.addbinding(MetavarBinding {
                                 metavarinfo: MetavarName {
                                     rulename: rule.name.to_string(),
