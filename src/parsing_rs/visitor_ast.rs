@@ -8,7 +8,7 @@ use std::vec;
 
 use crate::{
     commons::util::{attach_spaces_left, attach_spaces_right, workrnode},
-    debugcocci, 
+    debugcocci,
 };
 
 use super::{ast_rs::Rnode, parse_rs::processrs};
@@ -139,6 +139,7 @@ pub fn work_node<'a>(
         match node {
             SyntaxElement::Node(node) => {
                 for child in node.children_with_tokens() {
+                    // eprintln!("{estrings:?} {:?}", child.to_string());
                     match child.kind() {
                         Tag::WHITESPACE | Tag::COMMENT => {
                             estrings.push_str(child.to_string().as_str());
@@ -170,7 +171,7 @@ pub fn work_node<'a>(
                                 //     workrnode(x, &mut |node| {
                                 //         node.wrapper.info.add(&oldnode.wrapper.info);
                                 //         true
-                                //     })
+                                //     })showdiff
                                 // });
 
                                 attach_spaces_left(&mut exprlist.children[0], estrings);
@@ -214,7 +215,9 @@ pub fn work_node<'a>(
                     attach_spaces_right(children.last_mut().unwrap(), estrings);
                 }
             }
-            SyntaxElement::Token(_token) => {}
+            SyntaxElement::Token(_token) => {
+                // panic!("{_token:?}")
+            }
         }
         children
     })

@@ -19,7 +19,6 @@ use crate::dprintln;
 use crate::engine::cocci_vs_rs::match_nodes;
 use crate::engine::cocci_vs_rs::BindingValue;
 use crate::engine::cocci_vs_rs::Environment;
-use crate::gprintln;
 use crate::parsing_cocci::ast0::MetaVar;
 use crate::parsing_cocci::ast0::{MetavarName, Snode};
 use crate::parsing_rs::ast_rs::vec_rnode_eq;
