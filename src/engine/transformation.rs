@@ -40,15 +40,6 @@ use crate::{
 
 use super::{cocci_vs_rs::Environment, ctl_cocci::CWitnessTree};
 
-#[pyclass]
-struct LoggingStdout;
-
-#[pymethods]
-impl LoggingStdout {
-    fn write(&self, data: &str) {
-        println!("stdout from python: {:?}", data);
-    }
-}
 // Result because sometimes we get environments with incomplete
 // bindings, in that case we do not want to panix but throw
 // a proper error

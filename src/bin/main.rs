@@ -199,7 +199,7 @@ fn getformattedfile(
         ) {
             Ok(rnode) => rnode,
             Err(_) => {
-                panic!("Cannot parse temporary file.");
+                panic!("Cannot parse temporary file.{}", randrustfile);
             }
         };
         //let formattednode =
