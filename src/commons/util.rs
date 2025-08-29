@@ -82,9 +82,7 @@ macro_rules! debugcocci {
 #[macro_export]
 macro_rules! debugengine {
     ($fmt:expr, $($arg:expr),*) => {
-        if log::log_enabled!(log::Level::Debug)
-
-         {
+        if log::log_enabled!(log::Level::Debug){
             log::debug!("{}", format!($fmt, $($arg),*));
         }
     };
@@ -522,7 +520,6 @@ pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
 pub fn attach_spaces_left(node: &mut Rnode, mut estring: String) {
     let len = node.children.len();
     if len == 0 {
-        //// eprintln!("{} LEFT \"{}\"", node.getunformatted(), estring);
         estring.push_str(&node.wrapper.wspaces.0);
         node.wrapper.wspaces.0 = estring;
     } else {

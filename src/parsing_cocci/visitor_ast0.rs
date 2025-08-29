@@ -125,7 +125,7 @@ pub fn copy_offsets_to_tokens(a: &mut Snode, b: &mut Snode) -> Result<(), ()> {
     pre_process_old_node(&mut btokens);
 
     if !(atokens.len() == btokens.len()) {
-        eprintln!("[INTERNAL ERROR] After conversion of macro token tree to exprlist, the number of tokens differ.\n{:?}-{}\n{:?}-{}",
+        debugcocci!("[INTERNAL ERROR] After conversion of macro token tree to exprlist, the number of tokens differ.\n{:?}-{}\n{:?}-{}",
         atokens, tmp,
         btokens, tmpb);
         return Err(());

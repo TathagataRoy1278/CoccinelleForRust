@@ -17,14 +17,9 @@ type Tag = SyntaxKind;
 fn ttree_to_expr_list(tt: String) -> Option<Rnode> {
     let tt = tt.trim();
     let tt = &tt[1..tt.len() - 1];
-    let wrapped = format!(
-        "fn func() {{
-            fcall({})
-        }}",
-        tt
-    );
+    let wrapped = format!("fn func(){{fcall({})}}", tt);
 
-    let mut rnode = match processrs(&wrapped) {
+    let mut rnode = match processrs(&wrapped, "NONE_TMP_FILE") {
         Ok(node) => node,
         Err(_) => {
             //In this case the macro is not function like
@@ -100,7 +95,7 @@ pub fn copy_offsets_to_tokens(a: &mut Rnode, b: &mut Rnode) -> Result<(), ()> {
     pre_process_old_node(&mut btokens);
 
     if !(atokens.len() == btokens.len()) {
-        eprintln!("[INTERNAL ERROR] After conversion of macro token tree to exprlist, the number of tokens differ.\n Skipping this macro.");
+        debugcocci!("[INTERNAL ERROR] After conversion of macro token tree to exprlist, the number of tokens differ.\n Skipping this macro.",);
         return Err(());
     }
 
@@ -128,18 +123,17 @@ pub fn copy_offsets_to_tokens(a: &mut Rnode, b: &mut Rnode) -> Result<(), ()> {
 
 pub fn work_node<'a>(
     glindex: &LineIndex,
-    wrap_node: &dyn Fn(&LineIndex, SyntaxElement, &dyn Fn(&SyntaxElement) -> Vec<Rnode>) -> Rnode,
+    wrap_node: &dyn Fn(&LineIndex, SyntaxElement, &dyn Fn(&SyntaxElement) -> Option<Vec<Rnode>>) -> Rnode,
     node: SyntaxElement,
     force_no_token_tree: bool,
-) -> Rnode {
-    wrap_node(glindex, node, &|node| -> Vec<Rnode> {
+) -> Option<Rnode> {
+    Some(wrap_node(glindex, node, &|node| -> Option<Vec<Rnode>> {
         let mut children: Vec<Rnode> = vec![];
         let mut estrings: String = String::new();
 
         match node {
             SyntaxElement::Node(node) => {
                 for child in node.children_with_tokens() {
-                    // eprintln!("{estrings:?} {:?}", child.to_string());
                     match child.kind() {
                         Tag::WHITESPACE | Tag::COMMENT => {
                             estrings.push_str(child.to_string().as_str());
@@ -151,7 +145,7 @@ pub fn work_node<'a>(
                                 Some(exprlist) => exprlist,
                                 None => {
                                     //Macros could not be parsed
-                                    let mut rnode = work_node(glindex, wrap_node, child, true);
+                                    let mut rnode = work_node(glindex, wrap_node, child, true)?;
                                     attach_spaces_left(&mut rnode, estrings);
                                     estrings = String::new();
 
@@ -160,8 +154,8 @@ pub fn work_node<'a>(
                                 }
                             };
 
-                            let mut oldnode = work_node(glindex, wrap_node, child, true); //Currently clones for macros
-                                                                                          // oldnode.print_tree();
+                            let mut oldnode = work_node(glindex, wrap_node, child, true)?; //Currently clones for macros
+                                                                                           // oldnode.print_tree();
                             if let Ok(_) = copy_offsets_to_tokens(&mut exprlist, &mut oldnode) {
                                 exprlist.set_pos_from_children();
                                 // exprlist.print_tree();
@@ -187,7 +181,7 @@ pub fn work_node<'a>(
                             }
                         }
                         _ => {
-                            let mut newnode = work_node(glindex, wrap_node, child, false);
+                            let mut newnode = work_node(glindex, wrap_node, child, false)?;
                             if children.len() != 0 {
                                 if estrings.contains("/*COCCIVAR*/") {
                                     //Only in case of this special variable which has been
@@ -211,14 +205,22 @@ pub fn work_node<'a>(
                     }
                 }
                 if !estrings.is_empty() {
-                    //// eprintln!("{} thisRIGHT \"{}\"", children.last_mut().unwrap().getunformatted(), estrings);
-                    attach_spaces_right(children.last_mut().unwrap(), estrings);
+                    if children.is_empty() {
+                        let c = node.children_with_tokens().collect_vec();
+                        assert!(!c.is_empty());
+                        for child in c {
+                            children.push(work_node(glindex, wrap_node, child, false)?);
+                        }
+                        debugcocci!("Could not attach spaces",);
+                    } else {
+                        attach_spaces_right(children.last_mut()?, estrings);
+                    }
                 }
             }
             SyntaxElement::Token(_token) => {
                 // panic!("{_token:?}")
             }
         }
-        children
-    })
+        Some(children)
+    }))
 }

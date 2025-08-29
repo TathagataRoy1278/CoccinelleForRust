@@ -3,6 +3,7 @@ use ra_parser::SyntaxKind;
 
 use crate::commons::info::{ParseInfo, L_BROS, R_BROS};
 use crate::commons::ograph_extended::{EdgeType, Graph, NodeIndex};
+use crate::dprintln;
 use crate::parsing_rs::ast_rs::Rnode;
 use std::fmt::Debug;
 
@@ -133,8 +134,12 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
             (children, false)
         } else {
             //always first element has to be the attribute
-            if children[0].has_kind(&SyntaxKind::ATTR) {
-                return (&children[1..], true);
+            if let Some((ind, _)) = children
+                .iter()
+                .enumerate()
+                .rfind(|(_, child)| child.has_kind(&SyntaxKind::ATTR))
+            {
+                return (&children[ind+1..], true);
             } else {
                 return (children, false);
             }
@@ -236,6 +241,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                             next_paren,
                         ),
                         _ => {
+                            dprintln!("{:?}", children.iter().map(|x| x.getstring()).join(" "));
                             panic!("Pattern does not exist")
                         }
                     }

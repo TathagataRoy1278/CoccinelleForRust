@@ -34,36 +34,39 @@ pub fn fill_wrap(lindex: &LineIndex, node: &SyntaxElement) -> Wrap {
     wrap
 }
 
-pub fn processrswithsemantics(contents: &str, rnode: SyntaxNode) -> Result<Rcode, String> {
+pub fn processrswithsemantics(contents: &str, rnode: SyntaxNode, filename: &str) -> Result<Rcode, String> {
     //TODO put this in ast_rs.rs
     let lindex = LineIndex::new(contents);
 
-    let wrap_node =
-        &|lindex: &LineIndex, node: SyntaxElement, df: &dyn Fn(&SyntaxElement) -> Vec<Rnode>| -> Rnode {
-            let mut wrapped = fill_wrap(&lindex, &node);
-            let mut children = df(&node);
-            let mut kinds = vec![node.kind()];
-            // let mut node = if children.len() == 0 { Some(node) } else { None };
+    let wrap_node = &|lindex: &LineIndex,
+                      node: SyntaxElement,
+                      df: &dyn Fn(&SyntaxElement) -> Option<Vec<Rnode>>|
+     -> Rnode {
+        let mut wrapped = fill_wrap(&lindex, &node);
+        let mut children = df(&node).expect("Could not parse {filename}");
+        let mut kinds = vec![node.kind()];
+        // let mut node = if children.len() == 0 { Some(node) } else { None };
 
-            if children.len() == 1 {
-                let child = children.remove(0);
-                kinds.extend(child.kinds());
+        if children.len() == 1 {
+            let child = children.remove(0);
+            kinds.extend(child.kinds());
 
-                // node = child.astnode;
-                children = child.children;
-                wrapped.wspaces = child.wrapper.wspaces;
-            }
+            // node = child.astnode;
+            children = child.children;
+            wrapped.wspaces = child.wrapper.wspaces;
+        }
 
-            let rnode = Rnode::new(
-                wrapped,
-                Some(node), //Change this to SyntaxElement
-                kinds,
-                children,
-            );
+        let rnode = Rnode::new(
+            wrapped,
+            Some(node), //Change this to SyntaxElement
+            kinds,
+            children,
+        );
 
-            rnode
-        };
-    let rnode = work_node(&lindex, wrap_node, SyntaxElement::Node(rnode), false);
+        rnode
+    };
+    let rnode = work_node(&lindex, wrap_node, SyntaxElement::Node(rnode), false)
+        .expect(&format!("Could not transform {filename};"));
     Ok(split_into_fns(rnode))
 }
 
@@ -172,7 +175,9 @@ pub fn split_into_fns(rnode: Rnode) -> Rcode {
     }
 }
 
-pub fn processrs(contents: &str) -> Result<Rcode, String> {
+pub fn processrs(contents: &str, filename: &str) -> Result<Rcode, String> {
+    // dbg!(contents);
+    // dprintln!("{}", Backtrace::sorce_capture());
     //TODO put this in ast_rs.rs
     let lindex = LineIndex::new(contents);
     let parse = SourceFile::parse(contents, EDITION);
@@ -209,35 +214,38 @@ pub fn processrs(contents: &str) -> Result<Rcode, String> {
     }
     let root = parse.syntax_node();
 
-    let wrap_node =
-        &|lineindex: &LineIndex, node: SyntaxElement, df: &dyn Fn(&SyntaxElement) -> Vec<Rnode>| -> Rnode {
-            let mut wrapped = fill_wrap(lineindex, &node);
-            let mut children = df(&node);
-            let mut kinds = vec![node.kind()];
-            let mut node = if children.len() == 0 { Some(node) } else { None };
+    let wrap_node = &|lineindex: &LineIndex,
+                      node: SyntaxElement,
+                      df: &dyn Fn(&SyntaxElement) -> Option<Vec<Rnode>>|
+     -> Rnode {
+        let mut wrapped = fill_wrap(lineindex, &node);
+        let mut children = df(&node).expect(&format!("Could not parse {filename}"));
+        let mut kinds = vec![node.kind()];
+        let mut node = if children.len() == 0 { Some(node) } else { None };
 
-            if children.len() == 1 {
-                let child = children.remove(0);
-                kinds.extend(child.kinds());
+        if children.len() == 1 {
+            let child = children.remove(0);
+            kinds.extend(child.kinds());
 
-                node = child.astnode;
-                children = child.children;
-                wrapped.wspaces = child.wrapper.wspaces;
-            }
+            node = child.astnode;
+            children = child.children;
+            wrapped.wspaces = child.wrapper.wspaces;
+        }
 
-            let rnode = Rnode::new(
-                wrapped, node, //Change this to SyntaxElement
-                kinds, children,
-            );
-            // if rnode.kind() == SyntaxKind::EXPR_STMT && rnode.children.len() == 1 {
-            //     rnode.children.remove(0)
-            // } else {
-            //     rnode
-            // }
-            rnode
-        };
+        let rnode = Rnode::new(
+            wrapped, node, //Change this to SyntaxElement
+            kinds, children,
+        );
+        // if rnode.kind() == SyntaxKind::EXPR_STMT && rnode.children.len() == 1 {
+        //     rnode.children.remove(0)
+        // } else {
+        //     rnode
+        // }
+        rnode
+    };
 
-    let rnode = work_node(&lindex, wrap_node, SyntaxElement::Node(root), false);
+    let rnode = work_node(&lindex, wrap_node, SyntaxElement::Node(root), false)
+        .expect(&format!("Could not parse {filename}"));
     // rnode.print_tree();
     Ok(split_into_fns(rnode))
 }

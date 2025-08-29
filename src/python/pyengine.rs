@@ -10,7 +10,10 @@ pub fn init_python<'py>(path: &str) -> Py<PyDict> {
     pyo3::prepare_freethreaded_python();
 
     let module: PyResult<Py<PyDict>> = Python::with_gil(|py| {
-        // Our custom module
+        // This is the global dictionary which contains our custom definitions from
+        // coccinelle.py as well as any .py files imported by the user
+        // For the .py file it is first put as an element in a tmp dict
+        // then is updated
         let gdict = PyDict::new(py);
 
         let path = Path::new(path);
@@ -30,15 +33,17 @@ pub fn init_python<'py>(path: &str) -> Py<PyDict> {
             tmp.set_item("g", &gdict).unwrap();
             tmp.set_item("m", &module).unwrap();
 
-            let cocci_py_code = include_str!("coccinelle.py");
-
-            py.run(
-                &CString::from_str(cocci_py_code).expect("Could not load coccinelle.py"),
-                Some(&tmp),
-                Some(&tmp),
-            )?;
+            py.run(c_str!("g.update(m.__dict__)"), None, Some(&tmp))
+                .expect("Could not init python code");
         }
 
+        let cocci_py_code = include_str!("coccinelle.py");
+
+        py.run(
+            &CString::from_str(cocci_py_code).expect("Could not load coccinelle.py"),
+            None,
+            Some(&gdict),
+        )?;
         return Ok(gdict.unbind());
     });
 

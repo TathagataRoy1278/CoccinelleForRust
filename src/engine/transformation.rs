@@ -10,7 +10,7 @@ use std::{
 use itertools::Itertools;
 use pyo3::{
     prelude::*,
-    types::{PyAnyMethods, PyDict, PyList, PyMapping},
+    types::{PyAnyMethods, PyDict, PyList},
     PyResult, Python,
 };
 
@@ -226,6 +226,7 @@ fn remove_foreign_bindings(forests: &mut Vec<Vec<Vec<Vec<Environment>>>>, rule: 
 }
 
 pub fn transformrnodes(
+    filename: &str,
     rules: &Vec<Rule>,
     rnodes: Rcode,
     debug: bool,
@@ -338,12 +339,11 @@ except Exception as e:
                             }
                         }
 
-                        dict.update(localdict.downcast::<PyMapping>()?)
-                            .expect("Could not load localdict into global dict");
                         // debugcocci!("Using globals - {dict:?} and locals - {localdict:?}",);
+                        // dprintln!("globals - \n{:?}", dict.keys());
+                        // gprintln!("locals - {:?}", localdict);
                         let _ = py.run(python_code, Some(&dict), Some(&localdict));
                         let localvars = localdict.get_item("res")?.expect("Could not find localvars.");
-                        // eprintln!("locals - {:?}", localvars);
                         let localdict = localvars.downcast::<PyDict>()?;
                         let errors = localdict.get_item("error")?.expect("Could not get errors.");
 
@@ -442,7 +442,11 @@ except Exception as e:
                     acc
                 });
 
-                transformed_code = match processrs(&transformedstring) {
+                // dbg!(&transformedstring);
+                transformed_code = match processrs(
+                    &transformedstring,
+                    &format!("{filename}_rule{rulename}", rulename = rule.name),
+                ) {
                     Ok(node) => node,
                     Err(errors) => {
                         return Err(ParseError::RULEERROR(
@@ -470,12 +474,22 @@ except Exception as e:
 }
 
 pub fn transformfile(
+    filename: &str,
     args: &CoccinelleForRust,
     rules: &Vec<Rule>,
     rustcode: String,
     pydict: &mut Option<Py<PyDict>>,
 ) -> Result<Rcode, ParseError> {
-    let parsedrnode = processrs(&rustcode);
+    let parsedrnode = processrs(&rustcode, filename);
+    debugcocci!(
+        "Rnode - {:?}",
+        parsedrnode
+            .as_ref()
+            .unwrap()
+            .0
+            .iter()
+            .for_each(|x| x.print_tree())
+    );
     let transformedcode = match parsedrnode {
         Ok(node) => node,
         Err(errors) => {
@@ -519,6 +533,7 @@ pub fn transformfile(
     }
 
     return transformrnodes(
+        filename,
         rules,
         transformedcode,
         args.verbose_ctl_engine,
@@ -528,6 +543,7 @@ pub fn transformfile(
 }
 
 pub fn transformfile_with_types(
+    filename: &str,
     args: &CoccinelleForRust,
     rules: &Vec<Rule>,
     node: Rcode,
@@ -570,6 +586,7 @@ pub fn transformfile_with_types(
     }
 
     return transformrnodes(
+        filename,
         rules,
         transformedcode,
         args.verbose_ctl_engine,

@@ -23,6 +23,7 @@ impl<'a> TransformTest<'a> {
 
         let (rules, _, _, _) = process_cocci(&patchstring);
         let transformedcode = transformation::transformfile(
+            rsfile,
             &CoccinelleForRust::parse_from(vec!["cfr", "--coccifile", "dummy1", "dummy2"]),
             &rules,
             rustcode,
@@ -30,7 +31,7 @@ impl<'a> TransformTest<'a> {
         )
         .ok()
         .unwrap();
-        let rnode = processrs(&get_rcode(&transformedcode)).unwrap();
+        let rnode = processrs(&get_rcode(&transformedcode), rsfile).unwrap();
         return rnode;
     }
 
@@ -39,7 +40,7 @@ impl<'a> TransformTest<'a> {
         println!("Outfile:- {}", out.getstring());
         let expected = fs::read_to_string(format!("{}{}", &self.prefix, expectedfile))
             .expect("This should not be empty.");
-        let rnode = processrs(&expected).unwrap();
+        let rnode = processrs(&expected, &expected).unwrap();
         return rnode.eq(&out);
     }
 }

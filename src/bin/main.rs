@@ -46,13 +46,19 @@ fn init_logger(args: &CoccinelleForRust) {
         .init();
 }
 
-pub fn adjustformat(node1: &mut Rnode, node2: &Rnode, mut line: Option<usize>) -> Option<usize> {
+pub fn adjustformat(
+    node1: &mut Rnode,
+    node2: &Rnode,
+    mut line: Option<usize>,
+    any_changes: &mut bool,
+) -> Option<usize> {
     // if line.is_some() {
     // // eprintln!("{:?}", line);
     // // eprintln!("{} here", node1.getunformatted());
     // }
 
     if node1.wrapper.wspaces.0.contains("/*COCCIVAR*/") {
+        *any_changes = true;
         node1.wrapper.wspaces = node2.wrapper.wspaces.clone();
         line = Some(node1.wrapper.info.sline);
     }
@@ -68,7 +74,7 @@ pub fn adjustformat(node1: &mut Rnode, node2: &Rnode, mut line: Option<usize>) -
             //     line = None;
             // }
         });
-        line = adjustformat(childa, &childb, line);
+        line = adjustformat(childa, &childb, line, any_changes);
         if line.is_some() {
             if preva.is_some() {
                 attach_spaces_right(preva.unwrap(), prev_space.clone());
@@ -187,7 +193,10 @@ fn getformattedfile(
         //if fcommand.spawn().expect("rustfmt failed").wait().is_err() {
         //  // eprintln!("Formatting failed.");
         //}
-        let formattednode = match processrs(&fs::read_to_string(&randrustfile).expect("Could not read")) {
+        let formattednode = match processrs(
+            &fs::read_to_string(&randrustfile).expect("Could not read"),
+            randrustfile,
+        ) {
             Ok(rnode) => rnode,
             Err(_) => {
                 panic!("Cannot parse temporary file.");
@@ -198,7 +207,7 @@ fn getformattedfile(
 
         // eprintln!("Formatted - {}", formattednode.getstring());
         transformedcode.0.iter_mut().enumerate().for_each(|(i, rnode)| {
-            adjustformat(rnode, &formattednode.0[i], None);
+            adjustformat(rnode, &formattednode.0[i], None, &mut true);
         });
         randrustfile = randfile.path().to_str().expect("Cannot get temporary file.");
         transformedcode.writetotmpnamedfile(&randrustfile);
@@ -334,7 +343,7 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                 );
                 let file_id = id.file_id(&db);
                 let path = vfs.file_path(file_id);
-                eprintln!("{:#?}    {}", target_paths, path);
+                // eprintln!("{:#?}    {}", target_paths, path);
 
                 if target_paths.iter().any(|pp| path.as_path().unwrap().eq(pp)) {
                     let hirfd = HirFileId::FileId(id);
@@ -346,15 +355,20 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                         "Could not read file",
                         targetpath.to_str().unwrap()
                     ));
-                    let mut rcode = processrswithsemantics(&rcode, rootnode)
+                    let mut rcode = processrswithsemantics(&rcode, rootnode, targetpath.to_str().unwrap())
                         .expect("Could not make Rnode with Semantics Types Enabled.");
                     let hircrate: ra_ide::Crate = krate.into();
                     rcode
                         .0
                         .iter_mut()
                         .for_each(|rnode| set_types(rnode, &semantics, &db, hircrate));
-                    let transformedcode =
-                        transformation::transformfile_with_types(args, &rules, rcode, &mut pydict);
+                    let transformedcode = transformation::transformfile_with_types(
+                        targetpath.to_str().unwrap(),
+                        args,
+                        &rules,
+                        rcode,
+                        &mut pydict,
+                    );
                     let mut transformedcode = match transformedcode {
                         Ok(node) => node,
                         Err(error) => {
@@ -394,7 +408,8 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
             // // eprintln!("{:?}", files_tmp);
             // rules[0].patch.minus.print_tree();
 
-            let transformedcode = transformation::transformfile(args, &rules, rcode, &mut pymodule);
+            let transformedcode =
+                transformation::transformfile(&targetpath, args, &rules, rcode, &mut pymodule);
             let mut transformedcode = match transformedcode {
                 Ok(node) => node,
                 Err(error) => {

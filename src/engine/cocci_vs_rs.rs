@@ -29,6 +29,32 @@ pub enum BindingValue {
     VecRnode(Vec<Rc<Rnode>>), // VecRnodes(Vec<Rc<Rnode>>),
 }
 
+pub fn to_vec_rnode_string(rnodes: &Vec<Rc<Rnode>>) -> Vec<String> {
+    let (start, end) = (
+        if rnodes[0].has_kind(&SyntaxKind::COMMA) {
+            1
+        } else {
+            0
+        },
+        (if rnodes[rnodes.len() - 1].has_kind(&SyntaxKind::COMMA) {
+            rnodes.len() - 1
+        } else {
+            rnodes.len()
+        }),
+    );
+
+    rnodes[start..end]
+        .iter()
+        .filter_map(|rnode| {
+            if rnode.has_kind(&SyntaxKind::COMMA) {
+                None
+            } else {
+                Some(rnode.getstring())
+            }
+        })
+        .collect_vec()
+}
+
 impl BindingValue {
     pub fn to_string(&self) -> String {
         return match self {
@@ -37,22 +63,7 @@ impl BindingValue {
             BindingValue::VecRnode(rnodes) => match rnodes.len() {
                 0 => return String::new(),
                 1 => return rnodes[0].to_string(),
-                _ => {
-                    let (start, end) = (
-                        if rnodes[0].has_kind(&SyntaxKind::COMMA) {
-                            1
-                        } else {
-                            0
-                        },
-                        (if rnodes[rnodes.len() - 1].has_kind(&SyntaxKind::COMMA) {
-                            rnodes.len() - 1
-                        } else {
-                            rnodes.len()
-                        }),
-                    );
-
-                    rnodes[start..end].iter().map(|rnode| rnode.getstring()).join("")
-                }
+                _ => to_vec_rnode_string(rnodes).join(" "),
             },
         };
     }
@@ -62,27 +73,7 @@ impl BindingValue {
             BindingValue::VecRnode(rnodes) => match rnodes.len() {
                 0 => return Some(vec![String::new()]),
                 1 => return Some(vec![rnodes[0].to_string()]),
-                _ => {
-                    let (start, end) = (
-                        if rnodes[0].has_kind(&SyntaxKind::COMMA) {
-                            1
-                        } else {
-                            0
-                        },
-                        (if rnodes[rnodes.len() - 1].has_kind(&SyntaxKind::COMMA) {
-                            rnodes.len() - 1
-                        } else {
-                            rnodes.len()
-                        }),
-                    );
-
-                    Some(
-                        rnodes[start..end]
-                            .iter()
-                            .map(|rnode| rnode.getstring())
-                            .collect_vec(),
-                    )
-                }
+                _ => Some(to_vec_rnode_string(rnodes)),
             },
             _ => None,
         };
