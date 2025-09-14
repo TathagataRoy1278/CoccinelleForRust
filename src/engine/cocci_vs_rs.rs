@@ -532,6 +532,8 @@ pub fn match_nodes(
     nodeb: &Rnode,
     inherited_environments: &Vec<&Environment>,
 ) -> Vec<Environment> {
+    // eprintln!("Comparing {:?} and {}", nodea.kind, nodeb.getstring());
+
     let looper = Looper::new(tokenf);
     let mut ienv = Environment::new();
     // ienv.addbindings(&inherited_environments.iter().collect_vec());

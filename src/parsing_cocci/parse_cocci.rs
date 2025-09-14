@@ -8,21 +8,16 @@ use crate::{
     commons::{
         info::{Modkind, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START},
         util::{self, attach_pluses_back, attach_pluses_front, collecttree, range_in, worksnode},
-    },
-    ctl::{
+    }, ctl::{
         ctl_ast::{GenericCtl, GenericSubst},
         ctl_engine::{Pred, Subs},
         wrapper_ctl::make_ctl_simple,
-    },
-    debugcocci,
-    engine::ctl_cocci::{BoundValue, Predicate},
-    parsing_cocci::{
+    }, debugcocci, engine::ctl_cocci::{BoundValue, Predicate}, parsing_cocci::{
         ast0::{wrap_root, FakeData, Mcodekind, RuleType, SnodeMutRef},
         disjunctions::{expand_disj, resolve_snodes},
         lexer::CocciLexer,
         smpl_grammar::{DisjBranch, PatchBody},
-    },
-    smpl_grammar,
+    }, smpl_grammar
 };
 
 use super::{
@@ -1163,10 +1158,13 @@ fn buildrule(
             let n_snodes = expanded.into_iter()
                 .map(|(raw, mut oinfo)| {
                     // eprintln!("nsoinfo - {:?}", oinfo);
+                    // wraps in fn
                     let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "minus");
+                    // dprintln!("jail - {wrapped:?}");
                     let mut snode = wrap_root(&wrapped)
                         .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
                     oinfo.update_all(ono, 0);
+                    // dprintln!("oinfo {oinfo:?}");
                     // panic!("{}", snode.getstring());
                     oinfo.dots.iter().for_each(|d| {
                         debugcocci!("Dot insertion initiated.",);

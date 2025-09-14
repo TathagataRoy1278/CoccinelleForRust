@@ -521,8 +521,15 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let mut arglist = vec![];
             let mut curr_ctl: Option<Box<CTL>> = None;
             let mut curr_argslen = 0;
+            let mut skip_comma_child = false;
             for i in (0..snode.children.len()).rev() {
                 let arg = &snode.children[i];
+
+                if arg.has_kind(&SyntaxKind::COMMA) && skip_comma_child {
+                    skip_comma_child = false;
+                    continue;
+                }
+
                 let prev_child = if i < (snode.children.len() - 1) {
                     Some(&snode.children[i + 1])
                 } else {
@@ -548,6 +555,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                     // Pushed accumulated ctl
                     if let Some(ctl) = curr_ctl {
+                        // By priority the right comma is skipped
                         if prev_child.is_some_and(|x| x.has_kind(&SyntaxKind::COMMA)) {
                             // removing the comma
                             // This should make the comma be absorbed by the exrplist
@@ -565,6 +573,11 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                                 }
                             };
                             arglist.push(ArgListElem::Arg(no_comma, curr_argslen - 1));
+                            curr_argslen = 0;
+                        } else if i > 0 && *(&snode.children[i - 1].has_kind(&SyntaxKind::COMMA)) {
+                            // If there is no comma on the right side but we still need to consume one comma
+                            skip_comma_child = true;
+                            arglist.push(ArgListElem::Arg(ctl, curr_argslen));
                             curr_argslen = 0;
                         } else {
                             arglist.push(ArgListElem::Arg(ctl, curr_argslen));

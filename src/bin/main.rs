@@ -20,12 +20,17 @@ use ra_load_cargo::{load_workspace, LoadCargoConfig, ProcMacroServerChoice};
 use ra_project_model::{CargoConfig, ProjectManifest, ProjectWorkspace, RustLibSource};
 use ra_vfs::AbsPathBuf;
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
+use rayon::ThreadPoolBuilder;
 use std::fs::{canonicalize, DirEntry};
 use std::io;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::{fs, path::Path, process::exit};
+
+pub struct RunInfo {
+    pub files_changed: usize,
+}
 
 fn init_logger(args: &CoccinelleForRust) {
     let mut options = String::new();
@@ -119,7 +124,8 @@ fn getformattedfile(
         .suffix(&std::process::id().to_string())
         .tempfile_in(dirpath)
         .expect("Cannot create temporary file.");
-    let mut randrustfile = randfile.path().to_str().expect("Cannot get temporary file.");
+    let randfile = randfile.into_temp_path();
+    let mut randrustfile = randfile.to_str().unwrap();
 
     // In all cases, write the transformed code to a file so we can diff
     //VERY IMPORTANT :-
@@ -209,7 +215,7 @@ fn getformattedfile(
         transformedcode.0.iter_mut().enumerate().for_each(|(i, rnode)| {
             adjustformat(rnode, &formattednode.0[i], None, &mut true);
         });
-        randrustfile = randfile.path().to_str().expect("Cannot get temporary file.");
+        randrustfile = randfile.to_str().expect("Cannot get temporary file.");
         transformedcode.writetotmpnamedfile(&randrustfile);
     }
 
@@ -232,13 +238,25 @@ fn getformattedfile(
     (formatted, diffed)
 }
 
-fn showdiff(args: &CoccinelleForRust, transformedcode: &mut Rcode, targetpath: &str, hasstars: bool) {
+fn showdiff(
+    args: &CoccinelleForRust,
+    transformedcode: &mut Rcode,
+    targetpath: &str,
+    hasstars: bool,
+) -> Option<()> {
     let (data, diff) = getformattedfile(&args, transformedcode, &targetpath);
+    let mut ret = None;
     if !hasstars {
         if !args.suppress_diff {
             if !diff.is_empty() {
                 println!("{}", diff);
             }
+        }
+
+        if diff.is_empty() {
+            ret = None;
+        } else {
+            ret = Some(());
         }
 
         if args.apply {
@@ -260,6 +278,16 @@ fn showdiff(args: &CoccinelleForRust, transformedcode: &mut Rcode, targetpath: &
             }
         }
     }
+
+    return ret;
+}
+
+pub fn init_parallel() {
+    ThreadPoolBuilder::new()
+        .thread_name(|i| format!("rayon-{i:02}"))
+        .stack_size(8 * 1024 * 1024) // 8 MiB
+        .build_global()
+        .expect("build rayon pool");
 }
 
 fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
@@ -267,6 +295,7 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
 
     //Running this once in to check if the patch is valid
     let (_, needs_types, _, _) = process_cocci(&patchstring);
+    let mut runinfo = RunInfo { files_changed: 0 };
 
     if needs_types {
         let (rules, _, _, hasscripts) = process_cocci(&patchstring);
@@ -349,7 +378,6 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                     let hirfd = HirFileId::FileId(id);
                     let rootnode = semantics.parse_or_expand(hirfd);
 
-                    println!("rootnode - {}", rootnode.to_string());
                     let rcode = fs::read_to_string(&targetpath).expect(&format!(
                         "{} {}",
                         "Could not read file",
@@ -383,12 +411,13 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                             return;
                         }
                     };
-                    showdiff(args, &mut transformedcode, targetpath.to_str().unwrap(), false);
+                    showdiff(args, &mut transformedcode, targetpath.to_str().unwrap(), false)
+                        .map(|_| runinfo.files_changed += 1);
                 }
             }
         }
     } else {
-        let transform = |targetpath: &String| {
+        let transform = &mut |targetpath: &String| -> Option<()> {
             if args.verbose {
                 eprintln!("Processing {}", targetpath);
             }
@@ -421,18 +450,31 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                         }
                     }
                     println!("Failed to transform {}", targetpath);
-                    return;
+                    return None;
                 }
             };
-            showdiff(args, &mut transformedcode, targetpath, hasstars);
+            showdiff(args, &mut transformedcode, targetpath, hasstars)
         };
 
         if !args.no_parallel {
-            files.par_iter().for_each(transform);
+            init_parallel();
+            runinfo.files_changed = files
+                .par_iter()
+                .map(|file| if transform(file).is_some() { 1 } else { 0 })
+                .sum();
         } else {
-            files.iter().for_each(transform);
+            runinfo.files_changed = files
+                .iter()
+                .map(|file| if transform(file).is_some() { 1 } else { 0 })
+                .sum();
         }
     }
+
+    print_run_info(runinfo);
+}
+
+fn print_run_info(runinfo: RunInfo) {
+    eprintln!("Files changed : {}", runinfo.files_changed);
 }
 
 fn makechecks(args: &CoccinelleForRust) {
@@ -487,331 +529,6 @@ fn visit_dirs(dir: &Path, ignore: &str, cb: &mut dyn FnMut(&DirEntry)) -> io::Re
     }
     Ok(())
 }
-
-// fn transform_prog(tree: CWitnessTree, rnode: &mut Rnode) {
-//     // let bindings = vec![];
-//     fn aux(tree: &CWitnessTree, mut env: Environment) -> (Environment, Vec<Modifiers>) {
-//         match tree {
-//             GenericWitnessTree::Wit(noden, subst, _, rtree) => {
-//                 let mut mods = vec![];
-//                 let mut mbindings = vec![];
-
-//                 for m in subst {
-//                     match m {
-//                         GenericSubst::Subst(mvar, val) => match val {
-//                             SubOrMod::Sub(rnode) => {
-//                                 mbindings.push(MetavarBinding::from_subs(
-//                                     mvar.clone(),
-//                                     rnode.clone(),
-//                                     false,
-//                                 ));
-//                                 //rnode here is an Rc<> so only the reference is copied
-//                             }
-//                             SubOrMod::Mod(snodes, modifs) => mods.push(modifs),
-//                         },
-//                         GenericSubst::NegSubst(mvar, val) => match val {
-//                             SubOrMod::Sub(rnode) => mbindings.push(MetavarBinding::from_subs(
-//                                 mvar.clone(),
-//                                 rnode.clone(),
-//                                 true,
-//                             )),
-//                             SubOrMod::Mod(snodes, modifs) => {
-//                                 panic!("There shouldnt be mods in NegSubst")
-//                             }
-//                         },
-//                     }
-//                 }
-//                 if mbindings.len() != 0 {
-//                     assert_eq!(mods.len(), 0);
-
-//                     env.addbindings(&mbindings.iter().collect_vec());
-//                     todo!()
-//                 } else {
-//                     panic!("Should not come here");
-//                 }
-//             }
-//             GenericWitnessTree::NegWit(wit) => aux(wit, env),
-//         }
-//     }
-
-//     // let bindings =
-// }
-
-// fn _transform(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
-//     fn aux(wit: &CWitnessTree) -> Vec<Environment> {
-//         let mut genvs = vec![];
-//         let mut cenv = Environment::new();
-//         match wit {
-//             GenericWitnessTree::Wit(_state, subs, _, witforest) => {
-//                 for sub in subs {
-//                     match sub.borrow() {
-//                         GenericSubst::Subst(mvar, value) => match value {
-//                             BoundValue::Sub(node) => cenv.addbinding(MetavarBinding {
-//                                 metavarinfo: mvar.clone(),
-//                                 value: BindingValue::Rnode(node.clone()),
-//                                 neg: false,
-//                             }),
-
-//                             BoundValue::Mod(modif) => {
-//                                 cenv.modifiers.add_modifs(modif.clone());
-//                             }
-//                             BoundValue::Label(_) => {}
-//                             BoundValue::Paren(_) => todo!(),
-//                             Bound
-//                         },
-//                         GenericSubst::NegSubst(_, _) => panic!(),
-//                     }
-//                 }
-
-//                 if witforest.is_empty() {
-//                     genvs.push(cenv);
-//                 } else {
-//                     for tree in witforest {
-//                         let envs = aux(tree);
-//                         //joining the envs
-//                         envs.into_iter().for_each(|env| {
-//                             let mut cenv = cenv.clone();
-//                             cenv.add(env);
-//                             genvs.push(cenv);
-//                         })
-//                     }
-//                 }
-//             }
-//             GenericWitnessTree::NegWit(_) => {}
-//         }
-//         return genvs;
-//     }
-
-//     for tree in trees {
-//         //tree is one of the changes
-//         for wit in tree {
-//             let envs = aux(wit);
-//             envs.into_iter().for_each(|env| {
-//                 transformation::transform(rnode, &env);
-//             });
-//         }
-//     }
-// }
-
-// fn transform(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
-//     let mut modifiers = Modifiers { pluses: vec![], minuses: vec![] };
-//     let mut env = Environment::new();
-
-//     fn aux(wits: &Vec<CWitnessTree>) -> Vec<Environment> {
-//         for wit in wits {
-//             let mut env = Environment::new();
-//             match wit {
-//                 GenericWitnessTree::Wit(node, subs, _, wit) => {
-//                     for sub in subs {
-//                         match sub {
-//                             GenericSubst::Subst(mvar, val) => match val {
-//                                 SubOrMod::Sub(sub) => {
-//                                     env.addbinding(MetavarBinding {
-//                                         metavarinfo: mvar.clone(),
-//                                         rnode: sub.clone(),
-//                                         neg: false,
-//                                     });
-//                                 }
-//                                 SubOrMod::Mod(_, modif) => {
-//                                     //once modifiers are reached, there are no
-//                                     //more substitutions after that
-//                                     //Should I put an assertion
-//                                     env.modifiers.add_modifs(modif.clone());
-//                                 }
-//                             },
-//                             GenericSubst::NegSubst(_, _) => {
-//                                 panic!(
-//                                     "Negative Subs here has no meaning because we are transforming"
-//                                 )
-//                             }
-//                         }
-//                         let nenv = aux(wit);
-//                         env.add(nenv);
-//                     }
-//                     return env;
-//                 }
-//                 GenericWitnessTree::NegWit(_) => {
-//                     panic!("It does not make sense for the last witness to have negative substitutions")
-//                 }
-//             }
-//         }
-//         todo!()
-//     }
-
-//     for tree in trees {
-//         //tree is one of the changes
-//         for wit in tree {
-//             let env = aux(wit);
-//         }
-//     }
-// }
-
-// fn transform_old(trees: &Vec<Vec<CWitnessTree>>, rnode: &mut Rnode) {
-//     for tree in trees {
-//         //tree is one of the changes
-//         for wit in tree {
-//             match wit {
-//                 GenericWitnessTree::Wit(_, wits, _, _) => {
-//                     for wit in wits {
-//                         match wit {
-//                             GenericSubst::Subst(mvar, subs) => match subs {
-//                                 SubOrMod::Sub(_) => panic!(
-//                                     "I do not have the strength today to implement substitutions"
-//                                 ),
-//                                 SubOrMod::Mod(_, mods) => {
-//                                     let mut env = Environment::new();
-//                                     env.modifiers = mods.clone();
-//                                     transformation::transform(rnode, &env);
-//                                 }
-//                             },
-//                             GenericSubst::NegSubst(_, _) => todo!(),
-//                         }
-//                     }
-//                 }
-//                 GenericWitnessTree::NegWit(_) => todo!(),
-//             }
-//         }
-//     }
-// }
-
-fn _run_test(_args: &CoccinelleForRust) {
-    // let contents = fs::read_to_string(&args.coccifile).unwrap();
-    // let mut snodes = getstmtlist(&processcocci(&contents).0.remove(0).patch.minus).clone().children;
-    // let st = snodes.clone();
-    // // // eprintln!("{:?}", snode.kind());
-    // let s1 = snodes.remove(0);
-    // let s2 = s1.clone();
-    // // let s2 = snodes.remove(0);
-    // // let arg = args.dots.split("...");
-    // // let s = arg.collect_vec();
-    // // let (s1, s2) = (s[0], s[1]);
-    // // let s1 = vec![];
-    // // let s2 = vec![];
-
-    // // let s1 = parse_stmts_snode(s1);
-    // // let s2 = parse_stmts_snode(s2);
-    // // s1_ & AX A[ !(s1 V s2) U s2]
-    // let p1_modif = GeneircCtl::Pred(Predicate::Match(s1.clone(), Modif::<Snode>::Modif(s1.clone())));
-    // let p2_modif = C![Pred, Predicate::Match(s2.clone(), Modif::<Snode>::Modif(s2.clone()))];
-    // let p1_unmodif = C![Pred, Predicate::Match(s1.clone(), Modif::<Snode>::Control)];
-    // let p2_unmodif = C![Pred, Predicate::Match(s2.clone(), Modif::<Snode>::Control)];
-    // let e1 = GenericCtl::Exists(true, MetavarName::create_v(), Box::new(p1_modif.clone()));
-    // // let e1 = p1_modif.clone();
-    // // let e2 = GenericCtl::Exists(true, MetavarName::create_pv(), Box::new(p2.clone()));
-    // // let e1 = p1.clone();
-    // let e2 = p2_unmodif.clone();
-
-    // // let f1 = GenericCtl::And(Strict, (Box::new(p1.clone()), Box::new(p2.clone())));
-    // let yy1 = if s1.wrapper.is_modded {
-    //     // eprintln!("modif");
-    //     p1_modif.clone()
-    // } else {
-    //     p1_modif.clone()
-    // };
-
-    // let yy2 = GenericCtl::Exists(true, MetavarName::create_v(), Box::new(p2_modif.clone()));
-    // let t0 = GenericCtl::Or(Box::new(yy1), Box::new(p2_unmodif.clone()));
-    // let t1 = C![Not, t0.clone()];
-    // // let t1 = GenericCtl::Exists(true, MetavarName::create_v(), Box::new(t1.clone()));
-    // // let ctl = C![AU, Direction::Forward, Strict::Strict, C![Pred, p1], C![Pred, p2]];
-    // let t2 = C![AU, Forward, Strict, t1.clone(), yy2];
-    // // let t2 = C![AU, Forward, Strict, t1.clone(), p2_unmodif.clone()];
-    // let t3 = GenericCtl::AX(Forward, Strict, Box::new(t2.clone()));
-    // let t4 = GenericCtl::And(Strict, Box::new(e1.clone()), Box::new(t3.clone()));
-    // let t5 = GenericCtl::Exists(true, MetavarName::create_v(), Box::new(t4.clone()));
-
-    // let rfile = fs::read_to_string(&args.targetpath).unwrap();
-    // let mut rnode = processrs_old(&rfile).unwrap();
-    // let mut rnodes = vec![rnode];
-    // let flow = ast_to_flow(&rnodes);
-
-    // if args.show_cfg {
-    //     show_cfg(&flow);
-    // }
-
-    // if args.show_ctl {
-    //     let a = make_ctl_simple(st);
-    //     // eprintln!("CTL - {}", a);
-    // }
-    // // make_graphviz(&flow, "/home/troy/tmp/tmp.gviz");
-    // // flow.nodes().iter().for_each(|x| {
-    // //     if !flow.node(*x).data().is_dummy() {
-    // //         eprint!(
-    // //             "{}:{:?} - {:?}",
-    // //             x.0,
-    // //             flow.node(*x).data().rnode().kind(),
-    // //             flow.node(*x).data().rnode().getstring()
-    // //         );
-    // //     } else {
-    // //         eprint!("{} - DummyNode", x.0);
-    // //     }
-
-    // //     // eprintln!(" : succs - {:?} | preds - {:?}", flow.successors(*x), flow.predecessors(*x));
-    // // });
-
-    // let res = processctl(&t4, &flow, &vec![]);
-    // if res.len() > 0 {
-    //     res.iter().for_each(|(x, _, witf)| {
-    //         if flow.node(*x).data().is_dummy() {
-    //             // eprintln!("{} -> dummy", x.to_usize());
-    //             return;
-    //         }
-    //         // eprintln!("witf - {:?}", witf);
-    //         // eprintln!("{} -> {}", x.to_usize(), flow.node(*x).data().rnode().getstring())
-    //     });
-    // }
-    // let trees = res.into_iter().map(|(_, _, wit)| wit).collect_vec();
-    // transform(trees, &mut rnodes[0]);
-    // // // eprintln!("transformed - {}", rnodes[0].getstring());
-    // showdiff(args, &mut rnodes[0], &args.targetpath, false);
-    // // let _ = res.iter().map(|(x, _, _)| {
-    // //     // eprintln!("{} -> {:?}", x.to_usize(), flow.node(*x).data().rnode().getstring());
-    // // });
-}
-
-// fn run(args: &CoccinelleForRust) {
-//     let contents = fs::read_to_string(&args.coccifile).unwrap();
-//     let rules = processcocci(&contents).0;
-//     let snode = if rules.len() > 1 { todo!() } else { getstmtlist(&rules[0].patch.minus) };
-//     // let mut snodes = getstmtlist(&processcocci(&contents).0.remove(0).patch.minus).clone().children;
-//     // let st = snodes.clone();
-
-//     let rfile = fs::read_to_string(&args.targetpath).unwrap();
-//     let rnodes = processrs(&rfile).unwrap();
-
-//     //Notice how we use vec![x] to wrap each function
-//     let mut rnodes = rnodes.0.into_iter().map(|x| vec![x]).collect_vec();
-
-//     // let rnodes = rnodes.into_iter()
-//     let flows = asts_to_flow(&rnodes);
-
-//     let a = make_ctl_simple(snode, false);
-
-//     if args.show_cfg {
-//         coccinelleforrust::commons::util::show_cfg(&flows[0]);
-//     }
-
-//     if args.show_ctl {
-//         // eprintln!("CTL - {}", a);
-//     }
-
-//     let mut trees = vec![];
-//     for flow in flows.iter() {
-//         let res = processctl(&a, flow, &vec![]);
-//         // eprintln!("Churno - {:?}", res);
-//         trees.push(res.into_iter().map(|(_, _, tree)| tree).collect_vec());
-//     }
-
-//     for (i, tree) in trees.iter().enumerate() {
-//         // eprintln!("TREE - {:#?}", tree);
-//         transform(tree, &mut rnodes[i][0]);
-//     }
-
-//     for rnode in rnodes {
-//         // eprintln!("{}", rnode[0].getstring());
-//     }
-//     // make_graphviz(&flow, "/home/troy/tmp/tmp.gviz");
-// }
 
 fn main() {
     let args = CoccinelleForRust::parse();
