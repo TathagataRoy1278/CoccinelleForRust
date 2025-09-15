@@ -1,2 +1,9 @@
 Fix dots obv
     -... not working properly. Find out what is happening. Im not sure, what does not work. Ughh I forgot what does not work
+
+Benchmatk for seeing changes in rustc
+pos metavars
+rerun python metavar
+const
+
+There are tmp files which are not being removed
