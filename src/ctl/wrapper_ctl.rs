@@ -86,6 +86,25 @@ fn is_metavar_or_arglist(prev_node: &Snode) -> bool {
         || prev_node.has_kind(&SyntaxKind::ARG_LIST)
 }
 
+fn paren_matches(kind1: &SyntaxKind, kind2: &SyntaxKind) -> bool {
+    let a1 = L_BROS.iter().find(|x| *x==kind1);
+    let b1 = R_BROS.iter().find(|x| *x==kind2);
+
+    if let (Some(a1), Some(b1)) = (a1, b1) {
+        match (*a1, *b1) {
+            (SyntaxKind::L_PAREN, SyntaxKind::R_PAREN) => return true,
+            (SyntaxKind::L_ANGLE, SyntaxKind::R_ANGLE) => return true,
+            (SyntaxKind::L_CURLY, SyntaxKind::R_CURLY) => return true,
+            (SyntaxKind::L_BRACK, SyntaxKind::R_BRACK) => return true,
+            _ => return false
+        }
+    }
+    else {
+        return false;
+    }
+
+}
+
 pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(MetavarName, usize)>) -> CTL {
     fn get_kind_pred(ctl: Box<CTL>, kind: &Vec<SyntaxKind>, prev_is_mvar: bool) -> Box<CTL> {
         let kind_pred = Box::new(CTL::Pred(Predicate::Kind(kind.clone(), prev_is_mvar)));
@@ -102,10 +121,11 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
     ) -> Box<CTL> {
         // The parent_kinds is not required for dots children
         // So it is okay to set any value
+        dprintln!("{}", dots.getstring());
         assert_eq!(dots.children.len(), 2, "[INTERNAL ERROR] Dots have not been processed or grouped properly. Check pnode and mnode assimilation code.");
         let kinds1 = &dots.children[0].kinds()[0];
         let kinds2 = &dots.children[1].kinds()[0];
-        if L_BROS.contains(kinds1) || R_BROS.contains(kinds2) {
+        if paren_matches(kinds1, kinds2) {
             let a2 = aux!(&dots.children[1], attach_end, false, ln, freevars); // }
             let tmp = Box::new(CTL::Pred(Predicate::AfterNode(dots.wrapper.is_modded))).and(a2.ax()); // After & AX(})
             let tmp = Box::new(CTL::Exists(true, MetavarName::create_v(), tmp));
@@ -385,6 +405,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 nextctl
             } else {
                 let dots = handle_dots(snode, attach_end, prev_is_mvar, ln, freevars);
+                dprintln!("{}", dots);
                 dots
             }
         } else if snode.is_disj {
@@ -521,8 +542,15 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let mut arglist = vec![];
             let mut curr_ctl: Option<Box<CTL>> = None;
             let mut curr_argslen = 0;
+            let mut skip_comma_child = false;
             for i in (0..snode.children.len()).rev() {
                 let arg = &snode.children[i];
+
+                if arg.has_kind(&SyntaxKind::COMMA) && skip_comma_child {
+                    skip_comma_child = false;
+                    continue;
+                }
+
                 let prev_child = if i < (snode.children.len() - 1) {
                     Some(&snode.children[i + 1])
                 } else {
@@ -548,6 +576,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
 
                     // Pushed accumulated ctl
                     if let Some(ctl) = curr_ctl {
+                        // By priority the right comma is skipped
                         if prev_child.is_some_and(|x| x.has_kind(&SyntaxKind::COMMA)) {
                             // removing the comma
                             // This should make the comma be absorbed by the exrplist
@@ -565,6 +594,11 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                                 }
                             };
                             arglist.push(ArgListElem::Arg(no_comma, curr_argslen - 1));
+                            curr_argslen = 0;
+                        } else if i > 0 && *(&snode.children[i - 1].has_kind(&SyntaxKind::COMMA)) {
+                            // If there is no comma on the right side but we still need to consume one comma
+                            skip_comma_child = true;
+                            arglist.push(ArgListElem::Arg(ctl, curr_argslen));
                             curr_argslen = 0;
                         } else {
                             arglist.push(ArgListElem::Arg(ctl, curr_argslen));

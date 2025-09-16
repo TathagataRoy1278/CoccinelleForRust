@@ -195,7 +195,9 @@ pub fn expand_disj((_bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(Stri
 
                     let offset = if st.is_empty() { 0 } else { 1 };
 
+                    // dprintln!("updating - {:?} {:?}", new_b, (&new_oinfo, st.len(), offset));
                     new_oinfo.update_all(st.len(), offset);
+                    // dprintln!("updated - {:?}", (&new_oinfo, st.len(), offset));
 
                     let (mut sti, mut oinfo) = (st.clone(), oinfo.clone());
 
@@ -212,6 +214,7 @@ pub fn expand_disj((_bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(Stri
                     new.push((sti, oinfo));
                 }
             }
+            // dprintln!("new oinfo - {:?}", new);
             return new;
         })
 }
@@ -224,10 +227,12 @@ fn split_disj(node: &mut DisjElem, dno: &mut usize) -> Vec<(String, OInfo)> {
     node.set_dno(adno);
 
     let branches = node.as_disj_mut();
+    // dprintln!("{branches:?}");
     branches
         .iter_mut()
         .enumerate()
         .flat_map(|(bno, mut branch)| {
+            // dprintln!("{branch:?}");
             let mut bs: Vec<(String, OInfo)> = expand_disj(&mut branch, dno);
             bs.iter_mut().for_each(|(st, oinfo)| {
                 // *st =
@@ -235,10 +240,13 @@ fn split_disj(node: &mut DisjElem, dno: &mut usize) -> Vec<(String, OInfo)> {
                 // the indices in the AST always begin from the non-white characters
                 // Is that racism?
                 let s = st.trim_end().len() - st.trim().len();
+                let branch_len = st.trim_end().len() - s;//no trim
+                // dprintln!("===================st {:?} {:?}", st, s);
                 if st.trim().len() != 0 {
                     // Using trim_end because spaces are attached before
-                    debugcocci!("Found disjunction, expanding: {} - {:?}", st, st.trim_end().len());
-                    oinfo.add_dinfo(((adno, bno), (s, s + st.trim_end().len())));
+
+                    debugcocci!("Found disjunction, expanding: {} - {}, {:?}", st, s, branch_len);
+                    oinfo.add_dinfo(((adno, bno), (s, s + branch_len)));
                 } else {
                     oinfo.add_dinfo(((adno, bno), (s, s)));
                 }
@@ -384,7 +392,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
                     (start, end) = (Some(ind), Some(ind + 1));
                     break;
                 } else if range_in(info, pos) {
-                    // inside
+                    // disj inside node
                     if child.children.is_empty() && is_empty_branch {
                         start = Some(ind);
                         end = Some(ind);
@@ -394,6 +402,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
                         return;
                     }
                 } else {
+                    // node fully inside disj
                     // assert!(is_empty_branch);
                     if is_empty_branch {
                         let mut disj = Snode::make_disj(vec![], did.0);
