@@ -1460,14 +1460,14 @@ pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
         for error in errors {
             let lindex = lindex.line_col(error.range().start());
 
-            // To Note:
-            // Skipping the next error is a hack to be able to parse
-            // fn func(param) { ... } as the compiler needs param to have
-            // type specified but the [Rust CFG] https://github.com/rust-lang/rust-analyzer/blob/master/crates/syntax/rust.ungram
-            // for param without type. This is for accomodating the parameter
-            // metavariable in the semantic patch. This will cause problems
-            // when someone actually makes this mistake and param is not a metavar
-            // Have to find a more elegant solution to this
+        // To Note:
+        // Skipping the next error is a hack to be able to parse
+        // fn func(param) { ... } as the compiler needs param to have
+        // type specified but the [Rust CFG] https://github.com/rust-lang/rust-analyzer/blob/master/crates/syntax/rust.ungram
+        // for param without type. This is for accomodating the parameter
+        // metavariable in the semantic patch. This will cause problems
+        // when someone actually makes this mistake and param is not a metavar
+        // Have to find a more elegant solution to this
 
             if error.to_string().contains("missing type for function parameter") {
                 break;
