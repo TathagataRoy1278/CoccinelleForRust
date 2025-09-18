@@ -174,6 +174,18 @@ pub fn getfiltered<'a>(mvars: Vec<&MetaVar>, environments: &'a Vec<Environment>)
         .collect_vec();
 }
 
+pub fn merge_env(envs: Vec<Environment>) -> Environment {
+    envs.into_iter().fold(Environment::new(), |mut acc, env| {
+        for binding in env.bindings {
+            if !acc.bindings.contains(&binding) {
+                acc.bindings.push(binding);
+            }
+        }
+        // acc.modifiers.add_modifs(env.modifiers);
+        acc
+    })
+}
+
 pub fn save_bindings<'a>(
     saved_bindings: &mut Vec<Environment>,
     forests: Vec<Vec<Vec<Vec<Environment>>>>,
@@ -187,6 +199,7 @@ pub fn save_bindings<'a>(
                 // A witness -> A bunch of environments
                 // Bindings from one ctl formulae can generate more than one environments
                 // in the same place in the code because of disjunctions
+                let mut tmp_envs = vec![];
                 for env in witness {
                     // What about duplicates?
                     if env.bindings.iter().any(|binding| {
@@ -196,9 +209,11 @@ pub fn save_bindings<'a>(
                     }) {
                         // Checking if any variable present in `env` that is present in rule.usedafter
                         // if yes, we add that whole env to saved bindings
-                        saved_bindings.push(env.clone());
+                        tmp_envs.push(env.clone());
                     }
                 }
+
+                saved_bindings.push(merge_env(tmp_envs));
             }
         }
     }

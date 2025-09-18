@@ -404,10 +404,10 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                             match error {
                                 TARGETERROR(msg, _) => eprintln!("{}", msg),
                                 RULEERROR(msg, error, _) => {
-                                    println!("Transformation Error at rule {} : {}", msg, error)
+                                    eprintln!("Transformation Error at rule {} : {}", msg, error)
                                 }
                             }
-                            println!("Failed to transform {}", targetpath.to_str().unwrap());
+                            eprintln!("Failed to transform {}", targetpath.to_str().unwrap());
                             return;
                         }
                     };
@@ -446,10 +446,10 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                     match error {
                         TARGETERROR(msg, _) => eprintln!("{}", msg),
                         RULEERROR(msg, error, _) => {
-                            println!("Transformation Error at rule {} : {}", msg, error)
+                            eprintln!("Transformation Error at rule {} : {}", msg, error)
                         }
                     }
-                    println!("Failed to transform {}", targetpath);
+                    eprintln!("Failed to transform {}", targetpath);
                     return None;
                 }
             };
