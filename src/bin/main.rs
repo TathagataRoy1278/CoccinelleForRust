@@ -144,37 +144,67 @@ fn getformattedfile(
 
         // Core command is in a separate binding so it stays alive. The others
         // are just references to it.
+        
+        // Check if rustfmt is available in PATH
+        let rustfmt_available = Command::new("rustfmt")
+            .arg("--version")
+            .output()
+            .map(|output| output.status.success())
+            .unwrap_or(false);
 
         let output: Output;
-        let mut core_command = Command::new("rustup");
-        if let Some(fmtconfig_path) = &cfr.rustfmt_config {
-            let fmtconfp = format!("--config-path {}", fmtconfig_path.as_str());
-            output = core_command
-                .arg("run")
-                .arg("nightly")
-                .arg("--")
-                .arg("rustfmt")
-                .arg(&randrustfile)
-                .arg("--edition")
-                .arg("2021")
-                .arg("--skip-children")
-                .arg("--unstable-features")
-                .arg(fmtconfp)
-                .output()
-                .expect("rustfmt failed");
+        if rustfmt_available {
+            // Use rustfmt directly from PATH
+            let mut core_command = Command::new("rustfmt");
+            if let Some(fmtconfig_path) = &cfr.rustfmt_config {
+                output = core_command
+                    .arg(&randrustfile)
+                    .arg("--edition")
+                    .arg("2021")
+                    .arg("--config-path")
+                    .arg(fmtconfig_path.as_str())
+                    .output()
+                    .expect("rustfmt failed");
+            } else {
+                output = core_command
+                    .arg(&randrustfile)
+                    .arg("--edition")
+                    .arg("2021")
+                    .output()
+                    .expect("rustfmt failed");
+            }
         } else {
-            output = core_command
-                .arg("run")
-                .arg("nightly")
-                .arg("--")
-                .arg("rustfmt")
-                .arg(&randrustfile)
-                .arg("--edition")
-                .arg("2021")
-                .arg("--skip-children")
-                .arg("--unstable-features")
-                .output()
-                .expect("rustfmt failed");
+            // Fall back to rustup run nightly -- rustfmt
+            let mut core_command = Command::new("rustup");
+            if let Some(fmtconfig_path) = &cfr.rustfmt_config {
+                let fmtconfp = format!("--config-path {}", fmtconfig_path.as_str());
+                output = core_command
+                    .arg("run")
+                    .arg("nightly")
+                    .arg("--")
+                    .arg("rustfmt")
+                    .arg(&randrustfile)
+                    .arg("--edition")
+                    .arg("2021")
+                    .arg("--skip-children")
+                    .arg("--unstable-features")
+                    .arg(fmtconfp)
+                    .output()
+                    .expect("rustfmt failed");
+            } else {
+                output = core_command
+                    .arg("run")
+                    .arg("nightly")
+                    .arg("--")
+                    .arg("rustfmt")
+                    .arg(&randrustfile)
+                    .arg("--edition")
+                    .arg("2021")
+                    .arg("--skip-children")
+                    .arg("--unstable-features")
+                    .output()
+                    .expect("rustfmt failed");
+            }
         }
 
         if !output.status.success() {
