@@ -3,7 +3,7 @@ use ra_parser::SyntaxKind;
 
 use crate::commons::info::{ParseInfo, L_BROS, R_BROS};
 use crate::commons::ograph_extended::{EdgeType, Graph, NodeIndex};
-use crate::dprintln;
+// use crate::dprintln;
 use crate::parsing_rs::ast_rs::Rnode;
 use std::fmt::Debug;
 
@@ -241,7 +241,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                             next_paren,
                         ),
                         _ => {
-                            dprintln!("{:?}", children.iter().map(|x| x.getstring()).join(" "));
+                            // dprintln!("{:?}", children.iter().map(|x| x.getstring()).join(" "));
                             panic!("Pattern does not exist")
                         }
                     }

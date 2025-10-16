@@ -157,7 +157,7 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             let dots = match dots {
                 Dots::Dots(_) => Snode::make_dots(Mcodekind::Context(vec![], vec![]), (pos, pos + 1)),
                 Dots::MDots(_) => Snode::make_dots(Mcodekind::Minus(vec![]), (pos, pos + 1)),
-                Dots::CDots(_) => Snode::make_comma_dots(Mcodekind::Context(vec![], vec![]), (pos, pos+1)),
+                Dots::CDots(_) => Snode::make_comma_dots(Mcodekind::Context(vec![], vec![]), (pos, pos + 1)),
             };
             node.children.insert(index, dots);
             return true;
@@ -371,7 +371,6 @@ impl Patch {
                 pinfo.cstart = x.children[0].wrapper.info.pos_info.cstart;
                 pinfo.cend = x.children[0].wrapper.info.pos_info.cend;
                 pinfo.offset = x.children[0].wrapper.info.pos_info.offset;
-
             }
         };
 
@@ -922,7 +921,6 @@ fn group_dots_and_rev(snode: &Snode) -> Snode {
 //     out.children = nchildren;
 //     out
 // }
-
 
 pub fn handlemods(block: &Vec<&str>) -> (String, String) {
     let mut plusbuf = String::new();

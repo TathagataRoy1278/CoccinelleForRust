@@ -113,12 +113,14 @@ fn getformattedfile(
     transformedcode: &mut Rcode,
     targetpath: &str,
 ) -> (String, String) {
-    //// eprintln!("Dealing with - {}", targetpath);
+    // Gets random file
+    // Writes unformatted code to that file
+    // formats the code
 
     let tp = std::path::Path::new(targetpath);
     let parent = tp.parent().unwrap_or(std::path::Path::new("/tmp"));
 
-    //-let randrustfile = format!("{}/tmp{}.rs", parent.display(), rng.gen::<u32>());
+    
     let dirpath = parent.to_str().expect("Cannot get directory");
     let randfile = tempfile::Builder::new()
         .suffix(&std::process::id().to_string())

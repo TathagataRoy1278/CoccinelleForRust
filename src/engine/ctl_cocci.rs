@@ -1151,7 +1151,7 @@ pub fn get_arglists<'a>(flow: &'a Rflow<'a>) -> Vec<NodeIndex> {
         let node = flow.get_node(*i);
         match node.data().rnode() {
             Some(rnode) => {
-                if rnode.has_kind(&SyntaxKind::ARG_LIST) {
+                if rnode.has_kind(&SyntaxKind::ARG_LIST) || rnode.has_kind(&SyntaxKind::PARAM_LIST) {
                     acc.push(*i);
                 }
             }
