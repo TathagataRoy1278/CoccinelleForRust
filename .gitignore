@@ -2,7 +2,6 @@
 **/target
 
 /src/bin/test.rs
-/Cargo.lock
 
 /.vscode
 /.idea
