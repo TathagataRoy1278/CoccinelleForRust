@@ -1,0 +1,410 @@
+================================================================================
+COCCINELLEFORRUST EXAMPLES GUIDE - TALKS DIRECTORY
+================================================================================
+
+This guide explains each example in the talks/ directory based on the actual
+.cocci files in the repository. We will be applying the cocci files on the
+stratisd repository. There is not specific reason it was chosen. We automate
+various patches during the development of stratisd, thus before each example
+we do a make command to get to the specific commit where that semantic patch
+is valid.
+
+NOTE: The examples are organized to demonstrate progressive complexity and
+various semantic patch patterns.
+
+================================================================================
+DIRECTORY STRUCTURE
+================================================================================
+
+examples/
+├── eg1.cocci
+├── eg2.cocci
+├── eg3.cocci
+├── format_strings
+└── [additional examples]
+
+Each .cocci file has a corresponding .rs file showing the input code.
+
+================================================================================
+EXAMPLE 1 (eg1.cocci) - SIMPLE METHOD CALL REPLACEMENT
+================================================================================
+
+PURPOSE: Basic pattern matching and replacement
+
+DESCRIPTION: A very simple semantic patch to just change the name of a function
+call
+
+SEMANTIC PATCH CONTENT:
+
+@@
+expression f;
+@@
+
+- f.do_something()
++ f.do_something_else()
+
+EXPLANATION:
+- Declares metavariable 'f' of type 'expression'
+- Finds all expressions where any identifier calls do_something()
+- Replaces with do_something_else()
+
+WHAT IT MATCHES:
+    data.do_something()     →  data.do_something_else()
+    obj.do_something()      →  obj.do_something_else()
+    self.do_something()     →  self.do_something_else()
+
+USE CASE:
+- Simple API renames
+- Method migration
+- Basic refactoring
+
+HOW TO USE:
+
+cd examples/
+cfr --cocci-file eg0.cocci eg0.rs
+
+USE CASE:
+- Simple API renames
+- Method migration
+- Basic refactoring
+
+
+NOTE:
+eg0.rs is a fake rust file which contains many instances of do_something().
+It has been used to show what kind of file cfr would likely be used on.
+However this is a very simple change which can probably be done with regex.
+We move on to more complex examples below.
+
+
+
+================================================================================
+EXAMPLE 2 (eg1.cocci) - FUNCTION ARGUMENT TRANSFORMATION
+================================================================================
+
+*NOTE*- Before trying this example run
+
+		git submodule update --init --recursive
+
+		To be able to see the changes on the stratisd repo
+	
+
+PURPOSE: Modify function call arguments
+
+DESCRIPTION: This was an actual commit in the stratisd repository :
+
+	commit 66adc8e17940fcd71a2435ca108960abc698cc40 (HEAD)
+	Author: Bryan Gurney <bgurney@redhat.com>
+	Date: Thu Aug 24 15:28:47 2023 -0400
+	Remove useless .into_inter() calls
+
+SEMANTIC PATCH CONTENT:
+
+@@
+expression x, y;
+@@
+- x.extend(y.into_iter())
++ x.extend(y)
+
+EXPLANATION:
+- Declares metavariable 'x' and 'y' of type expression. This means that these
+  metavariables will be bound to the first occurance of an expression which
+  matches the context or in this case minus lines.
+- Finds all expressions where any calls that look like x.extend(y.into_iter())
+- Replaces with x.extend(y)
+
+WHAT IT MATCHES:
+    data.extend(y.into_iter())     →  data.extend(y)
+    array_list.extend(elements.into_iter())     →  array_list.extend(elements)
+	list.extend(context.elements.into_iter())     →  list.extend(context.elements)
+
+NOTE:
+- The '+' and '-' characters which signify the removal and addition of the lines
+always have to be present as the first character of a line.
+- This only does a syntactic matching, not semantic. So you can add whatever you
+want in the + lines but you have to make sure that it makes logical sense. For
+example you could do +x.extend(y()) and cfr would happily make that change, and
+if there is only rule in your semantic patch it will not even throw an error.
+- This semantic patch is simple enough to be done with regex.
+
+HOW TO RUN:
+
+cd examples/
+make eg1 # This brings the stratisd to the commit where this spatch makes sense
+cfr --cocci-file eg1.cocci stratisd
+
+KEY LEARNING:
+- Multiple metavariables of same type
+- Expression metavariables preserve complex expressions
+- Parameter reordering
+
+>TODO: ADD example for context code<
+
+================================================================================
+EXAMPLE 3 (eg2.cocci) - MULTIPLE RULES AND CONTEXT
+================================================================================
+
+PURPOSE: Use multiple rules to perform more complex tasks.
+
+*NOTE* This is based on the folowing commit
+
+commit 04ca6c70026d1fa16f0a29d7fea0a5bf63e76f2a (HEAD)
+Author: Bryan Gurney <bgurney@redhat.com>
+Date: Thu Jan 9 12:08:15 2025 -0500
+Stop using local array for test_grow_physical write_block
+
+SEMANTIC PATCH CONTENT:
+
+@find@
+expression y1, y2;
+identifier i;
+@@
+
+-let i = &[y1; y2];
++let i = vec![y1; y2].into_boxed_slice();
+
+@replace@
+identifier find.i;
+@@
+
+-f.write_all(i).unwrap()
++f.write_all(&i).unwrap()
+
+EXPLANATION:
+- 'find' and 'replace' are the names of the two rules
+- 'replace' has "inherited" variables from find.
+- The first rule, find, finds(duh!) and binds identifiers and expressions to i,
+  y1 and y2. More specifically it records all declarations of a static array
+  and converts it into to be defined in the heap
+- The second rule, replace, goes around the current function(Fun Facr: Cfr works
+  at a function level) and finds the place where i is written somewhere. Since
+  the second rule inherits from the first rule, it will match only the code that
+  matches with the same metavariables that was inherited from the first rule.
+- This is just one way to write this semantic patch. One could also use '...' to
+  write it.
+
+WHAT IT DOES:
+
+- let write_block = &[0; 512_000];
++ let write_block = vec![0; 512_000].into_boxed_slice();
+
+//some other code
+
+- f.write_all(write_block).unwrap();
++ f.write_all(&write_block).unwrap();
+
+USE CASE:
+- Moving arrays which are too large to fit in the stack to the heap
+
+HOW TO RUN:
+cd examples/
+make eg2
+cfr --cocci-file eg2.cocci stratisd
+
+KEY LEARNING:
+- Using Multiple rules
+- Using inherited variables
+
+================================================================================
+EXAMPLE 5 (eg5.cocci) - DISJUNCTION (MULTIPLE ALTERNATIVES)
+================================================================================
+
+PURPOSE: Match multiple patterns with single replacement
+
+PATCH CONTENT:
+@@
+identifier obj;
+expression e;
+@@
+(
+- obj.method1(e)
+|
+- obj.method2(e)
+|
+- obj.method3(e)
+)
++ obj.unified_method(e)
+
+EXPLANATION:
+- '|' creates alternatives (disjunction)
+- Matches any of the three method calls
+- All get replaced with same new method
+
+WHAT IT MATCHES:
+obj.method1(x)  →  obj.unified_method(x)
+obj.method2(x)  →  obj.unified_method(x)
+obj.method3(x)  →  obj.unified_method(x)
+
+USE CASE:
+- API consolidation (multiple methods → single method)
+- Deprecating multiple old functions
+- Standardizing diverse patterns
+
+>TODO: Files need to be created<
+HOW TO RUN:
+coccinelleforrust --cocci-file talks/eg5.cocci talks/eg5.rs
+
+KEY LEARNING:
+- Disjunction syntax with |
+- Multiple patterns, single replacement
+- Efficient refactoring of alternatives
+
+<TODO
+- Add example for format_strings. Take from kangrejos25 slides 
+- Add type examples. Note: Types has not been tested in a while, so we will add
+those examples at the very end
+>
+
+================================================================================
+COMMON PATTERNS ACROSS EXAMPLES
+================================================================================
+
+1. IDENTIFIER METAVARIABLES
+   - Match: variables, functions, types, modules
+   - Syntax: identifier name;
+
+2. EXPRESSION METAVARIABLES
+   - Match: any expression (literals, calls, operations)
+   - Syntax: expression e;
+
+3. DOTS (...)
+   - Match: zero or more statements
+   - Used to ignore surrounding code
+
+4. CONTEXT LINES
+   - Lines without - or + must be present
+   - Provide specificity to avoid false matches
+
+5. TRANSFORMATION OPERATORS
+   - Minus (-): remove this line
+   - Plus (+): add this line
+   - Context: must exist, unchanged
+
+================================================================================
+TIPS FOR USING THESE EXAMPLES
+================================================================================
+
+1. READ THE .cocci FILE FIRST
+   - Understand what pattern it's trying to match
+   - Identify metavariables and their types
+
+2. EXAMINE THE RUST FILES
+   - See what code will be matched
+   - Predict what the output should be
+
+3. RUN WITHOUT --apply
+   - Preview changes first
+   - Verify matches are correct
+
+5. MODIFY AND EXPERIMENT
+   - Copy examples and tweak them
+   - Try different metavariable types
+   - Add more context or remove it
+
+6. CHECK THE DIFF
+   - Compare before/after carefully
+   - Ensure no unintended changes
+
+================================================================================
+TROUBLESHOOTING EXAMPLES
+================================================================================
+
+EXAMPLE DOESN'T MATCH:
+- Check metavariable types (identifier vs expression)
+- Verify context lines match exactly
+- Simplify pattern and add complexity gradually
+
+TOO MANY MATCHES:
+- Add more context lines
+- Be more specific with metavariable types
+- Use nested patterns
+
+FORMATTING ISSUES:
+- Use --suppress-formatting to debug
+- Check if rustfmt is installed
+- Verify .rustfmt.toml if present
+
+SYNTAX ERRORS:
+- Check @@ separators
+- Verify metavariable declarations before second @@
+- Ensure - and + are at line start
+
+================================================================================
+EXTENDING THE EXAMPLES
+================================================================================
+
+Try creating variations:
+
+FROM eg1.cocci:
+@@
+identifier x, y;
+@@
+- x.old_method(y)
++ x.new_method(y)
+
+FROM eg3.cocci:
+@@
+identifier func;
+@@
+  fn func() {
+    ...
++   println!("Exiting function");
+  }
+
+FROM eg5.cocci:
+Add more alternatives:
+|
+- obj.method4(e)
+
+================================================================================
+RELATED EXAMPLES
+================================================================================
+
+CHECK THESE DIRECTORIES FOR MORE:
+- examples/ - Toy examples
+- examples/stratisd/ - Real-world large-scale example
+
+COMPARE WITH:
+- Original Coccinelle examples (for C code)
+- See differences in Rust-specific patterns
+
+================================================================================
+QUICK REFERENCE CARD
+================================================================================
+
+METAVARIABLES:
+identifier x;      // names
+expression e;      // any expression
+type T;            // types
+statement s;       // statements
+
+OPERATORS:
+-                  // remove
++                  // add
+...                // wildcard
+|                  // or (disjunction)
+
+STRUCTURE:
+@@
+declarations
+@@
+pattern
+
+RUN:
+coccinelleforrust --cocci-file FILE.cocci TARGET.rs
+
+FLAGS:
+--apply            // modify in place
+--debug            // show matching
+--verbose          // show files
+--suppress-diff    // no diff output
+
+================================================================================
+END OF EXAMPLES GUIDE
+================================================================================
+
+For more information:
+- Read the full user guide (earlier in this conversation)
+- Check examples/stratisd/ for large-scale real-world usage
+- Visit: https://gitlab.inria.fr/coccinelle/coccinelleforrust
+
+Happy pattern matching!
