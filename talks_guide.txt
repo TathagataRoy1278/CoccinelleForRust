@@ -9,9 +9,15 @@ various patches during the development of stratisd, thus before each example
 we do a make command to get to the specific commit where that semantic patch
 is valid.
 
-NOTE: The examples are organized to demonstrate progressive complexity and
-various semantic patch patterns.
-
+NOTE: 
+-  The examples are organized to demonstrate progressive complexity and
+   various semantic patch patterns.
+-  The commands just *show* the changes, to apply them use the --apply
+   flag. But it is suggested to first view them before using --apply.
+-  Some formatting may not be what is expected due to various reasons
+   like macros and ambiguous spacing decisions, so it is a good idea
+   to run `cargo fmt` or `rustfmt` if the formatting is not what is
+   exactly needed. This mainly refers to extra spaces.
 ================================================================================
 DIRECTORY STRUCTURE
 ================================================================================
@@ -82,10 +88,8 @@ EXAMPLE 2 (eg1.cocci) - FUNCTION ARGUMENT TRANSFORMATION
 ================================================================================
 
 *NOTE*- Before trying this example run
-
-		git submodule update --init --recursive
-
-		To be able to see the changes on the stratisd repo
+		  git submodule update --init --recursive
+    	  To be able to see the changes on the stratisd repo
 	
 
 PURPOSE: Modify function call arguments
@@ -96,6 +100,8 @@ DESCRIPTION: This was an actual commit in the stratisd repository :
 	Author: Bryan Gurney <bgurney@redhat.com>
 	Date: Thu Aug 24 15:28:47 2023 -0400
 	Remove useless .into_inter() calls
+   
+   and we are trying to automate this patch using coccinelleforrust
 
 SEMANTIC PATCH CONTENT:
 
@@ -112,9 +118,9 @@ EXPLANATION:
 - Finds all expressions where any calls that look like x.extend(y.into_iter())
 - Replaces with x.extend(y)
 
-WHAT IT MATCHES:
-    data.extend(y.into_iter())     →  data.extend(y)
-    array_list.extend(elements.into_iter())     →  array_list.extend(elements)
+EXAMPLES OF WHAT IT MATCHES:
+   data.extend(y.into_iter())                    →  data.extend(y)
+   array_list.extend(elements.into_iter())       →  array_list.extend(elements)
 	list.extend(context.elements.into_iter())     →  list.extend(context.elements)
 
 NOTE:
@@ -137,20 +143,29 @@ KEY LEARNING:
 - Expression metavariables preserve complex expressions
 - Parameter reordering
 
->TODO: ADD example for context code<
+>TODO: ADD example for context code. That is semantic patches which dont have only
+'+' and '-' code<
 
 ================================================================================
 EXAMPLE 3 (eg2.cocci) - MULTIPLE RULES AND CONTEXT
 ================================================================================
 
+IMPORTANT: This example does not work completely as it involves working with
+           macros, but it finds the places where changes need to be made and
+           the final touchups can be done manually as it rustc will throw a
+           compilation error. This error is minor in this case and explained
+           bellow. We are still working on full macro support.
+
 PURPOSE: Use multiple rules to perform more complex tasks.
 
-*NOTE* This is based on the folowing commit
+*NOTE* - This is based on the folowing commit
 
-commit 04ca6c70026d1fa16f0a29d7fea0a5bf63e76f2a (HEAD)
-Author: Bryan Gurney <bgurney@redhat.com>
-Date: Thu Jan 9 12:08:15 2025 -0500
-Stop using local array for test_grow_physical write_block
+   commit 04ca6c70026d1fa16f0a29d7fea0a5bf63e76f2a (HEAD)
+   Author: Bryan Gurney <bgurney@redhat.com>
+   Date: Thu Jan 9 12:08:15 2025 -0500
+   Stop using local array for test_grow_physical write_block
+
+   We try to automate this patch with coccinelleforrust.
 
 SEMANTIC PATCH CONTENT:
 
@@ -170,15 +185,18 @@ identifier find.i;
 +f.write_all(&i).unwrap()
 
 EXPLANATION:
-- 'find' and 'replace' are the names of the two rules
-- 'replace' has "inherited" variables from find.
+- 'find' and 'replace' are the names of the two rules, and can be replaced with
+   anything
+- The rule named 'replace' has 'inherited' variables from rule find. This is done
+  as `expression find.i`.
 - The first rule, find, finds(duh!) and binds identifiers and expressions to i,
   y1 and y2. More specifically it records all declarations of a static array
   and converts it into to be defined in the heap
-- The second rule, replace, goes around the current function(Fun Facr: Cfr works
+- The second rule, replace, goes around the current function(Important: Cfr works
   at a function level) and finds the place where i is written somewhere. Since
   the second rule inherits from the first rule, it will match only the code that
-  matches with the same metavariables that was inherited from the first rule.
+  matches with the same metavariables that was inherited from the first rule. It
+  will do this for every matching pair of (x, y)
 - This is just one way to write this semantic patch. One could also use '...' to
   write it.
 
@@ -199,6 +217,27 @@ HOW TO RUN:
 cd examples/
 make eg2
 cfr --cocci-file eg2.cocci stratisd
+
+ISSUES:
+The output of the operation will be
+
+
+-            let write_buf = &[8u8; SECTOR_SIZE];
++            let write_buf = vec![y1; y2].into_boxed_slice();
+
+instead of
+
+
+-            let write_buf = &[8u8; SECTOR_SIZE];
++            let write_buf = vec![8u8; SECTOR_SIZE].into_boxed_slice();
+
+
+This happens because though cfr can bind to y1 and y2 to 8u8 and SECTOR_SIZE
+respectively, it cannot transform the vec![] like because the compilation stage
+at which cfr works, it does not unroll the vectors and y1 and y2 just look like
+tokens. This is one of the many 'problems' with macros, which we are working to
+fix asap!
+
 
 KEY LEARNING:
 - Using Multiple rules
