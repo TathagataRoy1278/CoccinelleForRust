@@ -328,124 +328,125 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
     let mut runinfo = RunInfo { files_changed: 0 };
 
     if needs_types {
-        let (rules, _, _, hasscripts) = process_cocci(&patchstring);
+        todo!("Type Inference based transformations not yet implemented.");
+        // let (rules, _, _, hasscripts) = process_cocci(&patchstring);
 
-        let mut pydict = if hasscripts {
-            Some(init_python(&args.import_pyfile))
-        } else {
-            None
-        };
+        // let mut pydict = if hasscripts {
+        //     Some(init_python(&args.import_pyfile))
+        // } else {
+        //     None
+        // };
 
-        let target_paths = files.iter().map(|x| PathBuf::from(x.clone())).collect_vec();
-        let targetpath = &target_paths[0]; //Just taking one file. I am assuming all files must be in the same cargo project
-        let root = targetpath
-            .ancestors()
-            .find(|p| p.file_name().and_then(|s| s.to_str()) == Some("src"))
-            .and_then(|p| p.parent().map(Path::to_path_buf))
-            .expect("Could not find the source directory for the file to transform.");
+        // let target_paths = files.iter().map(|x| PathBuf::from(x.clone())).collect_vec();
+        // let targetpath = &target_paths[0]; //Just taking one file. I am assuming all files must be in the same cargo project
+        // let root = targetpath
+        //     .ancestors()
+        //     .find(|p| p.file_name().and_then(|s| s.to_str()) == Some("src"))
+        //     .and_then(|p| p.parent().map(Path::to_path_buf))
+        //     .expect("Could not find the source directory for the file to transform.");
 
-        let manifest = ProjectManifest::discover_single(&AbsPathBuf::assert_utf8(root))
-            .expect("Could not get manifest.");
+        // let manifest = ProjectManifest::discover_single(&AbsPathBuf::assert_utf8(root))
+        //     .expect("Could not get manifest.");
 
-        // 2. Configure Cargo to include the Rust sysroot and all targets
-        let cargo_config = CargoConfig {
-            sysroot: Some(RustLibSource::Discover),
-            all_targets: true,
-            ..Default::default()
-        };
+        // // 2. Configure Cargo to include the Rust sysroot and all targets
+        // let cargo_config = CargoConfig {
+        //     sysroot: Some(RustLibSource::Discover),
+        //     all_targets: true,
+        //     ..Default::default()
+        // };
 
-        // 3. Load project metadata (does not run build scripts yet)
-        let workspace =
-            ProjectWorkspace::load(manifest, &cargo_config, &|_| {}).expect("Could not load workspace.");
+        // // 3. Load project metadata (does not run build scripts yet)
+        // let workspace =
+        //     ProjectWorkspace::load(manifest, &cargo_config, &|_| {}).expect("Could not load workspace.");
 
-        // 4. Prepare how to load build-script outputs and proc-macros
-        let load_cargo_cfg = LoadCargoConfig {
-            load_out_dirs_from_check: true,
-            with_proc_macro_server: ProcMacroServerChoice::Sysroot,
-            prefill_caches: false,
-        };
+        // // 4. Prepare how to load build-script outputs and proc-macros
+        // let load_cargo_cfg = LoadCargoConfig {
+        //     load_out_dirs_from_check: true,
+        //     with_proc_macro_server: ProcMacroServerChoice::Sysroot,
+        //     prefill_caches: false,
+        // };
 
-        // 5. Populate the Salsa database (`db`) and virtual file system (`vfs`)
-        let (db, vfs, _proc_macro) = load_workspace(workspace, &cargo_config.extra_env, &load_cargo_cfg)
-            .expect("Could not load workspace. Please check if the projecy builds with cargo. To use type inference, the project needs to be semantically correct.");
-        let mut todo = Crate::all(&db)
-            .into_iter()
-            .filter_map(|krate| {
-                let fileid = krate.root_file(&db);
-                let name = vfs.file_path(fileid.into()).to_string();
+        // // 5. Populate the Salsa database (`db`) and virtual file system (`vfs`)
+        // let (db, vfs, _proc_macro) = load_workspace(workspace, &cargo_config.extra_env, &load_cargo_cfg)
+        //     .expect("Could not load workspace. Please check if the projecy builds with cargo. To use type inference, the project needs to be semantically correct.");
+        // let mut todo = Crate::all(&db)
+        //     .into_iter()
+        //     .filter_map(|krate| {
+        //         let fileid = krate.root_file(&db);
+        //         let name = vfs.file_path(fileid.into()).to_string();
 
-                if !name.contains("/.cargo/") && !name.contains("/.rustup/") {
-                    //basically checks if it is a cargo dependancy or a part of the project
-                    println!("added - {}", name);
-                    Some((krate, krate.root_module()))
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
+        //         if !name.contains("/.cargo/") && !name.contains("/.rustup/") {
+        //             //basically checks if it is a cargo dependancy or a part of the project
+        //             println!("added - {}", name);
+        //             Some((krate, krate.root_module()))
+        //         } else {
+        //             None
+        //         }
+        //     })
+        //     .collect::<Vec<_>>();
 
-        let semantics = Semantics::new(&db);
+        // let semantics = Semantics::new(&db);
 
-        let mut seen = FxHashSet::default();
-        while let Some((krate, module)) = todo.pop() {
-            // Skip modules we’ve already visited
-            if !seen.insert(module) {
-                continue;
-            }
+        // let mut seen = FxHashSet::default();
+        // while let Some((krate, module)) = todo.pop() {
+        //     // Skip modules we’ve already visited
+        //     if !seen.insert(module) {
+        //         continue;
+        //     }
 
-            if let Some(id) = module.as_source_file_id(&db) {
-                todo.extend(
-                    module
-                        .children(&db)
-                        .into_iter()
-                        .map(|module| (module.krate(), module)),
-                );
-                let file_id = id.file_id(&db);
-                let path = vfs.file_path(file_id);
-                // eprintln!("{:#?}    {}", target_paths, path);
+        //     if let Some(id) = module.as_source_file_id(&db) {
+        //         todo.extend(
+        //             module
+        //                 .children(&db)
+        //                 .into_iter()
+        //                 .map(|module| (module.krate(), module)),
+        //         );
+        //         let file_id = id.file_id(&db);
+        //         let path = vfs.file_path(file_id);
+        //         // eprintln!("{:#?}    {}", target_paths, path);
 
-                if target_paths.iter().any(|pp| path.as_path().unwrap().eq(pp)) {
-                    let hirfd = HirFileId::FileId(id);
-                    let rootnode = semantics.parse_or_expand(hirfd);
+        //         if target_paths.iter().any(|pp| path.as_path().unwrap().eq(pp)) {
+        //             let hirfd = HirFileId::FileId(id);
+        //             let rootnode = semantics.parse_or_expand(hirfd);
 
-                    let rcode = fs::read_to_string(&targetpath).expect(&format!(
-                        "{} {}",
-                        "Could not read file",
-                        targetpath.to_str().unwrap()
-                    ));
-                    let mut rcode = processrswithsemantics(&rcode, rootnode, targetpath.to_str().unwrap())
-                        .expect("Could not make Rnode with Semantics Types Enabled.");
-                    let hircrate: ra_ide::Crate = krate.into();
-                    rcode
-                        .0
-                        .iter_mut()
-                        .for_each(|rnode| set_types(rnode, &semantics, &db, hircrate));
-                    let transformedcode = transformation::transformfile_with_types(
-                        targetpath.to_str().unwrap(),
-                        args,
-                        &rules,
-                        rcode,
-                        &mut pydict,
-                    );
-                    let mut transformedcode = match transformedcode {
-                        Ok(node) => node,
-                        Err(error) => {
-                            //failedfiles.push((error, targetpath));
-                            match error {
-                                TARGETERROR(msg, _) => eprintln!("{}", msg),
-                                RULEERROR(msg, error, _) => {
-                                    eprintln!("Transformation Error at rule {} : {}", msg, error)
-                                }
-                            }
-                            eprintln!("Failed to transform {}", targetpath.to_str().unwrap());
-                            return;
-                        }
-                    };
-                    showdiff(args, &mut transformedcode, targetpath.to_str().unwrap(), false)
-                        .map(|_| runinfo.files_changed += 1);
-                }
-            }
-        }
+        //             let rcode = fs::read_to_string(&targetpath).expect(&format!(
+        //                 "{} {}",
+        //                 "Could not read file",
+        //                 targetpath.to_str().unwrap()
+        //             ));
+        //             let mut rcode = processrswithsemantics(&rcode, rootnode, targetpath.to_str().unwrap())
+        //                 .expect("Could not make Rnode with Semantics Types Enabled.");
+        //             let hircrate: ra_ide::Crate = krate.into();
+        //             rcode
+        //                 .0
+        //                 .iter_mut()
+        //                 .for_each(|rnode| set_types(rnode, &semantics, &db, hircrate));
+        //             let transformedcode = transformation::transformfile_with_types(
+        //                 targetpath.to_str().unwrap(),
+        //                 args,
+        //                 &rules,
+        //                 rcode,
+        //                 &mut pydict,
+        //             );
+        //             let mut transformedcode = match transformedcode {
+        //                 Ok(node) => node,
+        //                 Err(error) => {
+        //                     //failedfiles.push((error, targetpath));
+        //                     match error {
+        //                         TARGETERROR(msg, _) => eprintln!("{}", msg),
+        //                         RULEERROR(msg, error, _) => {
+        //                             eprintln!("Transformation Error at rule {} : {}", msg, error)
+        //                         }
+        //                     }
+        //                     eprintln!("Failed to transform {}", targetpath.to_str().unwrap());
+        //                     return;
+        //                 }
+        //             };
+        //             showdiff(args, &mut transformedcode, targetpath.to_str().unwrap(), false)
+        //                 .map(|_| runinfo.files_changed += 1);
+        //         }
+        //     }
+        // }
     } else {
         let transform = &mut |targetpath: &String| -> Option<()> {
             if args.verbose {

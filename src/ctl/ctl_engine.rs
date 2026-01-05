@@ -5,7 +5,6 @@
 
 use ctl_ast::Direction;
 use itertools::Itertools;
-use rand::random;
 use std::borrow::Borrow;
 use std::cmp::Ordering;
 use std::collections::{HashMap, LinkedList};
@@ -138,7 +137,7 @@ fn annot<A: Graph, B: Subs, C: Pred, D>(
 
     // let nodes = if nodes.len() <= 20 { nodes.as_str() } else { &nodes[..20] };
 
-    let id: usize = random();
+    let id: u32 = rand::random();
     wr_str.push_str(&format!(
         "{} [label=\"{}={}\" tooltip=\"{}\" shape=box]\n",
         id, ctl_term_i, nodes, ctl_term
@@ -150,7 +149,7 @@ fn annot<A: Graph, B: Subs, C: Pred, D>(
 
     writeln!(file, "{}", &wr_str).expect("Could not write engine debug file");
     // // eprintln!("{} -> {}", id, ctl_term);
-    return id;
+    return id as usize;
 }
 
 pub(crate) struct CTL_ENGINE<'a, G: Graph, S: Subs, P: Pred> {

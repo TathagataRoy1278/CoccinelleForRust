@@ -4,7 +4,6 @@ use std::process::Command;
 
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
-use rand::random;
 
 use crate::{
     ctl::ctl_engine::ENGINE_DOT_FILE,
@@ -576,7 +575,7 @@ pub fn get_rcode(rnodes: &Rcode) -> String {
 }
 
 pub fn show_cfg(flow: &Rflow) {
-    let ra: usize = random();
+    let ra: u32 = rand::random();
     let fname_dot = format!("/tmp/.cfg{}.dot", ra);
     let fname_jpg = format!("/tmp/.cfg{}.jpg", ra);
 
@@ -601,7 +600,7 @@ pub fn show_cfg(flow: &Rflow) {
 }
 
 pub fn show_ctl_graph() {
-    let ra: usize = random();
+    let ra: u32 = rand::random();
     let fname_dot = ENGINE_DOT_FILE;
     let fname_jpg = format!("/tmp/.enginedot{}.jpg", ra);
 

@@ -1,0 +1,111 @@
+COCCINELLEFORRUST – USER GUIDE FOR WRITING SEMANTIC PATCHES (PLAIN TEXT)
+
+1) QUICK HOW-TO
+- Write your patch file: *.cocci
+- Run (preview): coccinelleforrust --cocci-file PATCH.cocci PATH/TO/file.rs
+- Apply in-place: coccinelleforrust --apply --cocci-file PATCH.cocci PATH/TO/file.rs
+- Whole tree: coccinelleforrust --cocci-file PATCH.cocci PATH/TO/src
+- Helpful flags: --verbose, --debug, --suppress-diff, --suppress-formatting, --show-fmt-errors, --import-pyfile FILE.py
+
+2) BASIC PATCH SHAPE
+@@
+<metavariable declarations>
+@@
+- code to remove
++ code to add
+  context (unchanged)
+  ...  (wildcard, optional)
+
+3) METAVARIABLES (DECLARED ABOVE THE SECOND @@)
+- identifier name;        // any identifier (vars, fns, types)
+- expression e;           // any expression
+- type T;                 // any type annotation
+- statement s;            // full statements
+You can list several: identifier x, y; expression e1, e2;
+
+4) CORE PATTERN OPERATORS
+- Minus (-): remove
++ Plus (+): add
+  Context (no prefix): must be present
+... Dots: match any sequence (0+ stmts/exprs)
+( p1 | p2 ) Disjunction: alternatives
+
+5) SIMPLE EXAMPLES
+Rename a method:
+@@
+identifier obj;
+@@
+- obj.old_method()
++ obj.new_method()
+
+Add logging at function start:
+@@
+identifier f;
+@@
+  fn f() {
++   log::debug!("enter {}", stringify!(f));
+    ...
+  }
+
+Replace unwrap with ?:
+@@
+expression e;
+@@
+- e.unwrap()
++ e?
+
+6) USING CONTEXT TO AVOID FALSE MATCHES
+Include nearby lines:
+@@
+identifier x;
+@@
+  if x.is_ok() {
+-   x.unwrap()
++   x?
+  }
+
+7) DISJUNCTIONS (MATCH ONE OF MANY)
+@@
+identifier obj;
+expression e;
+@@
+(
+- obj.call1(e)
+|
+- obj.call2(e)
+)
++ obj.call_new(e)
+
+8) WORKING WITH TYPES (AUTO-DETECTED WHEN NEEDED)
+Use type constraints only if necessary (requires type info from rust-analyzer):
+@@
+expression s : String;
+@@
+- s.as_str()
++ &s
+
+9) PYTHON SCRIPTS (OPTIONAL)
+Enable with --import-pyfile script.py when patch contains @script:python@ sections.
+
+10) RUNNING AND FORMATTING
+- By default rustfmt is run; to skip: --suppress-formatting
+- Show formatting errors: --show-fmt-errors
+- Save output instead of applying: --output OUT.rs (without --apply)
+- Diff suppression: --suppress-diff
+
+11) WORKFLOW TIPS
+- Start small: test on one file first.
+- Add context gradually to narrow matches.
+- Keep patches readable; one concern per rule.
+- Use version control: commit before applying; review diff.
+- For large runs, keep formatting on; disable only for debugging.
+
+12) DEBUGGING
+- --verbose: see files processed
+- --debug: internal matching logs (enables module-level logging)
+- If nothing matches, simplify the pattern and remove constraints; then re-add context.
+
+13) EXAMPLES DIRECTORY
+- Use the provided examples in the repository to learn patterns (e.g., simple renames, API migrations, macro updates). Run them exactly as shown in section 1.
+
+END OF GUIDE

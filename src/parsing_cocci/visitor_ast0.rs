@@ -28,6 +28,7 @@ fn ttree_to_expr_list(
     let tt = &tt[1..tt.len() - 1];
     debugcocci!("{:?}", tt);
     let wrapped = format!(
+        // Wrap macro token tree inside a dummy fn + call so it can be parsed as regular Rust.
         "fn func() {{
             fcall({})
         }}",
@@ -42,6 +43,7 @@ fn ttree_to_expr_list(
     let mut err_str = String::new();
 
     if !errors.is_empty() {
+        // Convert parser diagnostics to human-readable positions for error reporting.
         for error in errors {
             let lindex = lindex.line_col(error.range().start());
             err_str.push_str(&format!(
@@ -68,6 +70,7 @@ fn ttree_to_expr_list(
 
     // snode.print_tree_kinds();
 
+    // Extract the argument list subtree from the synthesized call expression.
     let mut args = snode //souuce, fn
         .children[3] //blockexpr, stmtlist
         .children[1] //callexpr
@@ -125,19 +128,23 @@ pub fn copy_offsets_to_tokens(a: &mut Snode, b: &mut Snode) -> Result<(), ()> {
     pre_process_old_node(&mut btokens);
 
     if !(atokens.len() == btokens.len()) {
+        // Token count mismatch after conversion; bail with debug info.
         debugcocci!("[INTERNAL ERROR] After conversion of macro token tree to exprlist, the number of tokens differ.\n{:?}-{}\n{:?}-{}",
         atokens, tmp,
         btokens, tmpb);
         return Err(());
     }
 
+    // Copy positional info from original tokens into freshly parsed tokens.
     for (a, b) in std::iter::zip(atokens.into_iter(), btokens.iter()) {
         a.wrapper.info.pos_info.set(b.wrapper.info.pos_info.clone());
     }
 
     return Ok(());
 }
+
 pub fn pre_process_old_node(rnodes: &mut Vec<&mut Snode>) {
+    // Merge consecutive ':' tokens into a single '::' token to match parser output.
     let mut to_rem = vec![];
     for (i, child) in rnodes.iter().enumerate() {
         if child.has_kind(&SyntaxKind::COLON) && rnodes[i + 1].has_kind(&SyntaxKind::COLON) {
@@ -151,6 +158,15 @@ pub fn pre_process_old_node(rnodes: &mut Vec<&mut Snode>) {
         rnodes.get_mut(*i).unwrap().change_kinds(&[SyntaxKind::COLON2]);
     }
 }
+
+// pub fn try_parse_macro(
+//     node: &SyntaxElement,
+//     modkind: Modkind,
+//     whitespace: String,
+//     gindex: &mut usize,
+// ) -> Option<(Snode, Modkind)> {
+//     None
+// }
 
 pub fn work_node<'a>(
     lindex: &LineIndex,
@@ -171,6 +187,7 @@ pub fn work_node<'a>(
         let mut wrapped = fill_wrap(&lindex, &node, *s_index);
         let mut kinds = vec![node.kind()];
         let (mut children, modkind) = df(&node, modkind, s_index);
+        // If no children, keep current node; if one child, collapse wrapper onto child.
         let node = if children.len() == 0 {
             if !modkind.is_context() {
                 wrapped.is_modded = true;
@@ -239,6 +256,10 @@ pub fn work_node<'a>(
                             ) {
                                 Ok(exprlist) => exprlist,
                                 Err(_) => {
+                                    // if let Some(exprlist) = try_parse_macro(child, modkind, whitespace.clone(), s_index) {
+                                        // return exprlist;
+                                    // }
+                                    // If parsing fails, fall back to raw traversal without token-tree expansion.
                                     let ret = work_node(lindex, child, modkind, whitespace, s_index, true);
                                     whitespace = String::new();
                                     modkind = ret.1;
@@ -251,13 +272,13 @@ pub fn work_node<'a>(
                             modkind = tmpm;
                             let mut oldnode = work_node(lindex, child, modkind, String::new(), s_index, true);
 
-                            // assumes that the number of leaf nodes remain the same
-
+                            // Sync positional info between parsed exprlist and original token tree leaves.
                             if let Ok(_) = copy_offsets_to_tokens(&mut exprlist, &mut oldnode.0) {
                                 exprlist.wrapper.set_pos_to_children(&exprlist.children);
                                 //position is fixed only for errors
                                 children.push(exprlist);
                             } else {
+                                // On mismatch, revert to original node to preserve correctness.
                                 whitespace = String::new();
                                 modkind = oldnode.1;
                                 children.push(oldnode.0);
@@ -265,9 +286,11 @@ pub fn work_node<'a>(
                             }
                         }
                         Tag::WHITESPACE => {
+                            // Accumulate whitespace; attach later to next non-whitespace node.
                             whitespace.push_str(&child.to_string());
                         }
                         _ => {
+                            // Regular child traversal.
                             let (child, md) = work_node(lindex, child, modkind, whitespace, s_index, false);
                             whitespace = String::new();
                             children.push(child);
@@ -278,10 +301,7 @@ pub fn work_node<'a>(
                 }
             }
             SyntaxElement::Token(_token) => {
-                // To note
-                // Tokens dont have children
-                // A token is repeated after every leaf node
-                // So the redundancy is removed here
+                // Leaf tokens are skipped here; wrapper layer already handles them.
             }
         }
         // // eprintln!("Leaving {:?}", modkind);
