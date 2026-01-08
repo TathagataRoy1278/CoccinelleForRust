@@ -67,7 +67,7 @@ USE CASE:
 HOW TO USE:
 
 cd examples/
-cfr --cocci-file eg0.cocci eg0.rs
+cfr --coccifile eg0.cocci eg0.rs
 
 USE CASE:
 - Simple API renames
@@ -136,7 +136,7 @@ HOW TO RUN:
 
 cd examples/
 make eg1 # This brings the stratisd to the commit where this spatch makes sense
-cfr --cocci-file eg1.cocci stratisd
+cfr --coccifile eg1.cocci stratisd
 
 KEY LEARNING:
 - Multiple metavariables of same type
@@ -216,7 +216,7 @@ USE CASE:
 HOW TO RUN:
 cd examples/
 make eg2
-cfr --cocci-file eg2.cocci stratisd
+cfr --coccifile eg2.cocci stratisd
 
 ISSUES:
 The output of the operation will be
@@ -280,7 +280,7 @@ USE CASE:
 
 >TODO: Files need to be created<
 HOW TO RUN:
-coccinelleforrust --cocci-file talks/eg5.cocci talks/eg5.rs
+cfr --coccifile talks/eg5.cocci talks/eg5.rs
 
 KEY LEARNING:
 - Disjunction syntax with |
@@ -429,7 +429,7 @@ declarations
 pattern
 
 RUN:
-coccinelleforrust --cocci-file FILE.cocci TARGET.rs
+cfr --coccifile FILE.cocci TARGET.rs
 
 FLAGS:
 --apply            // modify in place
