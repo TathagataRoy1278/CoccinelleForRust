@@ -18,15 +18,41 @@ use super::ast0::{fill_wrap, Snode};
 
 type Tag = SyntaxKind;
 
+static DELIMS: &[Tag] = &[Tag::SEMICOLON, Tag::COLON];
+
+fn surrounding_tokens_match(starting_token: &SyntaxToken, ending_token: &SyntaxToken) -> bool {
+    match starting_token.kind() {
+        Tag::L_PAREN => ending_token.kind() == Tag::R_PAREN,
+        Tag::L_ANGLE => ending_token.kind() == Tag::R_ANGLE,
+        Tag::L_CURLY => ending_token.kind() == Tag::R_CURLY,
+        Tag::L_BRACK => ending_token.kind() == Tag::R_BRACK,
+        _ => false,
+    }
+}
+
 fn ttree_to_expr_list(
-    tt: String,
+    tnode: &SyntaxNode,
     modkind: Modkind,
     whitespace: String,
     gindex: &mut usize,
 ) -> Result<(Snode, Modkind), String> {
-    let tt = tt.trim().to_string();
+    // This part basically converts any weird looking macro into a function call with commas
+
+    let tt = tnode.to_string();
+    let mut ttchildren = tnode.children_with_tokens();
+
+    // Startig and ending parans/bracks etc
+
+    let surrounding_tokens = ttchildren.next().unwrap(); // is not empty tokentree
+
+    assert!(surrounding_tokens_match(
+        &surrounding_tokens.as_token().unwrap(),
+        &ttchildren.last().unwrap().as_token().unwrap(),
+    ));
+
     let tt = &tt[1..tt.len() - 1];
-    debugcocci!("{:?}", tt);
+
+    // debugcocci!("{:?}", tt);
     let wrapped = format!(
         // Wrap macro token tree inside a dummy fn + call so it can be parsed as regular Rust.
         "fn func() {{
@@ -36,25 +62,78 @@ fn ttree_to_expr_list(
     );
 
     debugcocci!("{}", wrapped);
-    let lindex = LineIndex::new(&wrapped);
+    let mut lindex = LineIndex::new(&wrapped);
 
-    let parse = SourceFile::parse(&wrapped, EDITION);
+    let mut parse = SourceFile::parse(&wrapped, EDITION);
     let errors = parse.errors();
     let mut err_str = String::new();
 
+    let mut new_node = String::new();
+    let mut curr_delim = None;
     if !errors.is_empty() {
-        // Convert parser diagnostics to human-readable positions for error reporting.
-        for error in errors {
-            let lindex = lindex.line_col(error.range().start());
-            err_str.push_str(&format!(
-                "Error : {} at line: {}, col {}\n",
-                error.to_string(),
-                lindex.line,
-                lindex.col
-            ));
-            err_str.push_str(&format!("{}\n", parse.syntax_node().to_string()));
+        //Try to parse with different delims
+
+        for delim in DELIMS {
+            for child in tnode.children_with_tokens() {
+                // eprintln!("=== {:?}", child);
+                match child.as_token() {
+                    Some(token) if token.kind() == *delim => {
+                        new_node.push_str(", ");
+                        // eprintln!("====================");
+                        curr_delim = Some(*delim);
+                    }
+                    Some(token) => {
+                        new_node.push_str(&token.to_string());
+                    }
+                    None => {
+                        new_node.push_str(&child.as_node().unwrap().to_string());
+                    }
+                }
+                // new_node.push_str(&child.to_string());
+            }
+
+            if curr_delim.is_some() {
+                let tt = new_node;
+                let tt = &tt[1..tt.len() - 1];
+                // debugcocci!("{:?}", tt);
+                let wrapped = format!(
+                    // Wrap macro token tree inside a dummy fn + call so it can be parsed as regular Rust.
+                    "fn func() {{
+                    fcall({})
+                    }}",
+                    tt
+                );
+
+                debugcocci!("{}", wrapped);
+                lindex = LineIndex::new(&wrapped);
+
+                parse = SourceFile::parse(&wrapped, EDITION);
+                let errors = parse.errors();
+
+                if errors.is_empty() {
+                    break;
+                }
+
+                // If here then theres an error
+                new_node = String::new();
+                curr_delim = None;
+            }
         }
-        return Err(err_str);
+
+        if curr_delim.is_none() {
+            // Convert parser diagnostics to human-readable positions for error reporting.
+            for error in errors {
+                let lindex = lindex.line_col(error.range().start());
+                err_str.push_str(&format!(
+                    "Error : {} at line: {}, col {}\n",
+                    error.to_string(),
+                    lindex.line,
+                    lindex.col
+                ));
+                err_str.push_str(&format!("{}\n", parse.syntax_node().to_string()));
+            }
+            return Err(err_str);
+        }
     }
 
     let root = parse.syntax_node();
@@ -92,6 +171,25 @@ fn ttree_to_expr_list(
         })
     });
     args.wrapper.set_pos_to_children(&args.children);
+
+    // Fix the changed delims
+    if let Some(delim) = curr_delim {
+        for child in args.children.iter_mut() {
+            if child.has_kind(&Tag::COMMA) {
+                child.change_kinds(&[delim]);
+            }
+        }
+    }
+
+    ttchildren = tnode.children_with_tokens();
+    // Change the sorrounding tokens if they are diff, for example [] which
+    // has been changed when wrapping in a function
+    args.children[0].change_kinds(&[surrounding_tokens.kind()]);
+    args.children[0].asttoken = Some(surrounding_tokens.clone());
+    let lastchild = args.children.last_mut().unwrap();
+    let lasttoken = ttchildren.last().unwrap();
+    lastchild.change_kinds(&[lasttoken.kind()]);
+    lastchild.asttoken = Some(lasttoken.clone());
 
     return Ok((args, modkind));
 
@@ -249,7 +347,7 @@ pub fn work_node<'a>(
                         //checks if the currently processed macro is a disj
                         {
                             let (mut exprlist, tmpm) = match ttree_to_expr_list(
-                                child.as_node().unwrap().to_string(),
+                                child.as_node().unwrap(),
                                 modkind,
                                 whitespace.clone(),
                                 s_index,
@@ -257,7 +355,7 @@ pub fn work_node<'a>(
                                 Ok(exprlist) => exprlist,
                                 Err(_) => {
                                     // if let Some(exprlist) = try_parse_macro(child, modkind, whitespace.clone(), s_index) {
-                                        // return exprlist;
+                                    // return exprlist;
                                     // }
                                     // If parsing fails, fall back to raw traversal without token-tree expansion.
                                     let ret = work_node(lindex, child, modkind, whitespace, s_index, true);
