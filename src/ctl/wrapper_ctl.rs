@@ -87,8 +87,8 @@ fn is_metavar_or_arglist(prev_node: &Snode) -> bool {
 }
 
 fn paren_matches(kind1: &SyntaxKind, kind2: &SyntaxKind) -> bool {
-    let a1 = L_BROS.iter().find(|x| *x==kind1);
-    let b1 = R_BROS.iter().find(|x| *x==kind2);
+    let a1 = L_BROS.iter().find(|x| *x == kind1);
+    let b1 = R_BROS.iter().find(|x| *x == kind2);
 
     if let (Some(a1), Some(b1)) = (a1, b1) {
         match (*a1, *b1) {
@@ -96,13 +96,11 @@ fn paren_matches(kind1: &SyntaxKind, kind2: &SyntaxKind) -> bool {
             (SyntaxKind::L_ANGLE, SyntaxKind::R_ANGLE) => return true,
             (SyntaxKind::L_CURLY, SyntaxKind::R_CURLY) => return true,
             (SyntaxKind::L_BRACK, SyntaxKind::R_BRACK) => return true,
-            _ => return false
+            _ => return false,
         }
-    }
-    else {
+    } else {
         return false;
     }
-
 }
 
 pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(MetavarName, usize)>) -> CTL {
@@ -121,7 +119,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
     ) -> Box<CTL> {
         // The parent_kinds is not required for dots children
         // So it is okay to set any value
-        dprintln!("{}", dots.getstring());
+        // dprintln!("{}", dots.getstring());
         assert_eq!(dots.children.len(), 2, "[INTERNAL ERROR] Dots have not been processed or grouped properly. Check pnode and mnode assimilation code.");
         let kinds1 = &dots.children[0].kinds()[0];
         let kinds2 = &dots.children[1].kinds()[0];
@@ -295,6 +293,25 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         ctl
     }
 
+    fn get_existentials(
+        mut ret: Vec<(bool, MetavarName)>,
+        ctl: Box<GenericCtl<Predicate, MetavarName, Vec<String>>>,
+    ) -> (
+        Vec<(bool, MetavarName)>,
+        Box<GenericCtl<Predicate, MetavarName, Vec<String>>>,
+    ) {
+        match *ctl {
+            CTL::Exists(keep, metavvar, d) => {
+                ret.push((keep, metavvar));
+                return get_existentials(ret, d);
+            }
+            CTL::And(_, _, _) => {
+                return (ret, ctl);
+            }
+            _ => panic!("Should not be this CTL"),
+        }
+    }
+
     fn aux(
         snode: &Snode,
         attach_end: Option<Box<CTL>>,
@@ -405,7 +422,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 nextctl
             } else {
                 let dots = handle_dots(snode, attach_end, prev_is_mvar, ln, freevars);
-                dprintln!("{}", dots);
+                // dprintln!("{}", dots);
                 dots
             }
         } else if snode.is_disj {
@@ -783,6 +800,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
     // // eprintln!("{}", snode.getstring());
     // snode.print_tree();
     let ctl = aux!(snode, None, false, &mut 0, freevars);
+    // dprintln!("Test: {} {:?}", ctl, freevars);
 
     //for the metavariables at the very top[BlockExpr; StmtList] which has been removed prior to being sent here
     match *ctl {
@@ -801,25 +819,50 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             }
             _ => panic!("Should not be anything but an AX"),
         },
-        CTL::Exists(k, mvar, d) => match *d {
-            CTL::And(_, _, b) => match *b {
-                CTL::AX(_, _, b) => {
-                    let mut tmp = b;
-                    for (mvar, freevar) in freevars {
-                        // Adds the inherited variables at the top-level
-                        // TODO: only add the inherited variables that are present
-                        // in that rule
-                        if freevar == &usize::MAX {
-                            tmp = Box::new(CTL::Exists(true, mvar.clone(), tmp));
+        ctl => {
+            let (mvars, d) = get_existentials(vec![], Box::new(ctl));
+            match *d {
+                CTL::And(_, _, b) => match *b {
+                    CTL::AX(_, _, b) => {
+                        let mut tmp = b;
+                        for (mvar, freevar) in freevars {
+                            // Adds the inherited variables at the top-level
+                            // TODO: only add the inherited variables that are present
+                            // in that rule
+                            if freevar == &usize::MAX {
+                                tmp = Box::new(CTL::Exists(true, mvar.clone(), tmp));
+                            }
                         }
+                        for (keep, mvar) in mvars {
+                            tmp = Box::new(CTL::Exists(keep, mvar, tmp))
+                        }
+                        return *tmp;
                     }
-                    CTL::Exists(k, mvar, tmp)
-                }
-                _ => panic!("Should not be anything but an AX"),
-            },
-            _ => panic!("Should not be as of now, other than AND"),
-        },
-        _ => panic!("Should not be as of now, other than AND"),
+                    _ => panic!("Should not be anything but an AX"),
+                },
+                _ => panic!("Should not be as of now, other than AND"),
+            }
+        }
+        // CTL::Exists(k, mvar, d) => match *d {
+        //     CTL::And(_, _, b) => match *b {
+        //         CTL::AX(_, _, b) => {
+        //             let mut tmp = b;
+        //             for (mvar, freevar) in freevars {
+        //                 // Adds the inherited variables at the top-level
+        //                 // TODO: only add the inherited variables that are present
+        //                 // in that rule
+        //                 if freevar == &usize::MAX {
+        //                     tmp = Box::new(CTL::Exists(true, mvar.clone(), tmp));
+        //                 }
+        //             }
+        //             dprintln!("{:?} {}", mvar, tmp);
+        //             CTL::Exists(k, mvar, tmp)
+        //         }
+        //         _ => panic!("Should not be anything but an AX"),
+        //     },
+        //     _ => panic!("Should not be as of now, other than AND"),
+        // },
+        // _ => panic!("Should not be as of now, other than AND"),
     }
     // *ctl
 }

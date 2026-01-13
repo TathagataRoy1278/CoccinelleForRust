@@ -9,8 +9,6 @@ eg1:
 
 eg2:
 	cd stratisd && \
-	git reset HEAD --hard
-	git switch main
 	COMMIT=04ca6c70026d1fa16f0a29d7fea0a5bf63e76f2a; \
 	git checkout $$COMMIT
 

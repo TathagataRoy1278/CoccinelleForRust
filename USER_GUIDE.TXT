@@ -150,12 +150,6 @@ KEY LEARNING:
 EXAMPLE 3 (eg2.cocci) - MULTIPLE RULES AND CONTEXT
 ================================================================================
 
-IMPORTANT: This example does not work completely as it involves working with
-           macros, but it finds the places where changes need to be made and
-           the final touchups can be done manually as it rustc will throw a
-           compilation error. This error is minor in this case and explained
-           bellow. We are still working on full macro support.
-
 PURPOSE: Use multiple rules to perform more complex tasks.
 
 *NOTE* - This is based on the folowing commit
@@ -218,30 +212,88 @@ cd examples/
 make eg2
 cfr --coccifile eg2.cocci stratisd
 
-ISSUES:
-The output of the operation will be
-
-
--            let write_buf = &[8u8; SECTOR_SIZE];
-+            let write_buf = vec![y1; y2].into_boxed_slice();
-
-instead of
-
-
--            let write_buf = &[8u8; SECTOR_SIZE];
-+            let write_buf = vec![8u8; SECTOR_SIZE].into_boxed_slice();
-
-
-This happens because though cfr can bind to y1 and y2 to 8u8 and SECTOR_SIZE
-respectively, it cannot transform the vec![] like because the compilation stage
-at which cfr works, it does not unroll the vectors and y1 and y2 just look like
-tokens. This is one of the many 'problems' with macros, which we are working to
-fix asap!
-
-
 KEY LEARNING:
 - Using Multiple rules
 - Using inherited variables
+
+================================================================================
+EXAMPLE 4 (eg2_script.cocci) - Python Scripting
+================================================================================
+
+PURPOSE: We want to do Example 3 but want to only affect slices that go over
+100_000 elements. Since the Semantic Patch language itself does not allow to
+do computations on bounded values we can introduce a rule which uses python
+to do arbitrary computation.
+
+
+SEMANTIC PATCH CONTENT:
+
+@find@
+expression y1, y2;
+identifier i;
+@@
+
+let i = &[y1; y2];
+
+@script:python rule2@
+e << find.y2;
+@@
+try:
+	# print(e)
+	if int(e)<10000:
+		# print(e)
+		include_match = False
+	else:
+		print("changed")
+except Exception as e:
+    print("exception", e)
+
+
+@replace1@
+expression find.y1, find.y2;
+identifier find.i;
+@@
+
+-let i = &[y1; y2];
++let i = vec![y1; y2].into_boxed_slice();
+
+@replace2@
+identifier find.i;
+@@
+
+-f.write_all(i).unwrap()
++f.write_all(&i).unwrap()
+
+EXPLANATION:
+- The rule `find` has the same meaning as in Ex 3.
+- The second rule, named rule2 is a python script. which inherits valyes using <<
+  from the previous rule and first checks if it is an integer constant, and if it
+  is, it checks if it is below 10000, in which case we do no want this transformation
+  to be made, so we say `include_match = False` . include_match is a special variable
+  which tells cfr if we want to reject a specific tuple of bound values
+- The last two rules do the same thing that Eg3 does.
+
+WHAT IT DOES:
+
+- let write_block = &[0; 512_000];
++ let write_block = vec![0; 512_000].into_boxed_slice();
+
+//some other code
+
+- f.write_all(write_block).unwrap();
++ f.write_all(&write_block).unwrap();
+
+USE CASE:
+Perform arbitrary computation with bound values to either check or momdify them.
+
+HOW TO RUN:
+cd examples/
+make eg2
+cfr --coccifile eg2_script.cocci stratisd
+
+KEY LEARNING:
+- Using python scripting
+
 
 ================================================================================
 EXAMPLE 5 (eg5.cocci) - DISJUNCTION (MULTIPLE ALTERNATIVES)

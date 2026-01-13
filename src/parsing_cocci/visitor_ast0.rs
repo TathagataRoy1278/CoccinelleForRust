@@ -69,7 +69,7 @@ fn ttree_to_expr_list(
     let mut err_str = String::new();
 
     let mut new_node = String::new();
-    let mut curr_delim = None;
+    let mut curr_delim_token = None;
     if !errors.is_empty() {
         //Try to parse with different delims
 
@@ -80,7 +80,7 @@ fn ttree_to_expr_list(
                     Some(token) if token.kind() == *delim => {
                         new_node.push_str(", ");
                         // eprintln!("====================");
-                        curr_delim = Some(*delim);
+                        curr_delim_token = Some(token.clone());
                     }
                     Some(token) => {
                         new_node.push_str(&token.to_string());
@@ -92,7 +92,7 @@ fn ttree_to_expr_list(
                 // new_node.push_str(&child.to_string());
             }
 
-            if curr_delim.is_some() {
+            if curr_delim_token.is_some() {
                 let tt = new_node;
                 let tt = &tt[1..tt.len() - 1];
                 // debugcocci!("{:?}", tt);
@@ -116,11 +116,11 @@ fn ttree_to_expr_list(
 
                 // If here then theres an error
                 new_node = String::new();
-                curr_delim = None;
+                curr_delim_token = None;
             }
         }
 
-        if curr_delim.is_none() {
+        if curr_delim_token.is_none() {
             // Convert parser diagnostics to human-readable positions for error reporting.
             for error in errors {
                 let lindex = lindex.line_col(error.range().start());
@@ -173,10 +173,11 @@ fn ttree_to_expr_list(
     args.wrapper.set_pos_to_children(&args.children);
 
     // Fix the changed delims
-    if let Some(delim) = curr_delim {
+    if let Some(delim) = curr_delim_token {
         for child in args.children.iter_mut() {
             if child.has_kind(&Tag::COMMA) {
-                child.change_kinds(&[delim]);
+                child.change_kinds(&[delim.kind()]);
+                child.asttoken = Some(NodeOrToken::Token(delim.clone()));
             }
         }
     }
