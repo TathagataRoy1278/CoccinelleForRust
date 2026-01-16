@@ -156,6 +156,8 @@ fn getformattedfile(
         if rustfmt_available {
             // Use rustfmt directly from PATH
             let mut core_command = Command::new("rustfmt");
+            // eprintln!("Runinng on{}", targetpath);
+            
             if let Some(fmtconfig_path) = &cfr.rustfmt_config {
                 output = core_command
                     .arg(&randrustfile)
@@ -163,6 +165,8 @@ fn getformattedfile(
                     .arg("2021")
                     .arg("--config-path")
                     .arg(fmtconfig_path.as_str())
+                    .arg("--config")
+                    .arg("skip_children=true")
                     .output()
                     .expect("rustfmt failed");
             } else {
@@ -170,10 +174,18 @@ fn getformattedfile(
                     .arg(&randrustfile)
                     .arg("--edition")
                     .arg("2021")
+                    .arg("--config")
+                    .arg("skip_children=true")
                     .output()
                     .expect("rustfmt failed");
+
+
             }
+
+            // let mut s = String::new();
+            // io::stdin().read_line(&mut s).unwrap();
         } else {
+            // panic!("rustfmt not found in PATH. Please install rustfmt or ensure it is available in PATH.");
             // Fall back to rustup run nightly -- rustfmt
             let mut core_command = Command::new("rustup");
             if let Some(fmtconfig_path) = &cfr.rustfmt_config {
@@ -470,7 +482,7 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
 
             let transformedcode =
                 transformation::transformfile(&targetpath, args, &rules, rcode, &mut pymodule);
-            let mut transformedcode = match transformedcode {
+            let transformedcode = match transformedcode {
                 Ok(node) => node,
                 Err(error) => {
                     //failedfiles.push((error, targetpath));
@@ -484,7 +496,13 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                     return None;
                 }
             };
-            showdiff(args, &mut transformedcode, targetpath, hasstars)
+            let (mut transformedcode, is_changed) = transformedcode;
+            if is_changed {
+                return showdiff(args, &mut transformedcode, targetpath, hasstars)
+            }
+            else {
+                return None;
+            }
         };
 
         if !args.no_parallel {

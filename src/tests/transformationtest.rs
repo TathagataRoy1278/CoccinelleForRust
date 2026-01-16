@@ -31,7 +31,7 @@ impl<'a> TransformTest<'a> {
         )
         .ok()
         .unwrap();
-        let rnode = processrs(&get_rcode(&transformedcode), rsfile).unwrap();
+        let rnode = processrs(&get_rcode(&transformedcode.0), rsfile).unwrap();
         return rnode;
     }
 

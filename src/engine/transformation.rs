@@ -238,9 +238,11 @@ pub fn transformrnodes(
     debug: bool,
     show_graph: bool,
     pydict: &mut Option<Py<PyDict>>,
-) -> Result<Rcode, ParseError> {
+) -> Result<(Rcode, bool), ParseError> {
     let mut transformed_code = rnodes;
 
+    // This is for optimization purposes
+    let mut is_changed = false;
     let mut saved_environments: Vec<Environment> = vec![];
     for rule in rules {
         match rule.ruletype {
@@ -431,6 +433,7 @@ except Exception as e:
                 // eprintln!("forests - {:#?}", forests);
 
                 forests.iter().enumerate().for_each(|(i, forest)| {
+                    is_changed = true;
                     transformrnode(forest, &mut rnodes[i][0]);
                 });
 
@@ -475,7 +478,7 @@ except Exception as e:
             }
         }
     }
-    return Ok(transformed_code);
+    return Ok((transformed_code, is_changed));
 }
 
 pub fn transformfile(
@@ -484,7 +487,7 @@ pub fn transformfile(
     rules: &Vec<Rule>,
     rustcode: String,
     pydict: &mut Option<Py<PyDict>>,
-) -> Result<Rcode, ParseError> {
+) -> Result<(Rcode, bool), ParseError> {
     let parsedrnode = processrs(&rustcode, filename);
     debugcocci!(
         "Rnode - {:?}",
@@ -553,7 +556,7 @@ pub fn transformfile_with_types(
     rules: &Vec<Rule>,
     node: Rcode,
     pymodule: &mut Option<Py<PyDict>>,
-) -> Result<Rcode, ParseError> {
+) -> Result<(Rcode, bool), ParseError> {
     //If this passes then The rnode has been parsed successfully
     let transformedcode = node;
 
