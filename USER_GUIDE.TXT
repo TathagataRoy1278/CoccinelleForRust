@@ -454,9 +454,13 @@ FORMATTING ISSUES:
 - Verify .rustfmt.toml if present
 
 SYNTAX ERRORS:
+- Make sure no '(' ')' are present in the first column except when used
+  for disjunctions
 - Check @@ separators
 - Verify metavariable declarations before second @@
 - Ensure - and + are at line start
+
+
 
 ================================================================================
 EXTENDING THE EXAMPLES

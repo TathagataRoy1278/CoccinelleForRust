@@ -7,9 +7,9 @@ use pyo3::{
 };
 
 pub fn init_python<'py>(path: &str) -> Py<PyDict> {
-    pyo3::prepare_freethreaded_python();
+    Python::initialize();
 
-    let module: PyResult<Py<PyDict>> = Python::with_gil(|py| {
+    let module: PyResult<Py<PyDict>> = Python::attach(|py| {
         // This is the global dictionary which contains our custom definitions from
         // coccinelle.py as well as any .py files imported by the user
         // For the .py file it is first put as an element in a tmp dict
@@ -21,7 +21,7 @@ pub fn init_python<'py>(path: &str) -> Py<PyDict> {
         if path.exists() {
             let py_app = CString::new(fs::read_to_string(path).expect("Could not read python file."))
                 .expect("Could not convert file contents into Cstring.");
-            let syspath = py.import("sys")?.getattr("path")?.downcast_into::<PyList>()?;
+            let syspath = py.import("sys")?.getattr("path")?.cast_into::<PyList>()?;
             syspath.insert(0, path)?;
             let module = PyModule::from_code(py, py_app.as_c_str(), c_str!(""), c_str!(""))
                 .expect("Could not load python file");

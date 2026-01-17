@@ -254,7 +254,7 @@ pub fn transformrnodes(
                 let dict = pydict.as_mut().unwrap();
                 let metavars = &rule.metavars;
 
-                let _: PyResult<()> = Python::with_gil(|py| {
+                let _: PyResult<()> = Python::attach(|py| {
                     let dict = dict.bind(py);
                     let ic = rule.body.to_python();
                     let ic = ic.trim();
@@ -352,7 +352,7 @@ except Exception as e:
                         // gprintln!("locals - {:?}", localdict);
                         let _ = py.run(python_code, Some(&dict), Some(&localdict));
                         let localvars = localdict.get_item("res")?.expect("Could not find localvars.");
-                        let localdict = localvars.downcast::<PyDict>()?;
+                        let localdict = localvars.cast::<PyDict>()?;
                         let errors = localdict.get_item("error")?.expect("Could not get errors.");
 
                         if !errors.is_none() {
@@ -364,7 +364,7 @@ except Exception as e:
                         let return_vars = localdict
                             .get_item("locals")?
                             .expect("Could not get saved variables");
-                        let return_vars = return_vars.downcast::<PyDict>()?;
+                        let return_vars = return_vars.cast::<PyDict>()?;
 
                         for (key, item) in return_vars {
                             if key.to_string() == "include_match" {
