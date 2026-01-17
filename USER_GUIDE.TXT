@@ -18,6 +18,65 @@ NOTE:
    like macros and ambiguous spacing decisions, so it is a good idea
    to run `cargo fmt` or `rustfmt` if the formatting is not what is
    exactly needed. This mainly refers to extra spaces.
+
+================================================================================
+TIPS FOR USING THESE EXAMPLES
+================================================================================
+
+1. READ THE .cocci FILE FIRST
+   - Understand what pattern it's trying to match
+   - Identify metavariables and their types
+
+2. EXAMINE THE RUST FILES
+   - See what code will be matched
+   - Predict what the output should be
+
+3. RUN WITHOUT --apply
+   - Preview changes first
+   - Verify matches are correct
+
+5. MODIFY AND EXPERIMENT
+   - Copy examples and tweak them
+   - Try different metavariable types
+   - Add more context or remove it
+
+6. CHECK THE DIFF
+   - Compare before/after carefully
+   - Ensure no unintended changes
+
+================================================================================
+QUICK REFERENCE CARD
+================================================================================
+
+METAVARIABLES:
+identifier x;      // names
+expression e;      // any expression
+type T;            // types
+statement s;       // statements
+
+OPERATORS:
+-                  // remove
++                  // add
+...                // dotdotdot operator
+|                  // or (disjunction)
+
+STRUCTURE:
+@@
+declarations
+@@
+pattern
+
+RUN:
+cfr --coccifile FILE.cocci TARGET.rs
+
+FLAGS:
+--apply               // modify in place
+--debug               // show matching
+--verbose             // show files
+--suppress-formatting // in case you want to do your own formatting
+
+
+
 ================================================================================
 DIRECTORY STRUCTURE
 ================================================================================
@@ -25,7 +84,9 @@ DIRECTORY STRUCTURE
 examples/
 ├── eg1.cocci
 ├── eg2.cocci
+├── eg2_script.cocci
 ├── eg3.cocci
+├── stratisd
 ├── format_strings
 └── [additional examples]
 
@@ -239,12 +300,14 @@ let i = &[y1; y2];
 e << find.y2;
 @@
 try:
-	# print(e)
-	if int(e)<10000:
-		# print(e)
+	if int(e)<100_000:
 		include_match = False
 	else:
 		print("changed")
+except ValueError:
+	# In this case we know that it is not a constant value
+	# like &[1; SECTOR_SIZE]
+	pass
 except Exception as e:
     print("exception", e)
 
@@ -263,6 +326,7 @@ identifier find.i;
 
 -f.write_all(i).unwrap()
 +f.write_all(&i).unwrap()
+
 
 EXPLANATION:
 - The rule `find` has the same meaning as in Ex 3.
@@ -371,31 +435,6 @@ COMMON PATTERNS ACROSS EXAMPLES
    - Context: must exist, unchanged
 
 ================================================================================
-TIPS FOR USING THESE EXAMPLES
-================================================================================
-
-1. READ THE .cocci FILE FIRST
-   - Understand what pattern it's trying to match
-   - Identify metavariables and their types
-
-2. EXAMINE THE RUST FILES
-   - See what code will be matched
-   - Predict what the output should be
-
-3. RUN WITHOUT --apply
-   - Preview changes first
-   - Verify matches are correct
-
-5. MODIFY AND EXPERIMENT
-   - Copy examples and tweak them
-   - Try different metavariable types
-   - Add more context or remove it
-
-6. CHECK THE DIFF
-   - Compare before/after carefully
-   - Ensure no unintended changes
-
-================================================================================
 TROUBLESHOOTING EXAMPLES
 ================================================================================
 
@@ -457,37 +496,6 @@ CHECK THESE DIRECTORIES FOR MORE:
 COMPARE WITH:
 - Original Coccinelle examples (for C code)
 - See differences in Rust-specific patterns
-
-================================================================================
-QUICK REFERENCE CARD
-================================================================================
-
-METAVARIABLES:
-identifier x;      // names
-expression e;      // any expression
-type T;            // types
-statement s;       // statements
-
-OPERATORS:
--                  // remove
-+                  // add
-...                // wildcard
-|                  // or (disjunction)
-
-STRUCTURE:
-@@
-declarations
-@@
-pattern
-
-RUN:
-cfr --coccifile FILE.cocci TARGET.rs
-
-FLAGS:
---apply            // modify in place
---debug            // show matching
---verbose          // show files
---suppress-diff    // no diff output
 
 ================================================================================
 END OF EXAMPLES GUIDE

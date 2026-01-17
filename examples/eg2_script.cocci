@@ -9,12 +9,14 @@ let i = &[y1; y2];
 e << find.y2;
 @@
 try:
-	# print(e)
-	if int(e)<10000:
-		# print(e)
+	if int(e)<100_000:
 		include_match = False
 	else:
 		print("changed")
+except ValueError:
+	# In this case we know that it is not a constant value
+	# like &[1; SECTOR_SIZE]
+	pass
 except Exception as e:
     print("exception", e)
 
