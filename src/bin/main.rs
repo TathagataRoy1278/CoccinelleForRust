@@ -6,25 +6,25 @@ use coccinelleforrust::commons::util::attach_spaces_right;
 use coccinelleforrust::debugcocci;
 use coccinelleforrust::parsing_cocci::parse_cocci::process_cocci;
 use coccinelleforrust::parsing_rs::ast_rs::Rcode;
-use coccinelleforrust::parsing_rs::parse_rs::{processrs, processrswithsemantics};
-use coccinelleforrust::parsing_rs::type_inference::set_types;
+use coccinelleforrust::parsing_rs::parse_rs::processrs;
+// use coccinelleforrust::parsing_rs::type_inference::set_types;
 use coccinelleforrust::python::pyengine::init_python;
 use coccinelleforrust::{
     engine::transformation, interface::interface::CoccinelleForRust, parsing_rs::ast_rs::Rnode,
 };
 use env_logger::{Builder, Env};
 use itertools::{izip, Itertools};
-use ra_hir::{Crate, HirFileId, Semantics};
-use ra_ide_db::FxHashSet;
-use ra_load_cargo::{load_workspace, LoadCargoConfig, ProcMacroServerChoice};
-use ra_project_model::{CargoConfig, ProjectManifest, ProjectWorkspace, RustLibSource};
-use ra_vfs::AbsPathBuf;
+// use ra_hir::{Crate, HirFileId, Semantics};
+// use ra_ide_db::FxHashSet;
+// use ra_load_cargo::{load_workspace, LoadCargoConfig, ProcMacroServerChoice};
+// use ra_project_model::{CargoConfig, ProjectManifest, ProjectWorkspace, RustLibSource};
+// use ra_vfs::AbsPathBuf;
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use rayon::ThreadPoolBuilder;
 use std::fs::{canonicalize, DirEntry};
 use std::io;
 use std::io::Write;
-use std::path::PathBuf;
+// use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::{fs, path::Path, process::exit};
 
@@ -144,7 +144,7 @@ fn getformattedfile(
 
         // Core command is in a separate binding so it stays alive. The others
         // are just references to it.
-        
+
         // Check if rustfmt is available in PATH
         let rustfmt_available = Command::new("rustfmt")
             .arg("--version")
@@ -157,7 +157,7 @@ fn getformattedfile(
             // Use rustfmt directly from PATH
             let mut core_command = Command::new("rustfmt");
             // eprintln!("Runinng on{}", targetpath);
-            
+
             if let Some(fmtconfig_path) = &cfr.rustfmt_config {
                 output = core_command
                     .arg(&randrustfile)
@@ -178,8 +178,6 @@ fn getformattedfile(
                     .arg("skip_children=true")
                     .output()
                     .expect("rustfmt failed");
-
-
             }
 
             // let mut s = String::new();
@@ -498,9 +496,8 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
             };
             let (mut transformedcode, is_changed) = transformedcode;
             if is_changed {
-                return showdiff(args, &mut transformedcode, targetpath, hasstars)
-            }
-            else {
+                return showdiff(args, &mut transformedcode, targetpath, hasstars);
+            } else {
                 return None;
             }
         };
