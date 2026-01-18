@@ -609,8 +609,12 @@ pub fn show_ctl_graph() {
         .arg("-o")
         .arg(&fname_jpg)
         .arg(&fname_dot)
-        .status()
-        .expect("Could not run dot");
+        .spawn()
+        .expect("Could not run dot")
+        .wait()
+        .expect("Failed to execute dot");
+
+    eprintln!("CTL graph jpg file written to {}", fname_jpg);
 
     Command::new("xdg-open")
         .arg(&fname_jpg)

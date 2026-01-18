@@ -4,7 +4,7 @@ use std::{
     borrow::Borrow,
     cmp::{max, min},
     collections::HashSet,
-    ffi::CStr,
+    ffi::CStr
 };
 
 use itertools::Itertools;
@@ -437,6 +437,7 @@ except Exception as e:
                     transformrnode(forest, &mut rnodes[i][0]);
                 });
 
+
                 remove_foreign_bindings(&mut forests, rule);
                 save_bindings(&mut saved_environments, forests, rule);
                 debugcocci!(
@@ -450,6 +451,14 @@ except Exception as e:
                     acc
                 });
 
+                //TODO this part can be improved. instead of reparsing the whole string
+                //we modify rnode.finalizetransformation() such that in addition to doing
+                //transformations it also deals with the character positions properly,
+                //updating them in the new code for the minuses to work
+                //removes unneeded and duplicate bindings
+                if show_graph {
+                    show_ctl_graph()
+                }
                 // dbg!(&transformedstring);
                 transformed_code = match processrs(
                     &transformedstring,
@@ -467,14 +476,7 @@ except Exception as e:
                     }
                 };
 
-                //TODO this part can be improved. instead of reparsing the whole string
-                //we modify rnode.finalizetransformation() such that in addition to doing
-                //transformations it also deals with the character positions properly,
-                //updating them in the new code for the minuses to work
-                //removes unneeded and duplicate bindings
-                if show_graph {
-                    show_ctl_graph()
-                }
+               
             }
         }
     }
@@ -707,7 +709,6 @@ fn transformrnode(trees: &Vec<Vec<Vec<Environment>>>, rnode: &mut Rnode) {
         // // eprintln!("len -= {}", trees.len());
         for envs in tree {
             envs.into_iter().for_each(|env| {
-                // dprintln!("env {:?}", env);
                 transform(rnode, &env);
             });
         }

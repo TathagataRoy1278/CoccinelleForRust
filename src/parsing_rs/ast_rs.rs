@@ -283,7 +283,7 @@ impl<'a> Rnode {
 
     fn print_tree_aux(&self, pref: &String) {
         println!(
-            "{}{:?}: {:?}-{:?} {}",
+            "{}{:?}: {:?}-{:?} {:?}",
             pref,
             self.kinds(),
             self.wrapper.info.charstart,
@@ -291,7 +291,7 @@ impl<'a> Rnode {
             if self.astnode.is_some() {
                 self.getstring().trim().to_string()
             } else {
-                String::new()
+                ">node<".to_string()
             }
         );
         let mut newbuf = String::from(pref);
