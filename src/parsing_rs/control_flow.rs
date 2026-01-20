@@ -129,9 +129,9 @@ impl NodeInfo {
 }
 
 pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
-    fn rem_attr(children: &[Rnode]) -> (&[Rnode], bool) {
+    fn rem_attr(children: &[Rnode]) -> (&[Rnode], usize) {
         if children.is_empty() {
-            (children, false)
+            (children, 0)
         } else {
             //always first element has to be the attribute
             if let Some((ind, _)) = children
@@ -139,18 +139,21 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                 .enumerate()
                 .rfind(|(_, child)| child.has_kind(&SyntaxKind::ATTR))
             {
-                return (&children[ind+1..], true);
+                return (&children[ind + 1..], ind + 1);
             } else {
-                return (children, false);
+                return (children, 0);
             }
         }
     }
 
+    // each node in spits is branched out so for 1 -> 2 -> 3 -> 4 -> 5
+    // and splits = [3] we get 1 -> 2 -> 3 and
+    //                         1 -> 2 -> 4 -> 5
     fn make_graph<'b, 'a: 'b>(
         prev_inds: &[NodeIndex],
         graph: &'b mut Graph<Node<'a>>,
         parent_kind: &Vec<SyntaxKind>,
-        rnodes: &'a Vec<Rnode>,
+        rnodes: &'a [Rnode],
         label: usize,
         splits: &[usize], //the branch is split into two at each
         //index in splits
@@ -178,7 +181,9 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                 Some(rnode) => rnode,
                 None => break,
             };
-            next_paren = paren + ctr + 1;
+            // Not sure why this is there
+            // Will remove in the next change
+            next_paren = 0;
 
             //Setting ParenVals
             let lkind = rnode.kinds().last().unwrap();
@@ -217,20 +222,103 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
             //Branching
             //inds = last processed node from inside make_graph
             //pindst = last processed nodes with no siblings
-            let (inds, pindst) = match rnode.kinds().last().unwrap() {
+            let (new_inds, pindst) = match rnode.kinds().last().unwrap() {
                 Tag::IF_EXPR => {
                     let (children, hasattr) = rem_attr(rnode.children.as_slice());
-                    let hasattr: usize = if hasattr { 1 } else { 0 };
                     match children {
-                        [ifkw, _cond, _thenn] if ifkw.has_kind(&Tag::IF_KW) => make_graph(
-                            &[ind],
-                            graph,
-                            rnode.kinds(),
-                            &rnode.children,
-                            label,
-                            &[],
-                            next_paren,
-                        ),
+                        [ifkw, _cond, _thenn] if ifkw.has_kind(&Tag::IF_KW) => {
+                            // TODO IMP: Make attributes a part of the CFG
+                            let (mut nends, _) = {
+                                if hasattr > 0 {
+                                    let (mut attr_ends, _attr_sibs) = make_graph(
+                                        &[ind],
+                                        graph,
+                                        rnode.kinds(),
+                                        &rnode.children[0..hasattr],
+                                        label,
+                                        &[],
+                                        next_paren,
+                                    );
+
+                                    assert_eq!(attr_ends.len(), 1);
+
+                                    let tmp = attr_ends.remove(0);
+
+                                    let (nends, _n_sibs) = make_graph(
+                                        &[tmp],
+                                        graph,
+                                        rnode.kinds(),
+                                        &rnode.children[hasattr..hasattr + 1], //upto the if kw
+                                        label,
+                                        &[],
+                                        next_paren,
+                                    );
+
+                                    graph.add_edge(tmp, NodeIndex(tmp.0 + 1), EdgeType::Default);
+                                    graph.add_edge(tmp, NodeIndex(tmp.0 + 1), EdgeType::Sibling);
+
+                                    (nends, _n_sibs)
+                                } else {
+                                    make_graph(
+                                        &[ind],
+                                        graph,
+                                        rnode.kinds(),
+                                        &rnode.children[hasattr..hasattr + 1], //upto the if kw
+                                        label,
+                                        &[],
+                                        next_paren,
+                                    )
+                                }
+                            };
+
+                            assert_eq!(nends.len(), 1);
+                            let if_kw_nn = nends.remove(0);
+                            //here nend is basically the same as the nodeindex of if_kw since it has no children
+
+                            //connects If_EXPR to if_kw
+                            graph.add_edge(ind, if_kw_nn, EdgeType::Default);
+
+                            // Not daeling with _n_sibs because prev_sib takes care of it as if_kw is only
+                            // one keyword with no children
+
+                            let (mut cond_end, _cond_sibs) = make_graph(
+                                &nends,
+                                graph,
+                                parent_kind,
+                                &rnode.children[hasattr + 1..hasattr + 2],
+                                label,
+                                &[],
+                                next_paren,
+                            );
+
+                            assert_eq!(cond_end.len(), 1);
+
+                            graph.add_edge(if_kw_nn, NodeIndex(if_kw_nn.0 + 1), EdgeType::Default);
+                            graph.add_edge(if_kw_nn, NodeIndex(if_kw_nn.0 + 1), EdgeType::Sibling);
+
+                            let cond_end = cond_end.remove(0);
+
+                            let (mut then_ends, then_sibs) = make_graph(
+                                &nends,
+                                graph,
+                                parent_kind,
+                                &rnode.children[hasattr + 2..hasattr + 3],
+                                label,
+                                &[],
+                                next_paren,
+                            );
+
+                            graph.add_edge(cond_end, NodeIndex(cond_end.0 + 1), EdgeType::Default);
+                            // connecting condition to then branch by sibling edge
+                            graph.add_edge(
+                                NodeIndex(if_kw_nn.0 + 1),
+                                NodeIndex(cond_end.0 + 1),
+                                EdgeType::Sibling,
+                            );
+
+                            then_ends.push(cond_end);
+                            (then_ends, then_sibs)
+                        }
                         [ifkw, _cond, _thenn, _elsekw, _elsebr] if ifkw.has_kind(&Tag::IF_KW) => make_graph(
                             &[ind],
                             graph,
@@ -262,11 +350,11 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                     (is, ps)
                 }
                 _ if rnode.children.len() >= 2 && {
-                    // This branch checks if there is any statement that is like ( ... ) { .. } or [ ... ]
+                    // This branch checks if there is any statement that is like ( ... ) { ... } or [ ... ]
                     let children = &rnode.children;
                     let (_, hasattr) = rem_attr(&rnode.children.as_slice());
-                    if hasattr {
-                        L_BROS.contains(children[1].kinds().last().unwrap())
+                    if hasattr > 0 {
+                        L_BROS.contains(children[hasattr].kinds().last().unwrap())
                             && R_BROS.contains(children.last().unwrap().kinds().last().unwrap())
                     } else {
                         L_BROS.contains(children[0].kinds().last().unwrap())
@@ -280,8 +368,9 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
 
                     assert_eq!(is.len(), 1); //the last node is the }
                     let rc = is.last().unwrap(); //last must be rparen
-                    let lc = if hasattr {
-                        graph.successors(graph.successors(ind)[0])[0] //get the paren after the attr
+                    let lc = if hasattr > 0 {
+                        // get the paren after attr
+                        graph.skip_n_sibs(NodeIndex(ind.0 + 1), hasattr)
                     } else {
                         graph.successors(ind)[0]
                     };
@@ -310,20 +399,20 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
             psibs = pindst;
 
             if splits.contains(&ctr) {
-                //inds is empty when ind has no children
-                if inds.is_empty() {
+                //new_inds is empty when ind has no children
+                if new_inds.is_empty() {
                     ends.push(ind);
                 } else {
-                    ends.extend(inds);
+                    ends.extend(new_inds);
                 }
 
                 //prev inds remains the same to connect
-                //to the next branch
+                //to the next branch. It was set in the last iteration
             } else {
-                if inds.is_empty() {
+                if new_inds.is_empty() {
                     prev_inds = vec![ind];
                 } else {
-                    prev_inds = inds;
+                    prev_inds = new_inds;
                 }
             }
 

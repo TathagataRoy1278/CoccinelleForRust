@@ -420,6 +420,15 @@ except Exception as e:
                     // The witness tree including mods and mvar bindings for one unique set of bindings and mods
                     let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
 
+
+                    // FOR THE LAST TIME THIS IS WHAT EACH VEC IN THE FOREST MEANS
+                    // 3. For each match site there is a Triple. Each node site which is represented by a triples
+                    // may have multiple modifiers and bindings(an Environment)
+                    // 2. So for each flow we get LinkedList<Triple> because there may be multiple match sites
+                    // which means Vec<Vec<Environment>>
+                    // 2. For a whole flow(function) we get LinkedList<Triple>
+                    // 
+
                     // Each witness tree is converted into a Vec<Env>
                     // Each environment is a set of transformations and the associated metavar bindings
                     // So each witness tree returns a list of all matched metavar bindings and the associated mods

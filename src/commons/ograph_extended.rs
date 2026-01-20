@@ -283,6 +283,22 @@ impl<'a, K: Clone + Hash> Graph<K> {
         return ret;
     }
 
+    pub fn skip_n_sibs(&'a self, source: NodeIndex, n: usize) -> NodeIndex {
+
+        let mut ni = source;
+        
+        for _ in 0..n {
+            ni = self.successors_and_edges(ni)
+                .into_iter()
+                .filter_map(|(ni, cet)| if cet == EdgeType::NextSibling { Some(ni) } else { None })
+                .next().unwrap();
+        }
+
+        return ni;
+        
+    }
+
+
     pub fn successors(&'a self, source: NodeIndex) -> Vec<NodeIndex> {
         let first_o_edge = self.nodes[source.to_usize()].first_out_edge;
         let iter = Successors {

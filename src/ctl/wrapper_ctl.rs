@@ -388,11 +388,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 head = add_brace_label(head, snode, ln, options);
 
                 //propagates
-                let nextctl = if let Some(mut attach_end) = attach_end {
-                    if is_metavar_or_arglist(snode) {
-                        set_pm_true(&mut attach_end);
-                    }
-
+                let nextctl = if let Some(attach_end) = attach_end {
                     //If the node is one of { ( [ <
                     if snode.kinds().iter().any(|x| L_BROS.contains(x)) {
                         //if there is a { then there also exists an AfterNode
@@ -458,31 +454,32 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         } else if snode.has_kind(&SyntaxKind::IF_EXPR) {
             let parent_kinds = snode.kinds();
             let mut rev_iter = snode.children.iter().rev().peekable();
-            let mut snode = rev_iter.next().unwrap();
-            let prev_node = rev_iter.peek().unwrap();
+            // currently the next_node is the else branch or truebranch
+            let mut next_node = rev_iter.next().unwrap();
+            let else_kw = rev_iter.peek().unwrap();
 
-            let ifexprctl = if prev_node.has_kind(&SyntaxKind::ELSE_KW) {
+            let ifexprctl = if else_kw.has_kind(&SyntaxKind::ELSE_KW) {
                 //has else part
-                let mut spb = is_metavar_or_arglist(prev_node);
-                let ctl = aux!(snode, attach_end.clone(), spb, ln, freevars);
+                let mut spb = is_metavar_or_arglist(else_kw);
+                let ctl = aux!(next_node, attach_end.clone(), spb, ln, freevars);
 
-                snode = rev_iter.next().unwrap();
+                next_node = rev_iter.next().unwrap();
                 // ^ else keyword
                 spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
-                let falsebranch = aux!(snode, Some(ctl), spb, ln, freevars);
+                let falsebranch = aux!(next_node, Some(ctl), spb, ln, freevars);
                 // ^ this ctl is the else branch
                 let mut ctl: Box<CTL>;
 
-                snode = rev_iter.next().unwrap();
+                next_node = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
-                let truebranch = aux!(snode, attach_end, spb, ln, freevars);
+                let truebranch = aux!(next_node, attach_end, spb, ln, freevars);
                 // ^ true block
 
                 let suffix = truebranch.ex().and(falsebranch.ex());
-                snode = rev_iter.next().unwrap();
+                next_node = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 ctl = aux!(
-                    snode,
+                    next_node,
                     Some(suffix),
                     spb,
                     ln,
@@ -492,9 +489,9 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 );
                 // ^ condition
 
-                snode = rev_iter.next().unwrap();
+                next_node = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
-                ctl = aux!(snode, Some(ctl), spb, ln, freevars);
+                ctl = aux!(next_node, Some(ctl), spb, ln, freevars);
                 // ^ if keyword
 
                 while rev_iter.len() != 0 {
@@ -502,34 +499,51 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     // let p = CTL::AX(Direction::Forward, Strict::Strict, ctl);
                     // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
 
-                    snode = rev_iter.next().unwrap();
+                    next_node = rev_iter.next().unwrap();
                     spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
-                    ctl = aux!(snode, Some(ctl), spb, ln, freevars);
+                    ctl = aux!(next_node, Some(ctl), spb, ln, freevars);
                 }
 
                 ctl
             } else {
                 //no else part
-                let mut spb = is_metavar_or_arglist(prev_node);
-                let mut ctl = aux!(snode, attach_end, spb, ln, freevars);
+                let mut spb = is_metavar_or_arglist(else_kw); //elsekw here is the condition
 
-                snode = rev_iter.next().unwrap();
+                //next_node is the truebranch
+                let mut ctl = aux!(next_node, attach_end.clone(), spb, ln, freevars);
+
+                next_node = rev_iter.next().unwrap();
                 // ^ condition
-                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
+                spb = is_metavar_or_arglist(next_node);
 
-                let truebranch = aux!(
-                    snode,
-                    Some(ctl),
-                    spb,
-                    ln,
-                    freevars,
-                    Connector::CEX,
-                    WrapperOptions::None
-                );
+                // To compensate for the cfg branching off from condition
+                let true_condition = if let Some(attach_end_unwrapped) = attach_end {
+                    let suffix = attach_end_unwrapped.ex().and(ctl.ex());
+                    aux!(
+                        next_node,
+                        Some(suffix),
+                        spb,
+                        ln,
+                        freevars,
+                        Connector::NIL,
+                        WrapperOptions::None
+                    )
+                } else {
+                    aux!(
+                        next_node,
+                        Some(ctl),
+                        spb,
+                        ln,
+                        freevars,
+                        Connector::CEX,
+                        WrapperOptions::None
+                    )
+                };
 
-                snode = rev_iter.next().unwrap();
+                //if kw
+                next_node = rev_iter.next().unwrap();
                 spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
-                ctl = aux!(snode, Some(truebranch), spb, ln, freevars);
+                ctl = aux!(next_node, Some(true_condition), spb, ln, freevars);
                 // ^ if keyword
 
                 while rev_iter.len() != 0 {
@@ -537,9 +551,9 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     // let p = CTL::AX(Direction::Forward, Strict::Strict, ctl);
                     // ctl = Box::new(CTL::And(Strict::Strict, aux(snode), Box::new(p)));
 
-                    snode = rev_iter.next().unwrap();
+                    next_node = rev_iter.next().unwrap();
                     spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
-                    ctl = aux!(snode, Some(ctl), spb, ln, freevars);
+                    ctl = aux!(next_node, Some(ctl), spb, ln, freevars);
                 }
                 ctl
             };
@@ -842,27 +856,26 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 },
                 _ => panic!("Should not be as of now, other than AND"),
             }
-        }
-        // CTL::Exists(k, mvar, d) => match *d {
-        //     CTL::And(_, _, b) => match *b {
-        //         CTL::AX(_, _, b) => {
-        //             let mut tmp = b;
-        //             for (mvar, freevar) in freevars {
-        //                 // Adds the inherited variables at the top-level
-        //                 // TODO: only add the inherited variables that are present
-        //                 // in that rule
-        //                 if freevar == &usize::MAX {
-        //                     tmp = Box::new(CTL::Exists(true, mvar.clone(), tmp));
-        //                 }
-        //             }
-        //             dprintln!("{:?} {}", mvar, tmp);
-        //             CTL::Exists(k, mvar, tmp)
-        //         }
-        //         _ => panic!("Should not be anything but an AX"),
-        //     },
-        //     _ => panic!("Should not be as of now, other than AND"),
-        // },
-        // _ => panic!("Should not be as of now, other than AND"),
+        } // CTL::Exists(k, mvar, d) => match *d {
+          //     CTL::And(_, _, b) => match *b {
+          //         CTL::AX(_, _, b) => {
+          //             let mut tmp = b;
+          //             for (mvar, freevar) in freevars {
+          //                 // Adds the inherited variables at the top-level
+          //                 // TODO: only add the inherited variables that are present
+          //                 // in that rule
+          //                 if freevar == &usize::MAX {
+          //                     tmp = Box::new(CTL::Exists(true, mvar.clone(), tmp));
+          //                 }
+          //             }
+          //             dprintln!("{:?} {}", mvar, tmp);
+          //             CTL::Exists(k, mvar, tmp)
+          //         }
+          //         _ => panic!("Should not be anything but an AX"),
+          //     },
+          //     _ => panic!("Should not be as of now, other than AND"),
+          // },
+          // _ => panic!("Should not be as of now, other than AND"),
     }
     // *ctl
 }
