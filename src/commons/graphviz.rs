@@ -45,6 +45,8 @@ pub fn make_graphviz(graph: &Rflow, filename: &str) {
 
             if etype == EdgeType::Default {
                 res.push_str(&format!("{} -> {}\n", node.0, child.0,));
+            } else if etype == EdgeType::AfterNodeEdge {
+                res.push_str(&format!("{} -> {} [color = green]\n", node.0, child.0,));
             } else {
                 res.push_str(&format!("{} -> {} [color = blue]\n", node.0, child.0,));
             }

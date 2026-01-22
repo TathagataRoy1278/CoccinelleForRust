@@ -39,10 +39,13 @@ type CTL = GenericCtl<
 
 macro_rules! aux {
     ($a: expr, $b: expr, $c: expr, $d: expr, $e: expr) => {
-        aux($a, $b, $c, $d, $e, Connector::CAX, WrapperOptions::None)
+        aux($a, $b, $c, $d, $e, Connector::CAX, WrapperOptions::None, false)
+    };
+    ($a: expr, $b: expr, $c: expr, $d: expr, $e: expr, FAST_TRACK) => {
+        aux($a, $b, $c, $d, $e, Connector::CAX, WrapperOptions::None, true)
     };
     ($a: expr, $b: expr, $c: expr, $d: expr, $e: expr, $f: expr, $g: expr) => {
-        aux($a, $b, $c, $d, $e, $f, $g)
+        aux($a, $b, $c, $d, $e, $f, $g, false)
     };
 }
 
@@ -124,7 +127,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         let kinds1 = &dots.children[0].kinds()[0];
         let kinds2 = &dots.children[1].kinds()[0];
         if paren_matches(kinds1, kinds2) {
-            let a2 = aux!(&dots.children[1], attach_end, false, ln, freevars); // }
+            let a2 = aux!(&dots.children[1], attach_end, false, ln, freevars, FAST_TRACK); // Fast track because we need to use the afternodeedge
             let tmp = Box::new(CTL::Pred(Predicate::AfterNode(dots.wrapper.is_modded))).and(a2.ax()); // After & AX(})
             let tmp = Box::new(CTL::Exists(true, MetavarName::create_v(), tmp));
             let tmp = tmp.ex();
@@ -256,13 +259,13 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         }
     }
 
-    fn node_pred(snode: &Snode, pm: bool) -> Box<CTL> {
+    fn node_pred(snode: &Snode, pm: bool, is_fast_track: bool) -> Box<CTL> {
         let modif = if snode.wrapper.is_modded {
             Modif::Modif
         } else {
             Modif::Unmodif
         };
-        let p = Box::new(CTL::Pred(Predicate::Match(snode.clone(), modif, pm)));
+        let p = Box::new(CTL::Pred(Predicate::Match(snode.clone(), modif, pm, is_fast_track)));
         if snode.wrapper.is_modded {
             Box::new(CTL::Exists(true, MetavarName::create_v(), p))
         } else {
@@ -321,6 +324,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         //optional args
         connector: Connector,
         options: WrapperOptions,
+        is_fast_track: bool
     ) -> Box<CTL> {
         //ignore comments
         // if snode.has_kind(&SyntaxKind::COMMENT) && !snode.is_dots {
@@ -384,7 +388,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             if !snode.dot_data.is_dots() {
                 // ------------- CODE TO HANDLE SINGLE SNODES -------------------
                 // Sets the modif
-                let mut head = node_pred(snode, prev_is_mvar);
+                let mut head = node_pred(snode, prev_is_mvar, is_fast_track);
                 head = add_brace_label(head, snode, ln, options);
 
                 //propagates
@@ -393,10 +397,12 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     if snode.kinds().iter().any(|x| L_BROS.contains(x)) {
                         //if there is a { then there also exists an AfterNode
                         //this also adds the OR AfterNode condition for all
-                        //left braces other than { but that should not be a problem right?
-                        //Since AfterNodes only appear for {s
+                        //left braces
+                        // let connector =
+                        //     connector.apply(attach_end.or(Box::new(CTL::Pred(Predicate::AfterNode(false)))));
+
                         let connector =
-                            connector.apply(attach_end.or(Box::new(CTL::Pred(Predicate::AfterNode(false)))));
+                            connector.apply(attach_end);
 
                         let nextctl = head.and(connector);
 

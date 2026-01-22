@@ -36,6 +36,7 @@ pub enum EdgeType {
     PrevSibling,
     //gives prev sibling for predecessor, but gives default node for successor
     Sibling, //Has lowest priority while merging
+    AfterNodeEdge
 }
 
 impl EdgeType {

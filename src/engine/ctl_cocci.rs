@@ -130,6 +130,7 @@ impl Debug for Node {
             EdgeType::PrevSibling => write!(f, "{:?}PS", self.0),
             EdgeType::Sibling => write!(f, "{:?}S", self.0),
             EdgeType::Dummy => write!(f, "{:?}Du", self.0),
+            EdgeType::AfterNodeEdge => write!(f, "{:?}AF", self.0),
         }
     }
 }
@@ -187,6 +188,10 @@ impl<'a> Graph for Rflow<'a> {
                     //preds is all the predecessors of the current node.
                     //if pred is default and (the target edge is also default or is NextSibling)
                     match (et, tet) {
+                        // Afternodeedge is surrounded by L/R Parens/Braces etc
+                        (Et::AfterNodeEdge, Et::AfterNodeEdge) => Some(Node(x, Et::AfterNodeEdge)), // Not sure about Et::Default
+                        (Et::AfterNodeEdge, _) => None,
+                        (Et::Default, Et::AfterNodeEdge) | (Et::Sibling, Et::AfterNodeEdge) => None,
                         (Et::Default, Et::Default) | (Et::Default, Et::NextSibling) => {
                             Some(Node(x, Et::Default))
                         }
@@ -209,6 +214,9 @@ impl<'a> Graph for Rflow<'a> {
         succs
             .into_iter()
             .filter_map(|(x, et)| match (et, tet) {
+                (Et::AfterNodeEdge, Et::AfterNodeEdge) => Some(Node(x, Et::AfterNodeEdge)),
+                (Et::AfterNodeEdge, _) => None,
+                (Et::Default, Et::AfterNodeEdge) | (Et::Sibling, Et::AfterNodeEdge) => None,
                 (Et::Default, Et::Default) | (Et::Default, Et::PrevSibling) => Some(Node(x, Et::Default)),
                 (Et::Default, Et::Sibling) | (Et::Default, Et::NextSibling) => None,
                 (Et::Sibling, Et::Default) | (Et::Sibling, Et::PrevSibling) => None,
@@ -261,10 +269,12 @@ impl AstType {
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Predicate {
-    Match(Snode, Modif, bool),
-    //bool for if is after a metavariable
-    //in which case successor is the next
-    //sibling
+    Match(Snode, Modif, bool, bool),
+    // bool for if is after a metavariable
+    // in which case successor is the next
+    // sibling
+    // last bool for Match is for checking if
+    // it is a fast track like { ... } for parens
     Kind(Vec<SyntaxKind>, bool),
     Paren(MetavarName, bool),
     Label(MetavarName, bool),
@@ -279,7 +289,7 @@ pub enum Predicate {
 impl Display for Predicate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Predicate::Match(node, modif, pm) => {
+            Predicate::Match(node, modif, pm, _fast_track) => {
                 let m = "";
                 if *pm {
                     write!(f, "{}(M){} {}", node.getstring(), m, modif)
@@ -307,7 +317,7 @@ impl Predicate {
     // Have to be set before a metavar
     pub fn set_pm_true(&mut self) {
         match self {
-            Predicate::Match(_, _, pm)
+            Predicate::Match(_, _, pm, _)
             | Predicate::Kind(_, pm)
             | Predicate::Paren(_, pm)
             | Predicate::Label(_, pm)
@@ -319,7 +329,7 @@ impl Predicate {
 
     pub fn set_unmodif(&mut self) {
         match self {
-            Predicate::Match(_, modif, _)
+            Predicate::Match(_, modif, _, _)
                     // | Predicate::ArgList(modif, _)
                     => *modif = Modif::Unmodif,
             Predicate::Kind(_, _) => {}
@@ -684,7 +694,7 @@ fn labels_for_ctl<'a>() -> fn(
         debug: bool,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate> {
         match &p {
-            Predicate::Match(snode, modif, pim) => {
+            Predicate::Match(snode, modif, pim, is_fast_track) => {
                 flow.nodes().iter().fold(LinkedList::new(), |mut prev, node| {
                     if flow.node(*node).data().is_dummy() {
                         prev
@@ -703,12 +713,16 @@ fn labels_for_ctl<'a>() -> fn(
                                 let bindings_exist = !env.bindings.is_empty();
                                 t.extend(env.bindings.into_iter().map(|s| create_subs(s)).collect_vec());
 
-                                let et = match (bindings_exist, pim) {
-                                    // !t.isempty() is true if it is a metavar
-                                    (true, false) => EdgeType::NextSibling,
-                                    (false, false) => EdgeType::Default,
-                                    (true, true) => EdgeType::Sibling,
-                                    (false, true) => EdgeType::PrevSibling,
+                                let et = if *is_fast_track {
+                                    EdgeType::AfterNodeEdge
+                                } else {
+                                    match (bindings_exist, pim) {
+                                        // !t.isempty() is true if it is a metavar
+                                        (true, false) => EdgeType::NextSibling,
+                                        (false, false) => EdgeType::Default,
+                                        (true, true) => EdgeType::Sibling,
+                                        (false, true) => EdgeType::PrevSibling,
+                                    }
                                 };
 
                                 let sub = Rc::new((Node(node.clone(), et), t, vec![]));
@@ -790,10 +804,10 @@ fn labels_for_ctl<'a>() -> fn(
                         crate::parsing_rs::control_flow::Node::StartNode => {}
                         crate::parsing_rs::control_flow::Node::AfterNode(parseinfo) => {
                             if !*removed {
-                                let node = Node(nodei.clone(), EdgeType::Default);
+                                let node = Node(nodei.clone(), EdgeType::AfterNodeEdge);
                                 prev.push_back(Rc::new((node, vec![], vec![])));
                             } else {
-                                let node = Node(nodei.clone(), EdgeType::Default);
+                                let node = Node(nodei.clone(), EdgeType::AfterNodeEdge);
                                 let mods: Substitution = Rc::new(GenericSubst::Subst(
                                     MetavarName::create_v(),
                                     BoundValue::Mod(Modifiers {

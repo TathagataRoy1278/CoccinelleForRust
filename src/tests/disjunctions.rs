@@ -59,3 +59,8 @@ pub fn test10() {
 pub fn test12() {
     assert!(DISJTESTS.testtransformation("test12.cocci", "test12.rs", "expected12.rs"))
 }
+
+#[test]
+pub fn test13() {
+    assert!(DISJTESTS.testtransformation("test13.cocci", "test13.rs", "expected13.rs"))
+}

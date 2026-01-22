@@ -344,8 +344,8 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
 
                     let after = Node::AfterNode(rnode.get_pos_from_children());
                     let afi = graph.add_node(after);
-                    graph.add_edge(lc, afi, EdgeType::Default);
-                    graph.add_edge(afi, *rc, EdgeType::Default);
+                    graph.add_edge(lc, afi, EdgeType::AfterNodeEdge);
+                    graph.add_edge(afi, *rc, EdgeType::AfterNodeEdge);
 
                     (is, ps)
                 }
@@ -378,8 +378,8 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                     let after = Node::AfterNode(rnode.get_pos_from_children());
                     let afi = graph.add_node(after);
 
-                    graph.add_edge(lc, afi, EdgeType::Default);
-                    graph.add_edge(afi, *rc, EdgeType::Default);
+                    graph.add_edge(lc, afi, EdgeType::AfterNodeEdge);
+                    graph.add_edge(afi, *rc, EdgeType::AfterNodeEdge);
 
                     (is, ps)
                 }
