@@ -7,3 +7,9 @@ static RULETEST: TransformTest = TransformTest { prefix: "./src/tests/others/" }
 pub fn test1() {
     assert!(RULETEST.testtransformation("test1.cocci", "test1.rs", "expected1.rs"))
 }
+
+#[test]
+pub fn test18() {
+    assert!(RULETEST.testtransformation("test18.cocci", "test18.rs", "expected18.rs"))
+}
+
