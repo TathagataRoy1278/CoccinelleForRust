@@ -6,14 +6,14 @@ use regex::Regex;
 
 use crate::{
     commons::{
-        info::{Modkind, MINUS_MOD_END, MINUS_MOD_START, PLUS_MOD_END, PLUS_MOD_START},
+        info::{MINUS_MOD_END, MINUS_MOD_START, Modkind, PLUS_MOD_END, PLUS_MOD_START},
         util::{self, attach_pluses_back, attach_pluses_front, collecttree, range_in, worksnode},
     }, ctl::{
         ctl_ast::{GenericCtl, GenericSubst},
         ctl_engine::{Pred, Subs},
         wrapper_ctl::make_ctl_simple,
     }, debugcocci, engine::ctl_cocci::{BoundValue, Predicate}, parsing_cocci::{
-        ast0::{wrap_root, FakeData, Mcodekind, RuleType, SnodeMutRef},
+        ast0::{FakeData, Mcodekind, RuleType, SnodeMutRef, wrap_root},
         disjunctions::{expand_disj, resolve_snodes},
         lexer::CocciLexer,
         smpl_grammar::{DisjBranch, PatchBody},
@@ -570,8 +570,19 @@ impl Patch {
                                     a = achildren.next();
                                     if let Some(achild) = a.as_ref() {
                                         if !achild.get_mcodekind().is_minus() {
-                                            // So context or fake
-                                            b = bchildren.next();
+                                            // So a is context or fake
+                                            // There may be more than 1 fakemod
+                                            loop {
+                                                b = bchildren.next();
+                                                if let Some(bchild) = b.as_ref() {
+                                                    if !bchild.get_mcodekind().is_fakemod() {
+                                                        break;
+                                                    }
+                                                }
+                                                else {
+                                                    break;
+                                                }
+                                            }
                                         } else {
                                             b = Some(bk);
                                         }
@@ -587,7 +598,17 @@ impl Patch {
                                     if let Some(bchild) = b.as_ref() {
                                         if !bchild.get_mcodekind().is_plus() {
                                             // So context or fakez
-                                            a = achildren.next();
+                                            loop {
+                                                a = achildren.next();
+                                                if let Some(achild) = a.as_ref() {
+                                                    if !achild.get_mcodekind().is_fakemod() {
+                                                        break;
+                                                    }
+                                                }
+                                                else {
+                                                    break;
+                                                }
+                                            }
                                         } else {
                                             a = Some(ak);
                                         }

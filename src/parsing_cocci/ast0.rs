@@ -946,6 +946,13 @@ impl<'a> Mcodekind {
         }
     }
 
+    pub fn is_fakemod(&self) -> bool {
+        match self {
+            Mcodekind::FakeMod => true,
+            _ => false,
+        }
+    }
+
     pub fn is_minus(&self) -> bool {
         match self {
             Mcodekind::Minus(_) => true,
