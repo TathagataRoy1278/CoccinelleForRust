@@ -420,8 +420,11 @@ pub fn get_pluses_front(node: &Snode) -> Vec<Snode> {
         return get_pluses_front(&node.children[0]);
     }
 }
-
 pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
+    if plus.is_empty() {
+        return;
+    }
+
     if !node.is_not_fake() && !plus.is_empty() {
         eprintln!("[INTERNAL ERROR] Attempting to attach plusses to the front of fake node.");
         return;
@@ -471,6 +474,10 @@ pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
 }
 
 pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
+    if plus.is_empty() {
+        return;
+    }
+
     if !node.is_not_fake() {
         eprintln!("[INTERNAL ERROR] Attempting to attach plusses to the back of fake node.");
         return;

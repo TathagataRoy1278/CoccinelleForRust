@@ -13,3 +13,8 @@ pub fn test18() {
     assert!(RULETEST.testtransformation("test18.cocci", "test18.rs", "expected18.rs"))
 }
 
+#[test]
+pub fn test19() {
+    assert!(RULETEST.testtransformation("test19.cocci", "test19.rs", "expected19.rs"))
+}
+

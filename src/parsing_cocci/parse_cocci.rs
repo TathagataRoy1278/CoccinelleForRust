@@ -167,6 +167,22 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
     }
 }
 
+fn attach_pluses_front_disj(node: &mut SnodeMutRef, plus: Vec<Snode>) {
+    if plus.is_empty() {
+        return;
+    }
+    match node {
+        SnodeMutRef::Snode(snode) => attach_pluses_front(snode, plus),
+        SnodeMutRef::Disj(_, items) => {
+            // for each branch we try to insert the plus at the front(first elem)
+            for branch in items {
+                attach_pluses_front_disj(&mut branch[0], plus.clone());
+            }
+        },
+    }
+}
+
+
 impl Patch {
     // In many cases Dots need to be represented by an ident
     // and not a comment, so this does that
@@ -541,13 +557,17 @@ impl Patch {
                             let mut tmp = vec![];
                             // swap_remove used because we dont care about order
                             for _ in 0..len {
-                                tmp.extend(
-                                    tagplus_aux(at.swap_remove(0), bt.swap_remove(0)).expect(&format!(
+                                let mut adchild = at.swap_remove(0);
+                                let bdchild = bt.swap_remove(0);
+                                attach_pluses_front_disj(&mut adchild[0], pvec.clone());
+                                let branch = tagplus_aux(adchild, bdchild).expect(&format!(
                                         "[Error] Error while tagging Disjunction {}",
                                         disjid
-                                    )),
-                                );
+                                    ));
+                                
+                                tmp.extend(branch);
                             }
+                            pvec = vec![];
                             lasta = tmp;
 
                             a = achildren.next();
