@@ -36,7 +36,7 @@ pub enum EdgeType {
     PrevSibling,
     //gives prev sibling for predecessor, but gives default node for successor
     Sibling, //Has lowest priority while merging
-    AfterNodeEdge
+    AfterNodeEdge,
 }
 
 impl EdgeType {
@@ -285,20 +285,28 @@ impl<'a, K: Clone + Hash> Graph<K> {
     }
 
     pub fn skip_n_sibs(&'a self, source: NodeIndex, n: usize) -> NodeIndex {
-
         let mut ni = source;
-        
+        if n == 0 {
+            return source;
+        };
+
         for _ in 0..n {
-            ni = self.successors_and_edges(ni)
+            ni = self
+                .successors_and_edges(ni)
                 .into_iter()
-                .filter_map(|(ni, cet)| if cet == EdgeType::NextSibling { Some(ni) } else { None })
-                .next().unwrap();
+                .filter_map(|(ni, cet)| {
+                    if cet == EdgeType::NextSibling || cet == EdgeType::Sibling {
+                        Some(ni)
+                    } else {
+                        None
+                    }
+                })
+                .next()
+                .unwrap();
         }
 
         return ni;
-        
     }
-
 
     pub fn successors(&'a self, source: NodeIndex) -> Vec<NodeIndex> {
         let first_o_edge = self.nodes[source.to_usize()].first_out_edge;
