@@ -2,7 +2,7 @@
 
 ## Getting Started
 
-CoccinelleForRust(cfr) is a program transformation tool, which is the rust version of [coccinelle](https://coccinelle.lip6.fr/) . It uses the Semantic Patch Language(SmPL) to describe changes to a codebase and transform them accordingly.
+CoccinelleForRust (cfr) is a program transformation tool, which is the rust version of [coccinelle](https://coccinelle.lip6.fr/) . It uses the Semantic Patch Language(SmPL) to describe changes to a codebase and transform them accordingly.
 
 For example, 
 
