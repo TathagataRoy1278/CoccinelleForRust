@@ -257,12 +257,14 @@ impl<'a> Graph for Rflow<'a> {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AstType {
     Arglist(ArgList),
+    ParamList(ArgList),
 }
 
 impl AstType {
     pub fn get_arglist(&self) -> &ArgList {
         match self {
             Self::Arglist(arglist) => arglist,
+            Self::ParamList(arglist) => arglist,
         }
     }
 }
@@ -487,7 +489,7 @@ fn is_arglist_match<'a>(
         }
     }
 
-    // eprintln!("{:?}, {:?}", args, arglist_matches);
+    // dprintln!("======{:?}, {:?}, {:?}", arg_nodeindex, args, arglist_matches);
     return exists_sequence_linear(args.as_slice(), arglist_matches);
     // panic!("{:?}", exists_sequence_linear(args.as_slice(), arglist_matches));
 }
@@ -856,6 +858,10 @@ fn labels_for_ctl<'a>() -> fn(
             }
             Predicate::AstMatch(asttype, pim) => {
                 let arglist = asttype.get_arglist();
+                let filter_kind = match asttype {
+                    AstType::Arglist(_) => SyntaxKind::ARG_LIST,
+                    AstType::ParamList(_) => SyntaxKind::PARAM_LIST,
+                };
                 // As of now this only handles arglists with commas
                 // match_arg_lists(snode)
                 let mut rettriple: TripleList<Rflow<'a>, Substitution, Predicate> = LinkedList::new();
@@ -893,13 +899,17 @@ fn labels_for_ctl<'a>() -> fn(
                         )
                     })
                     .collect_vec();
+                // dprintln!("matches - {:?}", matches_from_ctl_arglist);
 
                 let matched_nodeindexes_for_all_args = matches_from_ctl_arglist
                     .iter()
                     .map(|(x, _)| x.iter().map(|nodeindex| nodeindex.0 .0).collect_vec())
                     .collect_vec();
-                for rnode_arglist_nodeindex in rnode_arglists {
-                    // eprintln!("gmatches - {:?}", matches);
+                for rnode_arglist_nodeindex in rnode_arglists
+                    .iter()
+                    .filter(|x| flow.get_node(**x).data().rnode().unwrap().has_kind(&filter_kind))
+                {
+                    // eprintln!("gmatches - {:?}", m);
                     let mut ret_triples = vec![];
 
                     if let Some(rnode_matched_argslistlist) = is_arglist_match(
@@ -907,6 +917,7 @@ fn labels_for_ctl<'a>() -> fn(
                         *rnode_arglist_nodeindex,
                         matched_nodeindexes_for_all_args.as_slice(),
                     ) {
+                        dprintln!("her {:?}", rnode_matched_argslistlist);
                         // These are the multiple matches for each rnode argument
                         // For example f(..., x, ...) matching f(1, 2, 3, 4, 5) would
                         // have a bunch of triples for the same function call
@@ -1160,12 +1171,12 @@ pub fn model_for_ctl<'a>(
     (flow, labels_for_ctl(), f, nodes)
 }
 
-pub fn get_arglists<'a>(flow: &'a Rflow<'a>) -> Vec<NodeIndex> {
+pub fn get_arglists_and_paramlists<'a>(flow: &'a Rflow<'a>) -> Vec<NodeIndex> {
     return flow.nodes().iter().fold(vec![], |mut acc, i| {
         let node = flow.get_node(*i);
         match node.data().rnode() {
             Some(rnode) => {
-                if rnode.has_kind(&SyntaxKind::ARG_LIST) {
+                if rnode.has_kind(&SyntaxKind::ARG_LIST) || rnode.has_kind(&SyntaxKind::PARAM_LIST) {
                     acc.push(*i);
                 }
             }
@@ -1190,7 +1201,7 @@ pub fn processctl<'a>(
     //     .iter()
     //     .map(|x| Rc::new(GenericSubst::Subst(x.metavarinfo, BoundValue::Sub(x.rnode))))
     //     .collect_vec();
-    let arglists = get_arglists(flow);
+    let arglists = get_arglists_and_paramlists(flow);
     let mut engine = CTL_ENGINE::<Rflow<'a>, Substitution, Predicate>::new(
         flow,
         debug,

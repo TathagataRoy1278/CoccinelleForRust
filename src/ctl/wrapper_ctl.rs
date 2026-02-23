@@ -87,6 +87,7 @@ fn is_metavar_or_arglist(prev_node: &Snode) -> bool {
     prev_node.is_metavar()
         || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node))
         || prev_node.has_kind(&SyntaxKind::ARG_LIST)
+        || prev_node.has_kind(&SyntaxKind::PARAM_LIST)
 }
 
 fn paren_matches(kind1: &SyntaxKind, kind2: &SyntaxKind) -> bool {
@@ -265,7 +266,12 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         } else {
             Modif::Unmodif
         };
-        let p = Box::new(CTL::Pred(Predicate::Match(snode.clone(), modif, pm, is_fast_track)));
+        let p = Box::new(CTL::Pred(Predicate::Match(
+            snode.clone(),
+            modif,
+            pm,
+            is_fast_track,
+        )));
         if snode.wrapper.is_modded {
             Box::new(CTL::Exists(true, MetavarName::create_v(), p))
         } else {
@@ -324,7 +330,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         //optional args
         connector: Connector,
         options: WrapperOptions,
-        is_fast_track: bool
+        is_fast_track: bool,
     ) -> Box<CTL> {
         //ignore comments
         // if snode.has_kind(&SyntaxKind::COMMENT) && !snode.is_dots {
@@ -401,8 +407,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                         // let connector =
                         //     connector.apply(attach_end.or(Box::new(CTL::Pred(Predicate::AfterNode(false)))));
 
-                        let connector =
-                            connector.apply(attach_end);
+                        let connector = connector.apply(attach_end);
 
                         let nextctl = head.and(connector);
 
@@ -565,7 +570,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             };
 
             get_kind_pred(ifexprctl, parent_kinds, prev_is_mvar)
-        } else if snode.has_kind(&SyntaxKind::ARG_LIST)
+        } else if (snode.has_kind(&SyntaxKind::ARG_LIST) || snode.has_kind(&SyntaxKind::PARAM_LIST))
             && snode
                 .children
                 .iter()
@@ -675,7 +680,11 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             // panic!();
 
             let mut tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(
-                AstType::Arglist(ArgList(arglist)),
+                if snode.has_kind(&SyntaxKind::ARG_LIST) {
+                    AstType::Arglist(ArgList(arglist))
+                } else {
+                    AstType::ParamList(ArgList(arglist))
+                },
                 prev_is_mvar,
             )));
 
