@@ -2,7 +2,7 @@
 
 ## Getting Started
 
-CoccinelleForRust(cfr) is a program transformation tool, which is the rust version of [coccinelle](https://coccinelle.lip6.fr/) . It uses the Semantic Patch Language(SmPL) to describe changes to a codebase and transform them accordingly.
+CoccinelleForRust (cfr) is a program transformation tool, which is the rust version of [coccinelle](https://coccinelle.lip6.fr/) . It uses the Semantic Patch Language(SmPL) to describe changes to a codebase and transform them accordingly.
 
 For example, 
 
@@ -55,7 +55,7 @@ The first line declares the name of a Rule. Each rule is applied on the whole so
 
 The second line declares two expression metavariables named wheel and speed. These variables can take on any valid expression: literals, objects, function calls etc.
 
-The last two lines make the actual chnge we want. The minus(-) at the beginning of the line instructs Coccinelle to remove any matching line from rust file, and the plus(+) in the next line adds that line along with the information it collected in the previous line.
+The last two lines make the actual change we want. The minus(-) at the beginning of the line instructs Coccinelle to remove any matching line from rust file, and the plus(+) in the next line adds that line along with the information it collected in the previous line.
 
 For the following code segment
 
