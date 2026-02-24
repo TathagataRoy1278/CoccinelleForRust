@@ -206,6 +206,11 @@ fn ttree_to_expr_list(
 // }
 
 pub fn copy_offsets_to_tokens(a: &mut Snode, b: &mut Snode) -> Result<(), ()> {
+    // debugcocci!(
+    //     "Before copying offsets: ({}, {})",
+    //     a.wrapper.info.pos_info.offset,
+    //     a.wrapper.info.pos_info.cend
+    // );
     let tmp = a.getstring();
     let tmpb = b.getstring();
     let atokens = a
@@ -237,7 +242,16 @@ pub fn copy_offsets_to_tokens(a: &mut Snode, b: &mut Snode) -> Result<(), ()> {
     // Copy positional info from original tokens into freshly parsed tokens.
     for (a, b) in std::iter::zip(atokens.into_iter(), btokens.iter()) {
         a.wrapper.info.pos_info.set(b.wrapper.info.pos_info.clone());
+        // eprintln!("{:?} {:?}", a.wrapper.info.pos_info.offset, a.wrapper.info.pos_info.cend);
     }
+    // Also copying for the parent
+    a.wrapper.info.pos_info.set(b.wrapper.info.pos_info.clone());
+
+    // debugcocci!(
+    //     "After copying offsets: ({}, {})",
+    //     a.wrapper.info.pos_info.offset,
+    //     a.wrapper.info.pos_info.cend
+    // );
 
     return Ok(());
 }

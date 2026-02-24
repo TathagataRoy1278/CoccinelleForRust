@@ -100,7 +100,7 @@ pub enum Dep {
 
 fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
     // eprintln!(
-    //     "{} {:?} {} {}",
+    //     "{} {:?} {:?} {}",
     //     &node.getstring().chars().take(80).collect::<String>(),
     //     node.wrapper.info.pos_info,
     //     dots,
@@ -1429,7 +1429,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool, bool) {
         // Blame my shortsightedness ugh
         let (_, _, pbody, _, _) = prule;
         let (rulename, metavars, nbody, ruletype, patch_offset) = nrule;
-        debugcocci!("Processif rule {}", rulename);
+        debugcocci!("Processing rule {}", rulename);
         //For a given rule this should be the same
         let (metavars, has_adt_types) = parse_metavars(&rules, rulename, &metavars);
         hastypes |= has_adt_types;

@@ -742,7 +742,12 @@ fn labels_for_ctl<'a>() -> fn(
                     if flow.node(*node).data().is_dummy() {
                         prev
                     } else {
-                        if flow.node(*node).data().rnode().unwrap().kinds().ends_with(kinds) {
+                        let ckinds = flow.node(*node).data().rnode().unwrap().kinds();
+                        if ckinds.ends_with(kinds)
+                            || (kinds.contains(&SyntaxKind::ARG_LIST) // or condition because rnode still does not process macros properly
+                                && ckinds.contains(&SyntaxKind::TOKEN_TREE)) // parse_rs gives up too early, so this is a hack. 
+                                //But it does not match things it shouldnt and will only work with empty brackets and (...)
+                        {
                             let tet = if *pim {
                                 EdgeType::PrevSibling
                             } else {
