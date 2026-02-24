@@ -530,8 +530,8 @@ impl Patch {
                 // of mods is done
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
-                        eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
-                        eprintln!("========= {:?} {:?}", ak.get_snode_ref().map(|x| x.getstring()).unwrap_or(" <None>".to_string()), bk.get_snode_ref().map(|x| x.getstring()).unwrap_or(" <None>".to_string()));
+                        // eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
+                        // eprintln!("========= {:?} {:?}", ak.get_snode_ref().map(|x| x.getstring()).unwrap_or(" <None>".to_string()), bk.get_snode_ref().map(|x| x.getstring()).unwrap_or(" <None>".to_string()));
                         // These checks basically ignore any filler mod comments
                         // if ak.is_modfake() {
                         //     a = achildren.next();
