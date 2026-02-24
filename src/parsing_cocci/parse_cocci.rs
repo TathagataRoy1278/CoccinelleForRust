@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use itertools::Itertools;
+use itertools::{Itertools};
 use ra_parser::SyntaxKind;
 use regex::Regex;
 
@@ -494,6 +494,7 @@ impl Patch {
         // Only minus is done and not plus because all the information has been transferred to the minus
         // tree from the tagplus function
         aux(&mut self.minus);
+        aux(&mut self.plus);
     }
 
     // This is how it works
@@ -529,8 +530,8 @@ impl Patch {
                 // of mods is done
                 match (a, b) {
                     (Some(ak), Some(bk)) => {
-                        // eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
-                        // eprintln!("========= {:?} {:?}", ak.get_snode_ref().unwrap().getstring(), bk.get_snode_ref().unwrap().getstring());
+                        eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
+                        eprintln!("========= {:?} {:?}", ak.get_snode_ref().map(|x| x.getstring()).unwrap_or(" <None>".to_string()), bk.get_snode_ref().map(|x| x.getstring()).unwrap_or(" <None>".to_string()));
                         // These checks basically ignore any filler mod comments
                         // if ak.is_modfake() {
                         //     a = achildren.next();
@@ -973,7 +974,8 @@ pub fn handlemods(block: &Vec<&str>) -> (String, String) {
         if line.starts_with(PLUS_MOD_START) {
             plusbuf.push_str(line);
             plusbuf.push('\n');
-            let to_add_line = line.len() - 2;
+            let to_add_line = line.len() - 2 - (PLUS_MOD_START.len() + PLUS_MOD_END.len());
+            // println!("{}, {}", line, to_add_line);
 
             minusbuf.push_str("//");
             minusbuf.push_str(&"*".repeat(to_add_line)); //to make the indices match up for both the buffers
@@ -981,7 +983,8 @@ pub fn handlemods(block: &Vec<&str>) -> (String, String) {
         } else if line.starts_with(MINUS_MOD_START) {
             minusbuf.push_str(line);
             minusbuf.push('\n');
-            let to_add_line = line.len() - 2;
+            let to_add_line = line.len() - 2 - (MINUS_MOD_START.len() + MINUS_MOD_END.len());
+            // println!("{}, {}", line, to_add_line);
 
             plusbuf.push_str("//");
             plusbuf.push_str(&"*".repeat(to_add_line)); //to make the indices match up for both the buffers
@@ -1012,8 +1015,8 @@ fn process_dots_plus(snode: &mut Snode) {
     if snode.dot_data.is_dots(){
         if snode.wrapper.mcodekind.has_pluses() {
             let pluses = snode.wrapper.mcodekind.getpluses();
-            attach_pluses_front(&mut snode.children[0], pluses.0);
-            attach_pluses_back(&mut snode.children[1], pluses.1);
+            attach_pluses_back(&mut snode.children[0], pluses.0);
+            attach_pluses_front(&mut snode.children[1], pluses.1);
             // snode.children[1].wrapper.mcodekind.push_pluses_front(pluses.1);
         }
     }
@@ -1356,10 +1359,21 @@ fn replace_mods(contents: &str) -> String {
         }
         if !inscript {
             match line.chars().next() {
-                Some('+') => new_buf.push_str(&format!("{}{}{}\n", PLUS_MOD_START, &line[1..], PLUS_MOD_END)),
+                Some('+') if line[1..].trim().len() == 1 =>{
+                    // Only one char like +( or +a
+                    // we add an extra space because when mods will be replaced in minus buff the minimum commane length
+                    // we can put is 2
+                    new_buf.push_str(&format!("{} {}{}\n", PLUS_MOD_START, &line[1..], PLUS_MOD_END))
+                }
+                Some('+') => {
+                    new_buf.push_str(&format!("{}{}{}\n", PLUS_MOD_START, &line[1..], PLUS_MOD_END))
+                }
                 Some('-') if line[1..].trim().eq("...") => {
                     //checks for -...
                     new_buf.push_str("-...\n");
+                }
+                Some('-') if line[1..].trim().len() == 1 => {
+                    new_buf.push_str(&format!("{} {}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END))
                 }
                 Some('-') => {
                     new_buf.push_str(&format!("{}{}{}\n", MINUS_MOD_START, &line[1..], MINUS_MOD_END))
@@ -1400,6 +1414,9 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool, bool) {
     let contents = &preprocess(contents);
     let contents = &replace_mods(&contents);
     let (plusbuf, minusbuf) = handlemods(&contents.lines().collect_vec());
+    // println!("{}", plusbuf);
+    // println!("{}", minusbuf);
+    // panic!();
 
     let lexer = CocciLexer::new(&plusbuf);
 
