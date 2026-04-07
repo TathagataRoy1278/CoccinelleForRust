@@ -89,17 +89,22 @@ Mods: ModType = {
     <pre: CODE> DOTS <mut post:Mods> => {
         if post.0.trim().starts_with(",") {
             let cin = post.0.find(',').unwrap();
-            post.0 = post.0[cin+1..].trim().to_string();
-            post.0.insert_str(0, &format!("{}    ", pre));//extra spaces because to make up for the len of ...
+            let post_pre_whitespaces = post.0[..cin].to_string();
+            post.0 = post.0[cin+1..].to_string();
+            // The second {} is for cases where there is a newline after a ...,
+            // without that a newline would not be inserted after the commadots
+            // which would lead to mods not being recognized
+            post.0.insert_str(0, &format!("{}    {}", pre, post_pre_whitespaces));//extra spaces because to make up for the len of ...
             let l = pre.len();
             post.1.insert(0, Dots::CDots(l+1));
             post.1[1..].iter_mut().for_each(|x| x.update(l+4));
             post
         }else if pre.trim().ends_with(",") {
             let cin = pre.rfind(',').unwrap();
-            let tmp = pre[0..cin].trim().to_string();
+            let tmp = pre[0..cin].to_string();
             let l = tmp.len();
-            post.0.insert_str(0, &format!("{}    ", tmp));//extra spaces because to make up for the len of ...
+            let tmp_pre = if cin == (pre.len()-1) { "" } else { &pre[cin+1..] };
+            post.0.insert_str(0, &format!("{}{}    ", tmp, tmp_pre));//extra spaces because to make up for the len of ...
             post.1.insert(0, Dots::CDots(l+1));
             post.1[1..].iter_mut().for_each(|x| x.update(l+4));
             post

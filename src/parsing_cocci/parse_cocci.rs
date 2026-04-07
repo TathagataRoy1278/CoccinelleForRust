@@ -465,11 +465,6 @@ impl Patch {
     }
 
     pub fn remove_fake_mods(&mut self) {
-        //This removes the padding comments //****** which are
-        // inserted during the handle_mods phase. They ensure that
-        // The indices are maintianed when disjiunctions are resolved.
-
-        // But why do they need to be removed?
         fn aux(snode: &mut Snode) {
             snode.children.iter_mut().for_each(|x| aux(x));
 
@@ -1050,12 +1045,15 @@ fn parse_patch_from_snode(
 
     get_body(&mut patch.minus);
     get_body(&mut patch.plus);
+    // patch.minus.print_tree_kinds();
+    // patch.plus.print_tree_kinds();
     patch.replace_mod_comments();
     patch.striplet(hastype);
     // patch.minus.print_tree_kinds();
     // patch.plus.print_tree_kinds();
     // patch.remove_comma_around_exprlist_mvar();
     patch.tag_plus();
+    // dont move this up
     patch.remove_fake_mods();
 
     let freevars = patch.get_freevars(metavars);
@@ -1438,6 +1436,7 @@ pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool, bool) {
     let mut hastypes = false;
     let mut hasscripts = false;
 
+    //ONLY LEXING HAS BEEN DONE AS OF NOW
     for _ in 0..prules.len() {
         let prule = prules.remove(0);
         let nrule = nrules.remove(0);
