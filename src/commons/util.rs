@@ -137,7 +137,7 @@ macro_rules! dprintln {
         ::std::eprintln!("\x1b[31m[INTERNAL ERROR]\x1b[0m");
     };
     ($($arg:tt)*) => {
-        ::std::eprintln!("\x1b[31m[INTERNAL ERROR]\x1b[0m {}", ::core::format_args!($($arg)*));
+        ::std::eprintln!("\x1b[31m[INTERNAL ERROR. Please report this.]\x1b[0m {}", ::core::format_args!($($arg)*));
     };
 }
 
@@ -426,7 +426,7 @@ pub fn attach_pluses_front(node: &mut Snode, mut plus: Vec<Snode>) {
     }
 
     if !node.is_not_fake() && !plus.is_empty() {
-        eprintln!("[INTERNAL ERROR] Attempting to attach plusses to the front of fake node.");
+        dprintln!("Attempting to attach plusses to the front of fake node. {plus:?}");
         return;
     }
     if node.children.len() == 0 || !node.wrapper.metavar.isnotmeta() {
@@ -479,7 +479,7 @@ pub fn attach_pluses_back(node: &mut Snode, plus: Vec<Snode>) {
     }
 
     if !node.is_not_fake() {
-        eprintln!("[INTERNAL ERROR] Attempting to attach plusses to the back of fake node.");
+        dprintln!("Attempting to attach plusses to the back of fake node. {plus:?}");
         return;
     }
     let len = node.children.len();

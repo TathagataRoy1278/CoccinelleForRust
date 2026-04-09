@@ -168,7 +168,7 @@ pub enum Dots {
 
 impl Dots {
     pub fn is_dots(&self) -> bool {
-        return !(*self == Dots::NoDots);
+        return !(*self == Dots::NoDots || *self == Dots::CDots);
     }
 }
 
@@ -352,7 +352,7 @@ impl<'a> Snode {
     pub fn make_comma_dots(mcodekind: Mcodekind, pos: (usize, usize)) -> Snode {
         let mut snode = Snode {
             wrapper: Wrap::make_dummy(),
-            dot_data: Dots::NoDots,
+            dot_data: Dots::CDots,
             fake_data: FakeData::CommaDotFake,
             is_disj: false,
             asttoken: None,
@@ -367,7 +367,7 @@ impl<'a> Snode {
             Mcodekind::Minus(_) => {
                 snode.wrapper.is_modded = true;
             }
-            Mcodekind::Context(_, _) => {}
+            Mcodekind::Context(_, _) | Mcodekind::CommaDots => {}
             _ => {
                 panic!("Not possible")
             }
@@ -725,7 +725,7 @@ impl<'a> Snode {
             Mcodekind::Plus => vec![],
             Mcodekind::Context(p1, _p2) => p1.clone(),
             Mcodekind::Star => todo!(),
-            Mcodekind::FakeMod => panic!("Should not be called"),
+            Mcodekind::CommaDots | Mcodekind::FakeMod => panic!("Should not be called"),
         }
     }
 
@@ -735,7 +735,7 @@ impl<'a> Snode {
             Mcodekind::Plus => vec![],
             Mcodekind::Context(_p1, p2) => p2.clone(),
             Mcodekind::Star => todo!(),
-            Mcodekind::FakeMod => panic!("Should not be called"),
+            Mcodekind::CommaDots | Mcodekind::FakeMod => panic!("Should not be called"),
         }
     }
 
@@ -745,7 +745,7 @@ impl<'a> Snode {
             Mcodekind::Plus => (vec![], vec![]),
             Mcodekind::Context(p1, p2) => (p1.clone(), p2.clone()),
             Mcodekind::Star => todo!(),
-            Mcodekind::FakeMod => panic!("Should not be called"),
+            Mcodekind::CommaDots | Mcodekind::FakeMod => panic!("Should not be called"),
         }
     }
 
@@ -924,6 +924,7 @@ pub enum Mcodekind {
     Minus(Vec<Snode>), //Argument is the replacement
     Plus,
     Context(Vec<Snode>, Vec<Snode>), //pluses before and after context
+    CommaDots,
     Star,
     FakeMod,
 }
@@ -934,6 +935,7 @@ impl<'a> Mcodekind {
             Mcodekind::Minus(_) => Modkind::Minus,
             Mcodekind::Plus => Modkind::Plus,
             Mcodekind::Context(_, _) => Modkind::Context,
+            Mcodekind::CommaDots => Modkind::Context,
             Mcodekind::Star => Modkind::Star,
             Mcodekind::FakeMod => Modkind::FakeMod,
         }
@@ -1467,14 +1469,14 @@ pub fn wrap_root(contents: &str) -> Result<Snode, Vec<SyntaxErrInfo>> {
         for error in errors {
             let lindex = lindex.line_col(error.range().start());
 
-        // To Note:
-        // Skipping the next error is a hack to be able to parse
-        // fn func(param) { ... } as the compiler needs param to have
-        // type specified but the [Rust CFG] https://github.com/rust-lang/rust-analyzer/blob/master/crates/syntax/rust.ungram
-        // for param without type. This is for accomodating the parameter
-        // metavariable in the semantic patch. This will cause problems
-        // when someone actually makes this mistake and param is not a metavar
-        // Have to find a more elegant solution to this
+            // To Note:
+            // Skipping the next error is a hack to be able to parse
+            // fn func(param) { ... } as the compiler needs param to have
+            // type specified but the [Rust CFG] https://github.com/rust-lang/rust-analyzer/blob/master/crates/syntax/rust.ungram
+            // for param without type. This is for accomodating the parameter
+            // metavariable in the semantic patch. This will cause problems
+            // when someone actually makes this mistake and param is not a metavar
+            // Have to find a more elegant solution to this
 
             if error.to_string().contains("missing type for function parameter") {
                 break;

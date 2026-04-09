@@ -157,7 +157,7 @@ fn insert_dots(node: &mut Snode, dots: &Dots, offset: usize) -> bool {
             let dots = match dots {
                 Dots::Dots(_) => Snode::make_dots(Mcodekind::Context(vec![], vec![]), (pos, pos + 1)),
                 Dots::MDots(_) => Snode::make_dots(Mcodekind::Minus(vec![]), (pos, pos + 1)),
-                Dots::CDots(_) => Snode::make_comma_dots(Mcodekind::Context(vec![], vec![]), (pos, pos+1)),
+                Dots::CDots(_) => Snode::make_comma_dots(Mcodekind::CommaDots, (pos, pos+1)),
             };
             node.children.insert(index, dots);
             return true;
@@ -527,6 +527,7 @@ impl Patch {
                     (Some(ak), Some(bk)) => {
                         // eprintln!("========= {:?} {:?}", ak.get_mcodekind(), bk.get_mcodekind());
                         // eprintln!("========= {:?} {:?}", ak.get_snode_ref().map(|x| x.getstring()).unwrap_or(" <None>".to_string()), bk.get_snode_ref().map(|x| x.getstring()).unwrap_or(" <None>".to_string()));
+                        // eprintln!("pluses - {pvec:?}");
                         // These checks basically ignore any filler mod comments
                         // if ak.is_modfake() {
                         //     a = achildren.next();
@@ -632,7 +633,8 @@ impl Patch {
                                         a = Some(ak);
                                     }
                                 }
-                                (Mcodekind::Context(_, _), Mcodekind::Context(_, _)) => {
+                                (Mcodekind::Context(_, _), Mcodekind::Context(_, _)) | (Mcodekind::CommaDots, Mcodekind::CommaDots) => {
+                                    // TODO: Check why this same check is done above
                                     if ak.is_disj() || bk.is_disj() {
                                         assert!(ak.is_disj() && bk.is_disj());
                                         let disjid = ak.get_disj_id().unwrap();
@@ -659,16 +661,26 @@ impl Patch {
                                         a = achildren.next();
                                         b = bchildren.next();
                                     } else {
-                                        let is_dots = ak.get_snode_ref().unwrap().dot_data.is_dots();
-                                        let snode = ak.get_snode().unwrap();
-                                        attach_pluses_front(snode, pvec);
+                                        // if there are comma dots, wanna avoid binding pluses to them. There must always be atleast some anchor context
+                                        // for eg this cant be a patch
+                                        // ...
+                                        // +a;
+                                        // ...
 
-                                        pvec = vec![];
+                                        let is_dots = ak.get_snode_ref().unwrap().dot_data.is_dots() || ak.get_snode_ref().unwrap().is_comma_dots();
+                                        let snode = ak.get_snode().unwrap();
+
                                         if is_dots {
+                                            lasta.into_iter().for_each(|a| {
+                                                attach_pluses_back(a, pvec.clone());
+                                            });
                                             lasta = vec![];
                                         } else {
+                                            attach_pluses_front(snode, pvec);
                                             lasta = vec![snode];
                                         }
+
+                                        pvec = vec![];
                                         a = achildren.next();
                                         b = bchildren.next();
                                     }

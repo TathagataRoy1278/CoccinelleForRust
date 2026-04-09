@@ -182,6 +182,10 @@ impl Modifiers {
         self.minuses.extend(m.minuses);
         self.pluses.extend(m.pluses);
     }
+
+    pub fn has_mods(&self) -> bool {
+        !(self.minuses.is_empty() && self.pluses.is_empty())
+    }
 }
 
 #[derive(Clone)]
@@ -564,7 +568,7 @@ pub fn match_nodes(
                 Mcodekind::Minus(_) | Mcodekind::Star => {
                     ienv.modifiers.minuses.push(nodeb.getpos());
                 }
-                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod => {}
+                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod | Mcodekind::CommaDots => {}
             }
 
             addplustoenv(nodea, nodeb, &mut ienv);
@@ -577,7 +581,7 @@ pub fn match_nodes(
                         ienv.modifiers.minuses.push(nodeb.getpos());
                     });
                 }
-                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod => {}
+                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod | Mcodekind::CommaDots => {}
             }
 
             newenvs.iter_mut().for_each(|ienv| {
@@ -591,7 +595,7 @@ pub fn match_nodes(
                 Mcodekind::Minus(_) | Mcodekind::Star => {
                     ienv.modifiers.minuses.push(nodeb.getpos());
                 }
-                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod => {}
+                Mcodekind::Plus | Mcodekind::Context(_, _) | Mcodekind::FakeMod | Mcodekind::CommaDots => {}
             }
         }
     }

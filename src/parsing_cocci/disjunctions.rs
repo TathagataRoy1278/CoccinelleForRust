@@ -368,6 +368,7 @@ pub fn resolve_snodes(mut expanded: Vec<(Snode, Vec<Dinfo>)>) -> Snode {
     for (did, inds) in &maininfo {
         fn to_disj(node: &mut Snode, (did, info): (DisjId, DisjRange)) {
             let is_empty_branch = info.0 == info.1;
+            // eprintln!("bizaer ({:?}, {:?})", did, info);
 
             let (mut start, mut end) = (None, None);
 

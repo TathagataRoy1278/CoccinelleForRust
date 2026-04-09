@@ -30,6 +30,7 @@ use std::{fs, path::Path, process::exit};
 
 pub struct RunInfo {
     pub files_changed: usize,
+    pub sites_changed: usize,
 }
 
 fn init_logger(args: &CoccinelleForRust) {
@@ -283,7 +284,8 @@ fn showdiff(
     transformedcode: &mut Rcode,
     targetpath: &str,
     hasstars: bool,
-) -> Option<()> {
+    n_modified_sites: usize
+) -> Option<usize> {
     let (data, diff) = getformattedfile(&args, transformedcode, &targetpath);
     let mut ret = None;
     if !hasstars {
@@ -296,7 +298,7 @@ fn showdiff(
         if diff.is_empty() {
             ret = None;
         } else {
-            ret = Some(());
+            ret = Some(n_modified_sites);
         }
 
         if args.apply {
@@ -335,7 +337,10 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
 
     //Running this once in to check if the patch is valid
     let (_, needs_types, _, _) = process_cocci(&patchstring);
-    let mut runinfo = RunInfo { files_changed: 0 };
+    let mut runinfo = RunInfo {
+        files_changed: 0,
+        sites_changed: 0,
+    };
 
     if needs_types {
         todo!("Type Inference based transformations not yet implemented.");
@@ -458,7 +463,7 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
         //     }
         // }
     } else {
-        let transform = &mut |targetpath: &String| -> Option<()> {
+        let transform = &mut |targetpath: &String| -> Option<usize> {
             if args.verbose {
                 eprintln!("Processing {}", targetpath);
             }
@@ -494,26 +499,43 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                     return None;
                 }
             };
-            let (mut transformedcode, is_changed) = transformedcode;
+            let (mut transformedcode, is_changed, n_modified_sites) = transformedcode;
             if is_changed {
-                return showdiff(args, &mut transformedcode, targetpath, hasstars);
+                return showdiff(args, &mut transformedcode, targetpath, hasstars, n_modified_sites);
             } else {
                 return None;
             }
         };
 
-        if !args.no_parallel {
+        let rinfo: (usize, usize) = if !args.no_parallel {
             init_parallel();
-            runinfo.files_changed = files
+            files
                 .par_iter()
-                .map(|file| if transform(file).is_some() { 1 } else { 0 })
-                .sum();
+                .map(|file| {
+                    let ret = transform(file);
+                    if ret.is_none() {
+                        (0, 0)
+                    } else {
+                        (1, ret.unwrap())
+                    }
+                })
+                .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
         } else {
-            runinfo.files_changed = files
+            files
                 .iter()
-                .map(|file| if transform(file).is_some() { 1 } else { 0 })
-                .sum();
-        }
+                .map(|file| {
+                    let ret = transform(file);
+                    if ret.is_none() {
+                        (0, 0)
+                    } else {
+                        (1, ret.unwrap())
+                    }
+                })
+                .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+        };
+        println!("{:?}", rinfo);
+        runinfo.files_changed += rinfo.0;
+        runinfo.sites_changed += rinfo.1;
     }
 
     print_run_info(runinfo);
@@ -521,6 +543,7 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
 
 fn print_run_info(runinfo: RunInfo) {
     eprintln!("Files changed : {}", runinfo.files_changed);
+    eprintln!("Sites changed : {}", runinfo.sites_changed);
 }
 
 fn makechecks(args: &CoccinelleForRust) {

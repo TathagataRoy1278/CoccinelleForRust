@@ -874,6 +874,8 @@ fn labels_for_ctl<'a>() -> fn(
                 // gprintln!("arglsit {:?}", arglist);
                 let mut arg_mod_or_mvar_list = vec![];
                 // let dot_mods = vec![];
+
+                // Takes an arglist, separates all commadots, context and expr metavars.
                 let matches_from_ctl_arglist = arglist
                     .0
                     .iter()
@@ -960,13 +962,13 @@ fn labels_for_ctl<'a>() -> fn(
                                 } else {
                                     // When in here argindex shuold always be more than 1
                                     assert!(ind > 0);
-
-                                    let (minus_mods, subs) = if arg_mod_or_mvar_list[ind - 1].is_left()
-                                        && arg_mod_or_mvar_list[ind - 1].unwrap_left()
+                                    let curr_argormod = arg_mod_or_mvar_list[ind-1];
+                                    let (minus_mods, subs) = if curr_argormod.is_left()
+                                        && curr_argormod.unwrap_left()
                                     {
                                         (generate_minuses(flow, last.unwrap(), *arg_nodeindex), vec![])
-                                    } else if arg_mod_or_mvar_list[ind - 1].is_right() {
-                                        let snode = arg_mod_or_mvar_list[ind - 1].unwrap_right().clone();
+                                    } else if curr_argormod.is_right() {
+                                        let snode = curr_argormod.unwrap_right().clone();
                                         create_mods_and_subs_from_expr_list(
                                             flow,
                                             inherited_bindings,
@@ -982,7 +984,7 @@ fn labels_for_ctl<'a>() -> fn(
                                     // Checks if the metavar returned any mathces
                                     // if not no triples will be returned
 
-                                    if arg_mod_or_mvar_list[ind - 1].is_right() && subs.is_empty() {
+                                    if curr_argormod.is_right() && subs.is_empty() {
                                         triple_acc = None;
                                         break;
                                     }

@@ -4,7 +4,7 @@ use std::{
     borrow::Borrow,
     cmp::{max, min},
     collections::HashSet,
-    ffi::CStr
+    ffi::CStr,
 };
 
 use itertools::Itertools;
@@ -238,11 +238,13 @@ pub fn transformrnodes(
     debug: bool,
     show_graph: bool,
     pydict: &mut Option<Py<PyDict>>,
-) -> Result<(Rcode, bool), ParseError> {
+) -> Result<(Rcode, bool, usize), ParseError> {
     let mut transformed_code = rnodes;
 
     // This is for optimization purposes
     let mut is_changed = false;
+    
+    let mut n_mod_sites: usize = 0;
     let mut saved_environments: Vec<Environment> = vec![];
     for rule in rules {
         match rule.ruletype {
@@ -420,14 +422,13 @@ except Exception as e:
                     // The witness tree including mods and mvar bindings for one unique set of bindings and mods
                     let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
 
-
                     // FOR THE LAST TIME THIS IS WHAT EACH VEC IN THE FOREST MEANS
-                    // 3. For each match site there is a Triple. Each node site which is represented by a triples
+                    // 3. For each match site there is a Triple. Each node site which is represented by a triple
                     // may have multiple modifiers and bindings(an Environment)
                     // 2. So for each flow we get LinkedList<Triple> because there may be multiple match sites
                     // which means Vec<Vec<Environment>>
                     // 2. For a whole flow(function) we get LinkedList<Triple>
-                    // 
+                    //
 
                     // Each witness tree is converted into a Vec<Env>
                     // Each environment is a set of transformations and the associated metavar bindings
@@ -443,9 +444,8 @@ except Exception as e:
 
                 forests.iter().enumerate().for_each(|(i, forest)| {
                     is_changed = true;
-                    transformrnode(forest, &mut rnodes[i][0]);
+                    n_mod_sites += transformrnode(forest, &mut rnodes[i][0]);
                 });
-
 
                 remove_foreign_bindings(&mut forests, rule);
                 save_bindings(&mut saved_environments, forests, rule);
@@ -484,12 +484,10 @@ except Exception as e:
                         //some weird syntactically wrong transformation
                     }
                 };
-
-               
             }
         }
     }
-    return Ok((transformed_code, is_changed));
+    return Ok((transformed_code, is_changed, n_mod_sites));
 }
 
 pub fn transformfile(
@@ -498,7 +496,7 @@ pub fn transformfile(
     rules: &Vec<Rule>,
     rustcode: String,
     pydict: &mut Option<Py<PyDict>>,
-) -> Result<(Rcode, bool), ParseError> {
+) -> Result<(Rcode, bool, usize), ParseError> {
     let parsedrnode = processrs(&rustcode, filename);
     debugcocci!(
         "Rnode - {:?}",
@@ -567,7 +565,7 @@ pub fn transformfile_with_types(
     rules: &Vec<Rule>,
     node: Rcode,
     pymodule: &mut Option<Py<PyDict>>,
-) -> Result<(Rcode, bool), ParseError> {
+) -> Result<(Rcode, bool, usize), ParseError> {
     //If this passes then The rnode has been parsed successfully
     let transformedcode = node;
 
@@ -709,17 +707,23 @@ fn wittoenv(wit: &CWitnessTree) -> Vec<Environment> {
     }
 }
 
-fn transformrnode(trees: &Vec<Vec<Vec<Environment>>>, rnode: &mut Rnode) {
+fn transformrnode(trees: &Vec<Vec<Vec<Environment>>>, rnode: &mut Rnode) -> usize {
     // // eprintln!("transforming");
     // eprintln!("trees - {:?}", trees);
     // rnode.print_tree();
+    let mut nsites: usize = 0;
     for tree in trees {
         //tree is one of the changes
         // // eprintln!("len -= {}", trees.len());
         for envs in tree {
             envs.into_iter().for_each(|env| {
+                if env.modifiers.has_mods() {
+                    nsites += 1;
+                }
                 transform(rnode, &env);
             });
         }
     }
+
+    return nsites;
 }
