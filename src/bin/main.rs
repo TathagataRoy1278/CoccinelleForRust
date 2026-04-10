@@ -506,7 +506,6 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                 return None;
             }
         };
-
         let rinfo: (usize, usize) = if !args.no_parallel {
             init_parallel();
             files
@@ -533,7 +532,6 @@ fn transformfiles(args: &CoccinelleForRust, files: &[String]) {
                 })
                 .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
         };
-        println!("{:?}", rinfo);
         runinfo.files_changed += rinfo.0;
         runinfo.sites_changed += rinfo.1;
     }

@@ -83,11 +83,13 @@ enum WrapperOptions {
     NoParenMvar,
 }
 
+/// ALso array_exprs
 fn is_metavar_or_arglist(prev_node: &Snode) -> bool {
     prev_node.is_metavar()
         || (prev_node.dot_data.is_dots() && dots_has_mv(&prev_node))
         || prev_node.has_kind(&SyntaxKind::ARG_LIST)
         || prev_node.has_kind(&SyntaxKind::PARAM_LIST)
+        || prev_node.has_kind(&SyntaxKind::ARRAY_EXPR)
 }
 
 fn paren_matches(kind1: &SyntaxKind, kind2: &SyntaxKind) -> bool {
@@ -570,7 +572,9 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             };
 
             get_kind_pred(ifexprctl, parent_kinds, prev_is_mvar)
-        } else if (snode.has_kind(&SyntaxKind::ARG_LIST) || snode.has_kind(&SyntaxKind::PARAM_LIST))
+        } else if (snode.has_kind(&SyntaxKind::ARG_LIST)
+            || snode.has_kind(&SyntaxKind::PARAM_LIST)
+            || snode.has_kind(&SyntaxKind::ARRAY_EXPR))
             && snode
                 .children
                 .iter()
@@ -680,7 +684,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             // panic!();
 
             let mut tmpp = Box::new(GenericCtl::Pred(Predicate::AstMatch(
-                if snode.has_kind(&SyntaxKind::ARG_LIST) {
+                if snode.has_kind(&SyntaxKind::ARG_LIST) || snode.has_kind(&SyntaxKind::ARRAY_EXPR) {
                     AstType::Arglist(ArgList(arglist))
                 } else {
                     AstType::ParamList(ArgList(arglist))

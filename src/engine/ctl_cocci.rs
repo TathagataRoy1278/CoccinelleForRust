@@ -745,8 +745,9 @@ fn labels_for_ctl<'a>() -> fn(
                         let ckinds = flow.node(*node).data().rnode().unwrap().kinds();
                         if ckinds.ends_with(kinds)
                             || (kinds.contains(&SyntaxKind::ARG_LIST) // or condition because rnode still does not process macros properly
-                                && ckinds.contains(&SyntaxKind::TOKEN_TREE)) // parse_rs gives up too early, so this is a hack. 
-                                //But it does not match things it shouldnt and will only work with empty brackets and (...)
+                                && ckinds.contains(&SyntaxKind::TOKEN_TREE))
+                        // parse_rs gives up too early, so this is a hack.
+                        //But it does not match things it shouldnt and will only work with empty brackets and (...)
                         {
                             let tet = if *pim {
                                 EdgeType::PrevSibling
@@ -864,8 +865,8 @@ fn labels_for_ctl<'a>() -> fn(
             Predicate::AstMatch(asttype, pim) => {
                 let arglist = asttype.get_arglist();
                 let filter_kind = match asttype {
-                    AstType::Arglist(_) => SyntaxKind::ARG_LIST,
-                    AstType::ParamList(_) => SyntaxKind::PARAM_LIST,
+                    AstType::Arglist(_) => vec![SyntaxKind::ARG_LIST, SyntaxKind::ARRAY_EXPR],
+                    AstType::ParamList(_) => vec![SyntaxKind::PARAM_LIST],
                 };
                 // As of now this only handles arglists with commas
                 // match_arg_lists(snode)
@@ -912,11 +913,12 @@ fn labels_for_ctl<'a>() -> fn(
                     .iter()
                     .map(|(x, _)| x.iter().map(|nodeindex| nodeindex.0 .0).collect_vec())
                     .collect_vec();
-                for rnode_arglist_nodeindex in rnode_arglists
-                    .iter()
-                    .filter(|x| flow.get_node(**x).data().rnode().unwrap().has_kind(&filter_kind))
-                {
-                    // eprintln!("gmatches - {:?}", m);
+                for rnode_arglist_nodeindex in rnode_arglists.iter().filter(|x| {
+                    filter_kind
+                        .iter()
+                        .any(|kind| flow.get_node(**x).data().rnode().unwrap().has_kind(&kind))
+                }) {
+                    // eprintln!("gmatches - {:?}", rnode_arglist_nodeindex);
                     let mut ret_triples = vec![];
 
                     if let Some(rnode_matched_argslistlist) = is_arglist_match(
@@ -962,24 +964,23 @@ fn labels_for_ctl<'a>() -> fn(
                                 } else {
                                     // When in here argindex shuold always be more than 1
                                     assert!(ind > 0);
-                                    let curr_argormod = arg_mod_or_mvar_list[ind-1];
-                                    let (minus_mods, subs) = if curr_argormod.is_left()
-                                        && curr_argormod.unwrap_left()
-                                    {
-                                        (generate_minuses(flow, last.unwrap(), *arg_nodeindex), vec![])
-                                    } else if curr_argormod.is_right() {
-                                        let snode = curr_argormod.unwrap_right().clone();
-                                        create_mods_and_subs_from_expr_list(
-                                            flow,
-                                            inherited_bindings,
-                                            &snode.wrapper.metavar,
-                                            snode.wrapper.mcodekind.is_minus(),
-                                            last.unwrap(),
-                                            *arg_nodeindex,
-                                        )
-                                    } else {
-                                        (vec![], vec![])
-                                    };
+                                    let curr_argormod = arg_mod_or_mvar_list[ind - 1];
+                                    let (minus_mods, subs) =
+                                        if curr_argormod.is_left() && curr_argormod.unwrap_left() {
+                                            (generate_minuses(flow, last.unwrap(), *arg_nodeindex), vec![])
+                                        } else if curr_argormod.is_right() {
+                                            let snode = curr_argormod.unwrap_right().clone();
+                                            create_mods_and_subs_from_expr_list(
+                                                flow,
+                                                inherited_bindings,
+                                                &snode.wrapper.metavar,
+                                                snode.wrapper.mcodekind.is_minus(),
+                                                last.unwrap(),
+                                                *arg_nodeindex,
+                                            )
+                                        } else {
+                                            (vec![], vec![])
+                                        };
 
                                     // Checks if the metavar returned any mathces
                                     // if not no triples will be returned
@@ -1178,12 +1179,16 @@ pub fn model_for_ctl<'a>(
     (flow, labels_for_ctl(), f, nodes)
 }
 
+// This also checks for array exprs
 pub fn get_arglists_and_paramlists<'a>(flow: &'a Rflow<'a>) -> Vec<NodeIndex> {
     return flow.nodes().iter().fold(vec![], |mut acc, i| {
         let node = flow.get_node(*i);
         match node.data().rnode() {
             Some(rnode) => {
-                if rnode.has_kind(&SyntaxKind::ARG_LIST) || rnode.has_kind(&SyntaxKind::PARAM_LIST) {
+                if rnode.has_kind(&SyntaxKind::ARG_LIST)
+                    || rnode.has_kind(&SyntaxKind::PARAM_LIST)
+                    || rnode.has_kind(&SyntaxKind::ARRAY_EXPR)
+                {
                     acc.push(*i);
                 }
             }
