@@ -160,10 +160,11 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         let mut tmps2 = s2.clone();
         tmps2.remove_all_mods();
 
-        //a for !(a V b)
-        let mut a1 = aux!(&tmps1, None, false, &mut (ln.clone()), freevars);
 
         if s2.dot_data.is_dots() {
+            let b2 = handle_dots(s2, attach_end, pim, ln, freevars);
+            //a for !(a V b)
+            let mut a1 = aux!(&tmps1, None, false, &mut (ln.clone()), freevars);
             let mut b1 = aux!(&tmps2.children[0], None, false, &mut (ln.clone()), freevars);
             let mut f = |ctl: &mut CTL| match ctl {
                 CTL::Pred(p) => p.set_unmodif(),
@@ -190,7 +191,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 CTL::Not(a1.or(b1))
             });
 
-            let b2 = handle_dots(s2, attach_end, pim, ln, freevars);
             let tmp2 = CTL::AU(Direction::Forward, Strict::Strict, tmp1, b2);
 
             return aux!(&dots.children[0], Some(Box::new(tmp2)), pim, ln, freevars);
@@ -199,6 +199,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let mut b1 = aux!(&tmps2, None, false, &mut (ln.clone()), freevars);
             //b for A[!(...) U b]
             let b2 = aux!(s2, attach_end, false, ln, freevars);
+            let mut a1 = aux!(&tmps1, None, false, &mut (ln.clone()), freevars);
 
             let mut f = |ctl: &mut CTL| match ctl {
                 CTL::Pred(p) => p.set_unmodif(),

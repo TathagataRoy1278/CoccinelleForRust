@@ -79,9 +79,16 @@ Disji: DisjElem = {
 Glob: Vec<DisjElem> = {
     Disji => vec![<>],
     Mods => vec![ DisjElem::Mod(<>) ],
+
     <m: Mods> <disj: Disji> => vec![DisjElem::Mod(m), disj],
     <m:Mods> <disj:Disji> <g:Glob> => { let mut tmp = vec![DisjElem::Mod(m), disj]; tmp.extend(g); tmp },
-    <disj:Disji> <mut g:Glob> => { g.insert(0, disj); g }
+
+    <m: Mods> LBDOT <g1: Glob> RBDOT => vec![DisjElem::Mod(m), DisjElem::UnanchoredElem(g1)],
+    <m:Mods> LBDOT <g1: Glob> RBDOT <g:Glob> => { let mut tmp = vec![DisjElem::Mod(m), DisjElem::UnanchoredElem(g1)]; tmp.extend(g); tmp },
+
+    <disj:Disji> <mut g:Glob> => { g.insert(0, disj); g },
+
+    LBDOT <g1: Glob> RBDOT <mut g: Glob> => { g.insert(0, DisjElem::UnanchoredElem(g1)); g}
 }
 
 Mods: ModType = {
@@ -140,6 +147,8 @@ extern {
         DISJ_RPAREN => Token::DISJRparen,
         PIPE => Token::PIPE,
         DOTS => Token::DOTS,
+        LBDOT => Token::LBLOCKDOT,
+        RBDOT => Token::RBLOCKDOT,
         MDOTS => Token::MinusDots,
         CODE => Token::CODE(<&'input str>),
         WORD => Token::WORD(<&'input str>),

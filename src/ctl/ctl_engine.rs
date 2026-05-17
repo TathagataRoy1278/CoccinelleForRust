@@ -1653,7 +1653,7 @@ where
                     // println!("out {}", res.len());
                     // let a = y.iter().collect_vec();
                     // let new_info = setdiffll(&res, &y);
-                    let new_info = first;
+                    let new_info = setdiffll(&res, y);
                     // let new_info = if !pNEW_INFO_OPT { first } else { setdiffll(&res, &y) };
                     // let new_info = first;
                     Self::satAU_f(dir, m, s1, reqst, &res, &new_info)

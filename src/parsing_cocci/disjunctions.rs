@@ -8,7 +8,7 @@ use crate::{
     parsing_cocci::ast0::{PositionInfo, Snode},
 };
 
-use super::smpl_grammar::{DisjBranch, DisjElem, Dots};
+use super::smpl_grammar::{DisjElem, Dots};
 
 pub type DisjId = (usize, usize); //disj number, branch number
 type DisjRange = (usize, usize);
@@ -170,7 +170,7 @@ fn clean_mods(
 
 // In the very first call, a single DisjBranch is present. It has a
 // Vec<DisjElem> present inside it which is passed to this funcion
-pub fn expand_disj((_bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(String, OInfo)> {
+pub fn expand_disj((_, node): (&mut Option<usize>, &mut Vec<DisjElem>), dno: &mut usize) -> Vec<(String, OInfo)> {
     node.iter_mut()
         .fold(vec![(String::new(), OInfo::empty())], |acc, node| {
             let mut new = vec![];
@@ -185,8 +185,11 @@ pub fn expand_disj((_bbno, node): &mut DisjBranch, dno: &mut usize) -> Vec<(Stri
                 let oinfo = OInfo::new(vec![], minuses, pluses, dots);
 
                 vec![(s, oinfo)]
-            } else {
+            } else if node.is_disj() {
                 split_disj(node, dno)
+            } else {
+                // Unanchored Elem
+                expand_disj((&mut None, node.as_unanchored_mut()), dno)
             };
 
             for (st, oinfo) in acc {
@@ -231,9 +234,9 @@ fn split_disj(node: &mut DisjElem, dno: &mut usize) -> Vec<(String, OInfo)> {
     branches
         .iter_mut()
         .enumerate()
-        .flat_map(|(bno, mut branch)| {
+        .flat_map(|(bno, branch)| {
             // dprintln!("{branch:?}");
-            let mut bs: Vec<(String, OInfo)> = expand_disj(&mut branch, dno);
+            let mut bs: Vec<(String, OInfo)> = expand_disj((&mut branch.0, &mut branch.1), dno);
             bs.iter_mut().for_each(|(st, oinfo)| {
                 // *st =
                 // The indices srart from s because when comparing with nodes

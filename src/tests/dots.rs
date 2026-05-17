@@ -28,6 +28,7 @@ fn assert_disj(disj1: &Vec<DisjElem>, disj2: &Vec<DisjElem>) {
                     assert_disj(&vec1[i].1, &vec2[i].1);
                 }
             }
+            _ => unimplemented!("No tests yet for BlockDots")
         }
     }
 }

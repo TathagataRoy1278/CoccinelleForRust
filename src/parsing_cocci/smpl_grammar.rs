@@ -50,8 +50,11 @@ impl From<DisjBranch> for PatchBody {
 /// Each branch is made up of a vector of DisjElems which mean that there can be
 /// mods followed by other disjs and then more mods
 /// It is enforced during parsing that no mod are next to each other
+/// UnanchoredElem contains a list of DisjElems(Mods or Disjs) which had been
+/// sorrounded by L/RBLOCKDOT s
 #[derive(Debug, Eq)]
 pub enum DisjElem {
+    UnanchoredElem(Vec<DisjElem>),
     Mod(ModType),
     Disj(Option<usize>, Vec<DisjBranch>),
 }
@@ -119,7 +122,7 @@ impl PartialEq for DisjElem {
 impl<'a> DisjElem {
     pub fn is_disj(&self) -> bool {
         match self {
-            DisjElem::Mod(_) => false,
+            DisjElem::Mod(_) | DisjElem::UnanchoredElem(_) => false,
             DisjElem::Disj(_, _vec) => true,
         }
     }
@@ -127,16 +130,32 @@ impl<'a> DisjElem {
     pub fn is_mod(&self) -> bool {
         match self {
             DisjElem::Mod(_) => true,
-            DisjElem::Disj(_, _vec) => false,
+            DisjElem::Disj(_, _) | DisjElem::UnanchoredElem(_) => false,
         }
     }
+
+    pub fn is_unanchored(&self) -> bool {
+        match self {
+            DisjElem::Mod(_) | DisjElem::Disj(_, _) => false,
+            DisjElem::UnanchoredElem(_) => true,
+        }
+    }
+
+
+    pub fn as_unanchored_mut(&mut self) -> &mut Vec<DisjElem> {
+        match self {
+            DisjElem::Mod(_) | DisjElem::Disj(_, _) => panic!("no lmao"),
+            DisjElem::UnanchoredElem(vecs) => vecs,
+        }
+    }
+
 
     pub fn set_dno(&mut self, dno: usize) {
         assert!(self.is_disj());
 
         match self {
-            DisjElem::Mod(_) => {
-                panic!("Cannot set DisjId for Mod.")
+            DisjElem::Mod(_) | DisjElem::UnanchoredElem(_) => {
+                panic!("Cannot set DisjId for Mod or UnanchoredElem.")
             }
             DisjElem::Disj(pdno, _) => *pdno = Some(dno),
         }
@@ -146,8 +165,8 @@ impl<'a> DisjElem {
         assert!(self.is_disj());
 
         match self {
-            DisjElem::Mod(_mods) => {
-                panic!("Trying to extract disj from Mod.")
+            DisjElem::Mod(_) | DisjElem::UnanchoredElem(_) => {
+                panic!("Trying to extract disj from Mod or UnanchoredElem.")
             }
             DisjElem::Disj(_, d_elems) => d_elems,
         }
@@ -160,7 +179,7 @@ impl<'a> DisjElem {
             DisjElem::Mod(mods) => {
                 return mods.clone();
             }
-            DisjElem::Disj(_, _vec) => panic!("should not be possible"),
+            DisjElem::Disj(_, _) | DisjElem::UnanchoredElem(_) => panic!("should not be possible"),
         }
     }
 
@@ -171,7 +190,7 @@ impl<'a> DisjElem {
             DisjElem::Mod(mods) => {
                 return mods;
             }
-            DisjElem::Disj(_, _vec) => panic!("should not be possible"),
+            DisjElem::Disj(_, _) | DisjElem::UnanchoredElem(_) => panic!("should not be possible"),
         }
     }
 }

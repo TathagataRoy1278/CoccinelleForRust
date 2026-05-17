@@ -1174,13 +1174,13 @@ fn buildrule(
             // But here the mods still havent been distinguished. We dont have the plus/minus
             // snodes yet.
             let pdj: DisjBranch = pbody.into();
-            let p_patch = pdj.1;
+            let mut p_patch = pdj.1;
             let ndj: DisjBranch = nbody.into();
-            let n_patch = ndj.1;
+            let mut n_patch = ndj.1;
 
             debugcocci!("Minus Patch - {:#?}\n Plus Patch - {:#?}", n_patch, p_patch);
 
-            let expanded = expand_disj(&mut (None, p_patch), &mut 0); // The None is just dummy
+            let expanded = expand_disj((&mut None, &mut p_patch), &mut 0); // The None is just dummy
             debugcocci!("After expanding *Plus* Patch all the possible({}) disj paths are - {:#?}.", expanded.len(), expanded);
 
             // Foe each string in the expanded nodes we go through them converting them to snodes, setting dots and mods
@@ -1207,7 +1207,7 @@ fn buildrule(
             debugcocci!("After merging of the Plus snodes we get - {}", psnode.getstring());
             debugcocci!("Tree - {:?}", psnode.print_tree_kinds());
 
-            let expanded = expand_disj(&mut (None, n_patch), &mut 0); // The None is just dummy
+            let expanded = expand_disj((&mut None, &mut n_patch), &mut 0); // The None is just dummy
             debugcocci!("After expanding *Minus* Patch all the possible({}) disj paths are - {:#?}.", expanded.len(), expanded);
             let n_snodes = expanded.into_iter()
                 .map(|(raw, mut oinfo)| {
