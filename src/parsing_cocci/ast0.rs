@@ -156,6 +156,7 @@ pub enum FakeData {
     DotChildFake,
     ModFake,      // for the dummy nodes to making the plus and minus nodes siimlar
     CommaDotFake, // This is for representing ..., which do not trigger ... mechanism
+    UnanchoredElem// For <.. ..> elems
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -232,6 +233,10 @@ impl<'a> Snode {
 
     pub fn is_modfake(&self) -> bool {
         return self.fake_data == FakeData::ModFake;
+    }
+    
+    pub fn is_unanchored(&self) -> bool {
+        return self.fake_data == FakeData::UnanchoredElem;
     }
 
     pub fn is_comma_dots(&self) -> bool {

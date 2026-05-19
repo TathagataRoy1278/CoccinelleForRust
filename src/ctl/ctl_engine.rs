@@ -1649,7 +1649,7 @@ where
                 first if first.is_empty() => Auok::Auok(y.clone()),
                 first => {
                     // // eprintln!("first - {}, pre - {}, y - {}", first.len(), pre.len(), y.len());
-                    let res = Self::triples_union(first.clone(), y);
+                    let res = Self::triples_union(y.clone(), &first);
                     // println!("out {}", res.len());
                     // let a = y.iter().collect_vec();
                     // let new_info = setdiffll(&res, &y);
@@ -1686,7 +1686,7 @@ where
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_forall(dir, &m, y.clone(), y, reqst);
-                Self::triples_union(s2.clone(), &Self::triples_conj(&s1, &pre))
+                Self::triples_union(Self::triples_conj(&s1, &pre), &s2)
             };
             return Auok::Auok(setfixll(f, &s2));
             // Self::union_by()
@@ -1726,7 +1726,7 @@ where
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_exist(dir, m, y, required_states);
-                Self::triples_union(s2.clone(), &Self::triples_conj(&s1, &pre))
+                Self::triples_union(Self::triples_conj(&s1, &pre), &s2)
             };
             setfixll(f, &s2)
         }
@@ -1773,7 +1773,7 @@ where
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_exist_direct(dir, m, y, reqst);
-                Self::triples_union(s2.clone(), &Self::triples_conj(s1, &pre))
+                Self::triples_union(Self::triples_conj(s1, &pre), &s2)
             };
             Ok(setfixll(f, &s2))
         }
@@ -1902,7 +1902,7 @@ where
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_forall(dir, m, y.clone(), &y, &reqst);
-                Self::triples_union(s.clone(), &pre)
+                Self::triples_union(pre, &s)
             };
             return setfixll(f, &s);
         }
@@ -1921,7 +1921,7 @@ where
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_forall(dir, m, y.clone(), &y, reqst);
                 let conj = Self::triples_conj(&s1, &pre);
-                Self::triples_union(s2.clone(), &conj)
+                Self::triples_union(conj, &s2)
             };
             let drop_wits = |y: &TripleList<G, S, P>| {
                 y.iter()
@@ -1975,7 +1975,7 @@ where
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_exist(dir, m, y, &reqst);
-                Self::triples_union(s2.clone(), &pre)
+                Self::triples_union(pre, &s2)
             };
             return setfixll(f, &s2);
         }

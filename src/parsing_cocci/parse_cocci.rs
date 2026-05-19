@@ -1131,6 +1131,95 @@ fn set_mods(node: &mut Snode, minuses: Vec<ModRange>, pluses: Vec<ModRange>) {
     worksnode(node, (), set_mods);
 }
 
+fn group_unanchored_elems(snode: &mut Snode, unanchored_elems: &[(usize, usize)]) {
+    // Do outer ranges first. This makes nested unanchored elems work:
+    // after the outer fake node is inserted, the inner range will be found inside it.
+    let mut ranges = unanchored_elems.to_vec();
+    ranges.sort_by(|a, b| {
+        let alen = a.1.saturating_sub(a.0);
+        let blen = b.1.saturating_sub(b.0);
+
+        blen.cmp(&alen).then_with(|| a.0.cmp(&b.0))
+    });
+
+    for range in ranges {
+        if !group_one_unanchored_elem(snode, range) {
+            panic!(
+                "Could not group unanchored elem at range {:?}",
+                range
+            );
+        }
+    }
+}
+
+fn group_one_unanchored_elem(node: &mut Snode, range: (usize, usize)) -> bool {
+    let (start, end) = range;
+
+    if node.children.is_empty() {
+        return false;
+    }
+
+    let overlaps = |child: &Snode| {
+        let (cstart, cend) = child.get_pos();
+
+        cstart < end && start < cend
+    };
+
+    let inside = |child: &Snode| {
+        let (cstart, cend) = child.get_pos();
+        
+        range_in((cstart, cend), (start, end))
+    };
+
+    let mut first_inside: Option<usize> = None;
+    let mut last_inside: Option<usize> = None;
+    let mut has_partial_overlap = false;
+
+    for (i, child) in node.children.iter().enumerate() {
+        if !overlaps(child) {
+            continue;
+        }
+
+        if inside(child) {
+            if first_inside.is_none() {
+                first_inside = Some(i);
+            }
+            last_inside = Some(i);
+        } else {
+            has_partial_overlap = true;
+        }
+    }
+
+    // If this node has a clean consecutive list of children inside the range,
+    // this is the level where the fake unanchored node should be inserted.
+    if let (Some(first), Some(last)) = (first_inside, last_inside) {
+        if !has_partial_overlap {
+            let grouped_children = node.children.drain(first..=last).collect_vec();
+
+            let mut unanchored = Snode::make_fake(FakeData::UnanchoredElem);
+            unanchored.wrapper.set_pos_to_children(&grouped_children);
+
+            unanchored.children = grouped_children;
+            node.children.insert(first, unanchored);
+
+            return true;
+        }
+    }
+
+    // Otherwise, the range is inside one of the partially-overlapping children.
+    for child in node.children.iter_mut() {
+        let (cstart, cend) = child.get_pos();
+
+        if cstart < end && start < cend {
+            if group_one_unanchored_elem(child, range) {
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
 fn buildrule(
     currrulename: &str,
     currdepends: Dep,
@@ -1191,6 +1280,8 @@ fn buildrule(
                     let (wrapped, ono) = wrap_code(currrulename, &raw, 0, ruletype == RuleType::Type, "plus");
                     let mut snode = wrap_root(&wrapped)
                         .expect("[INTERNAL ERROR] Malformed Semantic patch during disjunction expansion");
+
+                    // For the extra spaces that were added after wrap_code
                     oinfo.update_all(ono, 0);
                     oinfo.dots.iter().for_each(|d| {
                         debugcocci!("Dot insertion initiated for {:?}.", d);
@@ -1199,9 +1290,12 @@ fn buildrule(
                         };
                     });
                     set_mods(&mut snode, oinfo.minuses, oinfo.pluses);
+                    group_unanchored_elems(&mut snode, &oinfo.unanchored);
                     debugcocci!("After setting mods.",);
                     debugcocci!("{:?}", snode.print_tree_kinds());
-                    (snode, oinfo.dinfo)}).collect_vec();
+                    (snode, oinfo.dinfo)}
+                ).collect_vec();
+            
             debugcocci!("Resolving Plus snodes",);
             let psnode = resolve_snodes(p_snodes);
             debugcocci!("After merging of the Plus snodes we get - {}", psnode.getstring());

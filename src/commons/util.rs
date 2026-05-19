@@ -284,6 +284,7 @@ pub fn isexpr(node1: &Snode) -> bool {
     node1.kinds().iter().any(c)
 }
 
+// r1 in r2
 pub fn range_in(r1: (usize, usize), r2: (usize, usize)) -> bool {
     (r1.0 >= r2.0) && (r1.1 <= r2.1)
 }

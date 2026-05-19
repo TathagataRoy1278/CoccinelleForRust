@@ -458,6 +458,8 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             }
 
             ctl
+        } else if snode.is_unanchored() {
+            panic!("Under development")
         } else if snode.children.len() == 1 {
             // // eprintln!("{:?}:{:?}", snode.children, snode.children[0].kinds());
 

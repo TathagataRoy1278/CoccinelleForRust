@@ -21,6 +21,7 @@ pub struct OInfo {
     pub minuses: Vec<ModRange>,
     pub pluses: Vec<ModRange>,
     pub dots: Vec<Dots>,
+    pub unanchored: Vec<ModRange>
 }
 
 impl OInfo {
@@ -40,12 +41,17 @@ impl OInfo {
         self.dinfo.insert(0, elem);
     }
 
-    pub fn new(dinfo: Vec<Dinfo>, minuses: Vec<ModRange>, pluses: Vec<ModRange>, dots: Vec<Dots>) -> Self {
+    pub fn add_uinfo(&mut self, elem: ModRange) {
+        self.unanchored.insert(0, elem);
+    }
+
+    pub fn new(dinfo: Vec<Dinfo>, minuses: Vec<ModRange>, pluses: Vec<ModRange>, dots: Vec<Dots>, unanchored: Vec<ModRange>) -> Self {
         return OInfo {
             dinfo,
             minuses,
             pluses,
             dots,
+            unanchored
         };
     }
 
@@ -55,6 +61,7 @@ impl OInfo {
             minuses: vec![],
             pluses: vec![],
             dots: vec![],
+            unanchored: vec![]
         };
     }
 
@@ -68,7 +75,12 @@ impl OInfo {
             *x = *x + stlen + offset;
             *y = *y + stlen + offset;
         });
-
+        
+        self.unanchored.iter_mut().for_each(|(x, y)| {
+            *x = *x + stlen + offset;
+            *y = *y + stlen + offset;
+        });
+        
         self.dots.iter_mut().for_each(|x| {
             x.update(stlen + offset);
         });
@@ -182,14 +194,27 @@ pub fn expand_disj((_, node): (&mut Option<usize>, &mut Vec<DisjElem>), dno: &mu
                 // }
                 let (t1, minuses, pluses, dots) = clean_mods(&m, dots);
                 let s = t1;
-                let oinfo = OInfo::new(vec![], minuses, pluses, dots);
+                let oinfo = OInfo::new(vec![], minuses, pluses, dots, vec![]);
 
                 vec![(s, oinfo)]
             } else if node.is_disj() {
                 split_disj(node, dno)
             } else {
                 // Unanchored Elem
-                expand_disj((&mut None, node.as_unanchored_mut()), dno)
+                let mut res = expand_disj((&mut None, node.as_unanchored_mut()), dno);
+                res.iter_mut().for_each(|(st, oinfo)| {
+
+                    let s = st.trim_end().len() - st.trim().len();
+                    let llen = st.trim_end().len() - s;
+
+                    if st.trim().len() != 0 {
+                        debugcocci!("Found unanchored code. Adding to oinfo.",);
+                        oinfo.add_uinfo((s, s+llen));
+                    } else {
+                        panic!("Empty Unanchored Code not allowed.")
+                    }
+                });
+                res
             };
 
             for (st, oinfo) in acc {
@@ -242,12 +267,11 @@ fn split_disj(node: &mut DisjElem, dno: &mut usize) -> Vec<(String, OInfo)> {
                 // The indices srart from s because when comparing with nodes
                 // the indices in the AST always begin from the non-white characters
                 // Is that racism?
+                // Using trim_end because spaces are attached before
                 let s = st.trim_end().len() - st.trim().len();
                 let branch_len = st.trim_end().len() - s;//no trim
                 // dprintln!("===================st {:?} {:?}", st, s);
                 if st.trim().len() != 0 {
-                    // Using trim_end because spaces are attached before
-
                     debugcocci!("Found disjunction, expanding: {} - {}, {:?}", st, s, branch_len);
                     oinfo.add_dinfo(((adno, bno), (s, s + branch_len)));
                 } else {
