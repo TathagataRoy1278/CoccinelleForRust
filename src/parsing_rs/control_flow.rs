@@ -211,8 +211,8 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
             }
 
             //creates edges between the current node and all the nodes prior that have no next siblings
-            psibs.into_iter().for_each(|pind| {
-                graph.add_edge(pind, ind, EdgeType::Sibling);
+            psibs.iter().for_each(|pind| {
+                graph.add_edge(*pind, ind, EdgeType::Sibling);
             });
 
             use ra_parser::SyntaxKind as Tag;
@@ -222,7 +222,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
             //Branching
             //inds = last processed node from inside make_graph
             //pindst = last processed nodes with no siblings
-            let (new_inds, pindst) = match rnode.kinds().last().unwrap() {
+            let (new_ends, pindst) = match rnode.kinds().last().unwrap() {
                 Tag::IF_EXPR => {
                     let (children, hasattr) = rem_attr(rnode.children.as_slice());
                     match children {
@@ -281,7 +281,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                             // Not daeling with _n_sibs because prev_sib takes care of it as if_kw is only
                             // one keyword with no children
 
-                            let (mut cond_end, _cond_sibs) = make_graph(
+                            let (mut cond_end, cond_sibs) = make_graph(
                                 &nends,
                                 graph,
                                 parent_kind,
@@ -292,6 +292,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                             );
 
                             // assert_eq!(cond_end.len(), 1);
+                            // assert_eq!(cond_sibs.iter().unique().collect_vec().len(), 1);
 
                             graph.add_edge(if_kw_nn, NodeIndex(if_kw_nn.0 + 1), EdgeType::Default);
                             graph.add_edge(if_kw_nn, NodeIndex(if_kw_nn.0 + 1), EdgeType::Sibling);
@@ -308,6 +309,9 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                                 next_paren,
                             );
 
+                            for csib in cond_sibs {
+                                graph.add_edge(csib, NodeIndex(cond_end.0 + 1), EdgeType::Sibling);
+                            }
                             graph.add_edge(cond_end, NodeIndex(cond_end.0 + 1), EdgeType::Default);
                             // connecting condition to then branch by sibling edge
                             graph.add_edge(
@@ -396,23 +400,23 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                     graph
                 }
             };
-            psibs = pindst;
 
             if splits.contains(&ctr) {
                 //new_inds is empty when ind has no children
-                if new_inds.is_empty() {
+                if new_ends.is_empty() {
                     ends.push(ind);
                 } else {
-                    ends.extend(new_inds);
+                    ends.extend(new_ends);
                 }
 
                 //prev inds remains the same to connect
                 //to the next branch. It was set in the last iteration
             } else {
-                if new_inds.is_empty() {
+                psibs = pindst;
+                if new_ends.is_empty() {
                     prev_inds = vec![ind];
                 } else {
-                    prev_inds = new_inds;
+                    prev_inds = new_ends;
                 }
             }
 

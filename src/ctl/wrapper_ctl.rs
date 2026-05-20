@@ -477,22 +477,46 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let ifexprctl = if else_kw.has_kind(&SyntaxKind::ELSE_KW) {
                 //has else part
                 let mut spb = is_metavar_or_arglist(else_kw);
-                let ctl = aux!(next_node, attach_end.clone(), spb, ln, freevars);
+                let falsebranch_ctl = aux!(next_node, attach_end.clone(), spb, ln, freevars);
+                // ^ this is the falsebranch
+
+                let else_kw_node = rev_iter.next().unwrap();
+                // ^ else keyword
+                // spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
 
                 next_node = rev_iter.next().unwrap();
-                // ^ else keyword
-                spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
-                let falsebranch = aux!(next_node, Some(ctl), spb, ln, freevars);
+                // ^ true block
+
                 // ^ this ctl is the else branch
                 let mut ctl: Box<CTL>;
 
-                next_node = rev_iter.next().unwrap();
+                // Storing this because for letexprs need to modify spb
+                let trueblock = next_node;
                 spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
-                let truebranch = aux!(next_node, attach_end, spb, ln, freevars);
+
+
+                // This part is for if let Some(_) constructs only
+                if !spb && rev_iter.peek().is_some() {
+                    let next_node = rev_iter.peek().unwrap();
+                    // For if let statements if in the Some(_) = cond1, and cond1 is a meta var then the true block has to
+                    // be explicitly given the prev_is_metavar, because it it not in the same level as the mvar
+                    if next_node.has_kind(&SyntaxKind::LET_EXPR) {
+                        // Let expr will always have children
+                        spb = is_metavar_or_arglist(next_node.children.last().unwrap());
+                    }
+                }
+
+                let falsebranch_plus_elsekw = aux!(else_kw_node, Some(falsebranch_ctl), spb, ln, freevars);
+
+                let truebranch = aux!(trueblock, attach_end, spb, ln, freevars);
                 // ^ true block
 
-                let suffix = truebranch.ex().and(falsebranch.ex());
+                let suffix = truebranch.ex().and(falsebranch_plus_elsekw.ex());
+
                 next_node = rev_iter.next().unwrap();
+                // ^ condition snode
+
+                
                 spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 ctl = aux!(
                     next_node,
@@ -525,6 +549,17 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 //no else part
                 let mut spb = is_metavar_or_arglist(else_kw); //elsekw here is the condition
 
+                // This part is for if let Some(_) constructs only
+                if !spb && rev_iter.peek().is_some() {
+                    let next_node = rev_iter.peek().unwrap();
+                    // For if let statements if in the Some(_) = cond1, and cond1 is a meta var then the true block has to
+                    // be explicitly given the prev_is_metavar, because it it not in the same level as the mvar
+                    if next_node.has_kind(&SyntaxKind::LET_EXPR) {
+                        // Let expr will always have children
+                        spb = is_metavar_or_arglist(next_node.children.last().unwrap());
+                    }
+                }
+                
                 //next_node is the truebranch
                 let mut ctl = aux!(next_node, attach_end.clone(), spb, ln, freevars);
 

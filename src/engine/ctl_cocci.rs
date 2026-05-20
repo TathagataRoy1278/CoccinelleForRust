@@ -208,6 +208,9 @@ impl<'a> Graph for Rflow<'a> {
 
     fn successors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node> {
         let (node, tet) = (node.0, node.1);
+        // if let Some(_) = a.tst {
+
+        // };
 
         use EdgeType as Et;
         let succs = cfg.successors_and_edges(node);
