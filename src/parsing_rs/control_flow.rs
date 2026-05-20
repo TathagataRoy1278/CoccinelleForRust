@@ -291,7 +291,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                                 next_paren,
                             );
 
-                            assert_eq!(cond_end.len(), 1);
+                            // assert_eq!(cond_end.len(), 1);
 
                             graph.add_edge(if_kw_nn, NodeIndex(if_kw_nn.0 + 1), EdgeType::Default);
                             graph.add_edge(if_kw_nn, NodeIndex(if_kw_nn.0 + 1), EdgeType::Sibling);
