@@ -9,3 +9,4 @@ const
 Find the values of constant variables
 Make attributes like #[get(...)] changable.
 Add a way to say if a type is a ref or not. Like it has & or not.
+match func(a, b, c) with func(a, b, c)
