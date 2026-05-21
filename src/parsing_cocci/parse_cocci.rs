@@ -1513,9 +1513,29 @@ fn preprocess(s: &str) -> String {
     return st;
 }
 
+pub fn remove_line_comments(input: &str) -> String {
+    let mut output = String::new();
+
+    for line in input.lines() {
+        if let Some(pos) = line.find("//") {
+            if pos == 0 {
+                continue
+            }
+            output.push_str(&line[..pos]);
+        } else {
+            output.push_str(line);
+        }
+
+        output.push('\n');
+    }
+
+    output
+}
+
 // fn parse_simple(contents: &str) -> Result<Snode, String> {}
 pub fn process_cocci(contents: &str) -> (Vec<Rule>, bool, bool, bool) {
     let contents = &preprocess(contents);
+    let contents = remove_line_comments(contents);
     let contents = &replace_mods(&contents);
     let (plusbuf, minusbuf) = handlemods(&contents.lines().collect_vec());
     // println!("{}", plusbuf);
