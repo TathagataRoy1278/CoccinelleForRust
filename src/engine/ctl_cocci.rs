@@ -844,25 +844,20 @@ fn labels_for_ctl<'a>() -> fn(
                     let binding = flow.node(*node);
                     let rnode = binding.data().rnode().unwrap();
 
-                    if rnode.astnode.is_some() {
-                        //is a token
-                        let subs = if *modi {
-                            vec![Rc::new(GenericSubst::Subst(
-                                MetavarName::create_v(),
-                                BoundValue::Mod(Modifiers {
-                                    minuses: vec![(rnode.wrapper.info.charstart, rnode.wrapper.info.charend)],
-                                    pluses: vec![],
-                                }),
-                            ))]
-                        } else {
-                            vec![]
-                        };
-
-                        acc.push_back(Rc::new((Node(node.clone(), EdgeType::Dummy), subs, vec![])));
-                        return acc;
+                    let subs = if *modi {
+                        vec![Rc::new(GenericSubst::Subst(
+                            MetavarName::create_v(),
+                            BoundValue::Mod(Modifiers {
+                                minuses: vec![(rnode.wrapper.info.charstart, rnode.wrapper.info.charend)],
+                                pluses: vec![],
+                            }),
+                        ))]
                     } else {
-                        return acc;
-                    }
+                        vec![]
+                    };
+
+                    acc.push_back(Rc::new((Node(node.clone(), EdgeType::Dummy), subs, vec![])));
+                    return acc;
                 })
             }
             Predicate::AstMatch(asttype, pim) => {
