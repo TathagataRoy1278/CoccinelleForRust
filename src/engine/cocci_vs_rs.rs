@@ -346,12 +346,6 @@ impl<'a, 'b> Looper {
         node2: &'a Rnode,
         inherited_environments: &Vec<&Environment>,
     ) -> MetavarMatch<'a, 'b> {
-        // STALE COMMENT v
-        // Metavar checking will be done inside the match
-        // block below
-        // to note: node1 and node2 are of the same SyntaxKind(probably)
-        // If not it is because node1 is a wildcard or
-        // their kinds exist in EXCEPTINAL_MATCHES
 
         match &node1.wrapper.metavar {
             crate::parsing_cocci::ast0::MetaVar::NoMeta => {

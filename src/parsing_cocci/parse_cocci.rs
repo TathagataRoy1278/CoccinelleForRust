@@ -395,6 +395,7 @@ impl Patch {
     }
 
     pub fn process_dots(&mut self) {
+        // Plus has already been assimiliated into minus
         self.group_dots();
         process_dots_plus(&mut self.minus);
         self.set_pos_to_dots();
@@ -1014,6 +1015,8 @@ pub fn handlemods(block: &Vec<&str>) -> (String, String) {
     return (plusbuf, minusbuf);
 }
 
+// For plusses which are present just around a ...
+// So they need to be attached to something real
 fn process_dots_plus(snode: &mut Snode) {
     if snode.children.is_empty() {
         return;

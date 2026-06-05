@@ -127,6 +127,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         // So it is okay to set any value
         // dprintln!("{}", dots.getstring());
         assert_eq!(dots.children.len(), 2, "[INTERNAL ERROR] Dots have not been processed or grouped properly. Check pnode and mnode assimilation code.");
+
         let kinds1 = &dots.children[0].kinds()[0];
         let kinds2 = &dots.children[1].kinds()[0];
         if paren_matches(kinds1, kinds2) {
@@ -178,7 +179,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             CTL::do_ctl(&mut b1, &mut f);
 
             //creates the !(a v b)
-            let tmp1 = Box::new(if dots.wrapper.is_modded {
+            let tmp1 = Box::new(if false && dots.wrapper.is_modded {
                 let tt = Box::new(CTL::Not(a1.or(b1)));
                 let tt2 = Box::new(CTL::Exists(
                     true,
@@ -198,6 +199,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //b for !(a V b)
             let mut b1 = aux!(&tmps2, None, false, &mut (ln.clone()), freevars);
             //b for A[!(...) U b]
+            dprintln!("s2 - {}", s2.getstring());
             let b2 = aux!(s2, attach_end, false, ln, freevars);
             let mut a1 = aux!(&tmps1, None, false, &mut (ln.clone()), freevars);
 
@@ -213,7 +215,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             CTL::do_ctl(&mut a1, &mut f);
 
             //creates the !(a v b)
-            let tmp1 = Box::new(if dots.wrapper.is_modded {
+            let tmp1 = Box::new(if false && dots.wrapper.is_modded {
                 let tt = Box::new(CTL::Not(a1.or(b1)));
                 let tt2 = Box::new(CTL::Exists(
                     true,
@@ -297,6 +299,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 *ln -= 1;
                 ctl = ctl.add_paren(name);
             } else if R_BROS.contains(kind) {
+                dprintln!("HERE - {}", snode.getstring());
                 *ln += 1;
                 let name = format!("l{}", *ln);
                 ctl = ctl.add_paren(name);
@@ -399,7 +402,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 // Sets the modif
                 let mut head = node_pred(snode, prev_is_mvar, is_fast_track);
                 head = add_brace_label(head, snode, ln, options);
-
                 //propagates
                 let nextctl = if let Some(attach_end) = attach_end {
                     //If the node is one of { ( [ <

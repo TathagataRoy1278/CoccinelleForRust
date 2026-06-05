@@ -1492,6 +1492,11 @@ where
         all: &TripleList<G, S, P>,
         reqst: &Option<NodeList<G>>,
     ) -> TripleList<G, S, P> {
+        // println!(
+        //     "{:?}\n {:#?}\n",
+        //     y.iter().map(|x| x.0.clone()).collect_vec(),
+        //     all
+        // );
         let check = |s: &G::Node| match reqst {
             None => true,
             Some(reqst) => reqst.contains(s),
@@ -1529,6 +1534,7 @@ where
         })
         .collect_vec();
         let all: LinkedList<&Triple<G, S, P>> = all.iter().sorted_by(|a, b| a.0.cmp(&b.0)).collect();
+        // println!("alla - {neighbours:?}");
 
         fn up_nodes<A: Eq + Ord + Clone, B: Clone, C: Clone>(
             child: &A,
@@ -1552,24 +1558,6 @@ where
             } else {
                 LinkedList::new()
             }
-            // match v {
-            //     [] => LinkedList::new(),
-            //     [tt1, xs @ ..] => {
-            //         let (s1, th, wit) = tt1.borrow();
-            //         match s1.cmp(&child) {
-            //             Ordering::Less => up_nodes(child, s, xs),
-            //             Ordering::Equal => {
-            //                 let mut tmp: LinkedList<Rc<(A, B, C)>> =
-            //                     [Rc::new((s.clone(), th.clone(), wit.clone()))]
-            //                         .into_iter()
-            //                         .collect();
-            //                 tmp.extend(up_nodes(child, s, xs));
-            //                 tmp
-            //             }
-            //             Ordering::Greater => LinkedList::new(),
-            //         }
-            //     }
-            // }
         }
 
         let neighbour_triples = neighbours.iter().fold(
@@ -1632,6 +1620,10 @@ where
     //         }
     //     }
     // }
+
+    // Incrementally saturates `y` to a fixed point: derives consequences from
+    // newly added triples, adds unseen results to `y`, and repeats until no new
+    // triples can be produced.
     fn satAU_f(
         dir: &Direction,
         m: &Model<G, S, P>,
@@ -1644,13 +1636,15 @@ where
             Auok::Auok(y.clone())
         } else {
             let pre = Self::pre_forall(dir, m, new_info.clone(), &y, reqst);
-            // println!("here {}", pre.len());
+            // crate::dprintln!("s1 {:#?}", s1);
+            // crate::dprintln!("here {:#?} \n -> {:#?}", new_info, pre);
             match Self::triples_conj(s1, &pre) {
                 first if first.is_empty() => Auok::Auok(y.clone()),
                 first => {
-                    // // eprintln!("first - {}, pre - {}, y - {}", first.len(), pre.len(), y.len());
+                    // dprintln!("first - {first:?}");
+                    // eprintln!("first - {}, pre - {}, y - {}", first.len(), pre.len(), y.len());
                     let res = Self::triples_union(y.clone(), &first);
-                    // println!("out {}", res.len());
+                    // println!("out {:?}", res);
                     // let a = y.iter().collect_vec();
                     // let new_info = setdiffll(&res, &y);
                     let new_info = setdiffll(&res, y);

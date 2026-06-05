@@ -157,7 +157,8 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
         label: usize,
         splits: &[usize], //the branch is split into two at each
         //index in splits
-        paren: usize,
+        paren_stack: &mut Vec<usize>,
+        next_paren: &mut usize,
     ) -> (Vec<NodeIndex>, Vec<NodeIndex>) {
         //One for Default, one for Siblings
         let mut prev_sib: Option<NodeIndex> = None;
@@ -174,7 +175,6 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
         let mut rnodes = rnodes.iter().peekable();
         let mut ends = vec![]; //has the last nodes which need to be linked to the next ones
         let mut ctr: usize = 0;
-        let mut next_paren: usize;
 
         while rnodes.peek().is_some() {
             let rnode = match rnodes.next() {
@@ -183,14 +183,17 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
             };
             // Not sure why this is there
             // Will remove in the next change
-            next_paren = 0;
 
             //Setting ParenVals
             let lkind = rnode.kinds().last().unwrap();
             let node = if L_BROS.contains(lkind) && !parent_kind.ends_with(&[SyntaxKind::BIN_EXPR]) {
                 // to avoid classifying lesser than expressions as a paren
+                let paren = *next_paren;
+                *next_paren += 1;
+                paren_stack.push(paren);
                 make_node(Some(paren), label, rnode)
             } else if R_BROS.contains(lkind) && !parent_kind.ends_with(&[SyntaxKind::BIN_EXPR]) {
+                let paren = paren_stack.pop().expect("unmatched right paren while building flow graph");
                 make_node(Some(paren), label, rnode)
             } else {
                 //Node created and added to graph
@@ -237,6 +240,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                                         &rnode.children[0..hasattr],
                                         label,
                                         &[],
+                                        paren_stack,
                                         next_paren,
                                     );
 
@@ -251,6 +255,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                                         &rnode.children[hasattr..hasattr + 1], //upto the if kw
                                         label,
                                         &[],
+                                        paren_stack,
                                         next_paren,
                                     );
 
@@ -266,6 +271,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                                         &rnode.children[hasattr..hasattr + 1], //upto the if kw
                                         label,
                                         &[],
+                                        paren_stack,
                                         next_paren,
                                     )
                                 }
@@ -288,6 +294,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                                 &rnode.children[hasattr + 1..hasattr + 2],
                                 label,
                                 &[],
+                                paren_stack,
                                 next_paren,
                             );
 
@@ -306,6 +313,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                                 &rnode.children[hasattr + 2..hasattr + 3],
                                 label,
                                 &[],
+                                paren_stack,
                                 next_paren,
                             );
 
@@ -330,6 +338,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                             &rnode.children,
                             label,
                             &[hasattr + 2],
+                            paren_stack,
                             next_paren,
                         ),
                         _ => {
@@ -340,7 +349,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                 }
                 Tag::STMT_LIST => {
                     let children = &rnode.children;
-                    let (is, ps) = make_graph(&[ind], graph, rnode.kinds(), children, label, &[], next_paren);
+                    let (is, ps) = make_graph(&[ind], graph, rnode.kinds(), children, label, &[], paren_stack, next_paren);
 
                     assert_eq!(is.len(), 1); //the last node is the }
                     let rc = is.last().unwrap();
@@ -368,7 +377,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                 {
                     let children = &rnode.children;
                     let (_, hasattr) = rem_attr(&rnode.children.as_slice());
-                    let (is, ps) = make_graph(&[ind], graph, rnode.kinds(), children, label, &[], next_paren);
+                    let (is, ps) = make_graph(&[ind], graph, rnode.kinds(), children, label, &[], paren_stack, next_paren);
 
                     assert_eq!(is.len(), 1); //the last node is the }
                     let rc = is.last().unwrap(); //last must be rparen
@@ -395,6 +404,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                         &rnode.children,
                         label,
                         &[],
+                        paren_stack,
                         next_paren,
                     );
                     graph
@@ -436,7 +446,14 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
     let mut graph: Graph<Node<'a>> = Graph::new();
     let f = graph.add_node(Node::StartNode);
 
-    let (e, _) = make_graph(&[f], &mut graph, &vec![], rnodes, 0, &[], 0);
+    let mut paren_stack = vec![];
+    let mut next_paren = 0;
+    let (e, _) = make_graph(&[f], &mut graph, &vec![], rnodes, 0, &[], &mut paren_stack, &mut next_paren);
+
+    assert!(
+        paren_stack.is_empty(),
+        "unmatched left paren while building flow graph"
+    );
 
     //Make end dummy node loop
     let ind = graph.add_node(Node::EndNode);
