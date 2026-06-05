@@ -179,7 +179,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             CTL::do_ctl(&mut b1, &mut f);
 
             //creates the !(a v b)
-            let tmp1 = Box::new(if false && dots.wrapper.is_modded {
+            let tmp1 = Box::new(if dots.wrapper.is_modded {
                 let tt = Box::new(CTL::Not(a1.or(b1)));
                 let tt2 = Box::new(CTL::Exists(
                     true,
@@ -199,7 +199,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             //b for !(a V b)
             let mut b1 = aux!(&tmps2, None, false, &mut (ln.clone()), freevars);
             //b for A[!(...) U b]
-            dprintln!("s2 - {}", s2.getstring());
             let b2 = aux!(s2, attach_end, false, ln, freevars);
             let mut a1 = aux!(&tmps1, None, false, &mut (ln.clone()), freevars);
 
@@ -215,7 +214,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             CTL::do_ctl(&mut a1, &mut f);
 
             //creates the !(a v b)
-            let tmp1 = Box::new(if false && dots.wrapper.is_modded {
+            let tmp1 = Box::new(if dots.wrapper.is_modded {
                 let tt = Box::new(CTL::Not(a1.or(b1)));
                 let tt2 = Box::new(CTL::Exists(
                     true,
@@ -299,7 +298,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 *ln -= 1;
                 ctl = ctl.add_paren(name);
             } else if R_BROS.contains(kind) {
-                dprintln!("HERE - {}", snode.getstring());
                 *ln += 1;
                 let name = format!("l{}", *ln);
                 ctl = ctl.add_paren(name);
