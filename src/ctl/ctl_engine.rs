@@ -162,6 +162,7 @@ pub(crate) struct CTL_ENGINE<'a, G: Graph, S: Subs, P: Pred> {
     debug: bool,
     ctl_flags: FlagCtl,
     inherited_bindings: &'a Vec<&'a Environment>, // ideally this would be a generic type
+    something_dropped: bool
 }
 
 //===========================================================================/
@@ -342,6 +343,7 @@ where
             debug: debug,
             inherited_bindings,
             ctl_flags: FlagCtl::new(),
+            something_dropped: true
         }
     }
 
@@ -380,7 +382,7 @@ where
         m: &Model<G, S, P>,
         required_states: &Option<NodeList<G>>,
     ) -> Option<NodeList<G>> {
-        if P_REQUIRED_STATES_OPT && self.ctl_flags.partial_match {
+        if P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
             match required_states {
                 Some(states) => {
                     let f = |p| match dir {
@@ -445,11 +447,11 @@ where
         trips2: TripleList<G, S, P>,
         required_states: &Option<NodeList<G>>,
     ) -> Auok<G, S, P> {
-        match op(self, dir, m, trips1.clone(), trips2, required_states) {
+        match op(self, dir, m, trips1, trips2.clone(), required_states) {
             Auok::Auok(res) => {
                 if self.ctl_flags.partial_match && strict == Strict::Strict {
                     let states = mkstates(&m.3, required_states);
-                    let fail = Self::filter_conj(&states, &res, &failop(dir, m, trips1, required_states));
+                    let fail = Self::filter_conj(&states, &res, &failop(dir, m, trips2, required_states));
                     Auok::Auok(Self::triples_union(res, &fail))
                 } else {
                     Auok::Auok(res)
@@ -520,7 +522,7 @@ where
                     }
                     let y = pre_collected
                         .iter()
-                        .fold(y.clone(), |_rest, x| CTL_ENGINE::<G, S, P>::union_by(x, &res));
+                        .fold(y.clone(), |rest, x| CTL_ENGINE::<G, S, P>::union_by(x, &rest));
                     let first = CTL_ENGINE::<G, S, P>::inner_setify(
                         &new_info.iter().flat_map(|node| dirop(node)).collect_vec(),
                     );
@@ -641,7 +643,7 @@ where
                 }
             }
         });
-        if unchecked && self.ctl_flags.partial_match {
+        if unchecked || self.ctl_flags.partial_match {
             Self::setifyll(&res)
         } else {
             res.into_iter().rev().collect()
@@ -810,7 +812,7 @@ where
                     _ => {
                         //ASK WHY DOES RNODE NEED TO BE COMPARED
                         // s1.value().cmp(&s2.value())
-                        std::cmp::Ordering::Greater
+                        std::cmp::Ordering::Equal
                     }
                 }
             } else {
@@ -992,11 +994,12 @@ where
         })
     }
 
-    fn triples_union(trips1: TripleList<G, S, P>, trips2: &TripleList<G, S, P>) -> TripleList<G, S, P> {
+    fn triples_union(&mut self, trips1: TripleList<G, S, P>, trips2: &TripleList<G, S, P>) -> TripleList<G, S, P> {
         // // eprintln!("trips1 {}, trips2 {}", trips1.len(), trips2.len());
         if P_NEW_INFO_OPT {
+            self.something_dropped = false;
             if &trips1 == trips2 {
-                // something_dropped = true;
+                self.something_dropped = true;
                 trips1
             } else {
                 let subsumes = |tt1: &Triple<G, S, P>, tt2: &Triple<G, S, P>| {
@@ -1090,6 +1093,7 @@ where
     }
 
     fn tu_second_loop(
+        &mut self,
         subsumes: &impl Fn(&Triple<G, S, P>, &Triple<G, S, P>) -> isize,
         x: &Triple<G, S, P>,
         y: TripleList<G, S, P>,
@@ -1101,6 +1105,7 @@ where
             let y = all.pop_front().unwrap();
             match subsumes(x, &y) {
                 1 => {
+                    self.something_dropped = true;
                     all.push_front(y);
                     all
                 }
@@ -1356,7 +1361,7 @@ where
     }
 
     fn get_required_states(&self, l: &TripleList<G, S, P>) -> Option<NodeList<G>> {
-        if P_REQUIRED_STATES_OPT && self.ctl_flags.partial_match {
+        if P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
             Some(Self::inner_setify(
                 &l.iter().map(|tt1| tt1.0.clone()).collect_vec(),
             ))
@@ -1625,6 +1630,7 @@ where
     // newly added triples, adds unseen results to `y`, and repeats until no new
     // triples can be produced.
     fn satAU_f(
+        &self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s1: &TripleList<G, S, P>,
@@ -1647,7 +1653,12 @@ where
                     // println!("out {:?}", res);
                     // let a = y.iter().collect_vec();
                     // let new_info = setdiffll(&res, &y);
-                    let new_info = setdiffll(&res, y);
+                    let new_info = 
+                        if !self.something_dropped {
+                            first
+                        } else { 
+                            setdiffll(&res, y)
+                        };
                     // let new_info = if !pNEW_INFO_OPT { first } else { setdiffll(&res, &y) };
                     // let new_info = first;
                     Self::satAU_f(dir, m, s1, reqst, &res, &new_info)
@@ -1669,11 +1680,11 @@ where
         } else if P_NEW_INFO_OPT {
             if self.ctl_flags.loop_in_src_mode {
                 match Self::satEU_forAW(dir, m, &s1, &s2, reqst) {
-                    Ok(_) => Self::satAU_f(dir, m, &s1, reqst, &s2, &s2),
+                    Ok(_) => self.satAU_f(dir, m, &s1, reqst, &s2, &s2),
                     Err(()) => return Auok::AuFailed(s2.clone()),
                 }
             } else {
-                return Self::satAU_f(dir, m, &s1, reqst, &s2, &s2);
+                return self.satAU_f(dir, m, &s1, reqst, &s2, &s2);
             }
         } else if self.ctl_flags.loop_in_src_mode {
             Auok::AuFailed(s2.clone())
@@ -1977,6 +1988,7 @@ where
 
     fn sat_verbose_loop<D>(
         &mut self,
+        firstand: bool,
         unchecked: bool,
         required: &Vec<Vec<SubstitutionList<S>>>,
         required_states: &Option<Vec<G::Node>>,
@@ -1999,6 +2011,22 @@ where
             ($unchecked:expr, $required:expr, $required_states:expr, $phi:expr, $env:expr) => {{
                 // eprint!("{} - > ", phi);
                 self.sat_verbose_loop(
+                    firstand,
+                    $unchecked,
+                    $required,
+                    $required_states,
+                    annot,
+                    maxlvl,
+                    lvl + 1,
+                    m,
+                    $phi,
+                    $env,
+                )
+            }};
+
+            (@first $firstand_arg:expr, $unchecked:expr, $required:expr, $required_states:expr, $phi:expr, $env:expr) => {{
+                self.sat_verbose_loop(
+                    $firstand_arg,
                     $unchecked,
                     $required,
                     $required_states,
@@ -2011,6 +2039,8 @@ where
                 )
             }};
         }
+
+
 
         macro_rules! _print_triple {
             ($a: expr) => {
@@ -2096,24 +2126,56 @@ where
                     match (pm, satv!(unchecked, required, required_states, phi1, env)) {
                         (false, (child1, res)) if res.is_empty() => anno(st, LinkedList::new(), vec![child1]),
                         (_, (child1, res1)) => {
-                            let new_required = self.extend_required(&res1, &required);
-                            let new_required_states = self.get_required_states(&res1);
-                            match (
-                                pm,
-                                satv!(unchecked, &new_required, &new_required_states, phi2, env),
-                            ) {
-                                (false, (child2, res)) if res.is_empty() => {
-                                    anno(st, LinkedList::new(), vec![child1, child2])
-                                }
-                                (_, (child2, res2)) => {
-                                    let res = self.strict_triples_conj(
-                                        *strict,
-                                        mkstates(&states, &required_states),
-                                        &res1,
-                                        &res2,
+                            let len = res1.len();
+                            let curfirstand = firstand && len > 1;
+                            let newfirstand = firstand && len == 1;
+
+                            let mut run = |res1: &TripleList<G, S, P>| -> (D, TripleList<G, S, P>){
+                                let new_required = self.extend_required(res1, required);
+                                let new_required_states = self.get_required_states(res1);
+
+                                let (child2, res2) = satv!(
+                                        @first newfirstand,
+                                        unchecked,
+                                        &new_required,
+                                        &new_required_states,
+                                        phi2,
+                                        env
                                     );
-                                    anno(st, res, vec![child1, child2])
+                                
+                                let curres = if !pm && res2.is_empty() {
+                                        LinkedList::new()
+                                    } else {
+                                        self.strict_triples_conj(
+                                            *strict,
+                                            mkstates(&states, &required_states),
+                                            res1,
+                                            &res2,
+                                        )
+                                    };
+
+                                (child2, curres)
+                            };
+
+                            if curfirstand {
+                                let mut prev = LinkedList::new();
+                                let mut last_child2 = None;
+
+                                for cur in res1.iter() {
+
+                                    let single: TripleList<G, S, P> =
+                                        [cur.clone()].into_iter().collect();
+
+                                    let (c2, curres) = run(&single);
+
+                                    prev = Self::triples_union(curres, &prev);
+                                    last_child2 = Some(c2);
                                 }
+
+                                anno(st, prev, vec![child1, last_child2.unwrap()])
+                            } else {
+                                let (c2, cres) = run(&res1);
+                                anno(st, cres, vec![child1, c2])
                             }
                         }
                     }
@@ -2170,7 +2232,11 @@ where
                                             );
                                         });
                                         let s = mkstates(&states, &required_states);
-                                        let res = reachable_states.iter().fold(res1, |a, st| {
+
+                                        let mut initial = LinkedList::new();
+                                        initial.push_back(boo.clone());
+
+                                        let res = reachable_states.iter().fold(initial, |a, st| {
                                             let b = res2_tbl.get(st);
                                             match b {
                                                 Some(b) => {
@@ -2483,6 +2549,7 @@ where
         };
 
         let res = self.sat_verbose_loop(
+            true,
             false,
             &vec![],
             &None,
