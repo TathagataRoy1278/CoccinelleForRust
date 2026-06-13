@@ -186,14 +186,23 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
 
             //Setting ParenVals
             let lkind = rnode.kinds().last().unwrap();
-            let node = if L_BROS.contains(lkind) && !parent_kind.ends_with(&[SyntaxKind::BIN_EXPR]) {
+
+            let node = if L_BROS.contains(lkind)
+                && !parent_kind.ends_with(&[SyntaxKind::BIN_EXPR])
+                && !parent_kind.contains(&SyntaxKind::TOKEN_TREE)
+            {
                 // to avoid classifying lesser than expressions as a paren
                 let paren = *next_paren;
                 *next_paren += 1;
                 paren_stack.push(paren);
                 make_node(Some(paren), label, rnode)
-            } else if R_BROS.contains(lkind) && !parent_kind.ends_with(&[SyntaxKind::BIN_EXPR]) {
-                let paren = paren_stack.pop().expect("unmatched right paren while building flow graph");
+            } else if R_BROS.contains(lkind)
+                && !parent_kind.ends_with(&[SyntaxKind::BIN_EXPR])
+                && !parent_kind.contains(&SyntaxKind::TOKEN_TREE)
+            {
+                let paren = paren_stack
+                    .pop()
+                    .expect("unmatched right paren while building flow graph");
                 make_node(Some(paren), label, rnode)
             } else {
                 //Node created and added to graph
@@ -349,7 +358,16 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                 }
                 Tag::STMT_LIST => {
                     let children = &rnode.children;
-                    let (is, ps) = make_graph(&[ind], graph, rnode.kinds(), children, label, &[], paren_stack, next_paren);
+                    let (is, ps) = make_graph(
+                        &[ind],
+                        graph,
+                        rnode.kinds(),
+                        children,
+                        label,
+                        &[],
+                        paren_stack,
+                        next_paren,
+                    );
 
                     assert_eq!(is.len(), 1); //the last node is the }
                     let rc = is.last().unwrap();
@@ -377,7 +395,16 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                 {
                     let children = &rnode.children;
                     let (_, hasattr) = rem_attr(&rnode.children.as_slice());
-                    let (is, ps) = make_graph(&[ind], graph, rnode.kinds(), children, label, &[], paren_stack, next_paren);
+                    let (is, ps) = make_graph(
+                        &[ind],
+                        graph,
+                        rnode.kinds(),
+                        children,
+                        label,
+                        &[],
+                        paren_stack,
+                        next_paren,
+                    );
 
                     assert_eq!(is.len(), 1); //the last node is the }
                     let rc = is.last().unwrap(); //last must be rparen
@@ -448,7 +475,16 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
 
     let mut paren_stack = vec![];
     let mut next_paren = 0;
-    let (e, _) = make_graph(&[f], &mut graph, &vec![], rnodes, 0, &[], &mut paren_stack, &mut next_paren);
+    let (e, _) = make_graph(
+        &[f],
+        &mut graph,
+        &vec![],
+        rnodes,
+        0,
+        &[],
+        &mut paren_stack,
+        &mut next_paren,
+    );
 
     assert!(
         paren_stack.is_empty(),
