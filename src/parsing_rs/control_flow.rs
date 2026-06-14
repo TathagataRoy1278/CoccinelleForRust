@@ -174,7 +174,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
 
         let mut rnodes = rnodes.iter().peekable();
         let mut ends = vec![]; //has the last nodes which need to be linked to the next ones
-        let mut ctr: usize = 0;
+        let mut child_in: usize = 0;
 
         while rnodes.peek().is_some() {
             let rnode = match rnodes.next() {
@@ -189,7 +189,10 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
 
             let node = if L_BROS.contains(lkind)
                 && !parent_kind.ends_with(&[SyntaxKind::BIN_EXPR])
-                && !parent_kind.contains(&SyntaxKind::TOKEN_TREE)
+                && !(parent_kind.contains(&SyntaxKind::TOKEN_TREE) && child_in!=0) 
+                    // This because inside tokentrees there can be mismatched parens
+                    // But it has to assume that the first paren, that is m!( <-- is
+                    // considered because its always balanced.
             {
                 // to avoid classifying lesser than expressions as a paren
                 let paren = *next_paren;
@@ -198,7 +201,8 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                 make_node(Some(paren), label, rnode)
             } else if R_BROS.contains(lkind)
                 && !parent_kind.ends_with(&[SyntaxKind::BIN_EXPR])
-                && !parent_kind.contains(&SyntaxKind::TOKEN_TREE)
+                && !(parent_kind.contains(&SyntaxKind::TOKEN_TREE) && rnodes.peek().is_some())
+                        //basically makes sure it is not a paren inside the tokentree
             {
                 let paren = paren_stack
                     .pop()
@@ -438,7 +442,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                 }
             };
 
-            if splits.contains(&ctr) {
+            if splits.contains(&child_in) {
                 //new_inds is empty when ind has no children
                 if new_ends.is_empty() {
                     ends.push(ind);
@@ -463,7 +467,7 @@ pub fn ast_to_flow<'a>(rnodes: &'a Vec<Rnode>) -> Graph<Node<'a>> {
                 psibs.push(ind);
             }
 
-            ctr += 1;
+            child_in += 1;
         }
 
         ends.extend(prev_inds);
