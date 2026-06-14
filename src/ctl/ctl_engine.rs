@@ -25,6 +25,8 @@ static P_NEW_INFO_OPT: bool = true;
 static P_SATLEBEL_MEMO_OPT: bool = true;
 static P_REQUIRED_ENV_OPT: bool = true;
 static P_REQUIRED_STATES_OPT: bool = true;
+static P_UNCHECK_OPT: bool = true;
+
 pub static ENGINE_DOT_FILE: &'static str = "/tmp/.engine.dot";
 
 struct FlagCtl {
@@ -154,7 +156,7 @@ fn annot<A: Graph, B: Subs, C: Pred, D>(
 
 pub(crate) struct CTL_ENGINE<'a, G: Graph, S: Subs, P: Pred> {
     reachable_table: HashMap<(G::Node, Direction), Vec<G::Node>>,
-    memo_label: HashMap<P::ty, Vec<(G::Node, SubstitutionList<S>)>>,
+    memo_label: HashMap<P::ty,TripleList<G, S, P>>,
     cfg: &'a G::Cfg,
     arglists: &'a [NodeIndex],
     #[allow(dead_code)]
@@ -162,7 +164,7 @@ pub(crate) struct CTL_ENGINE<'a, G: Graph, S: Subs, P: Pred> {
     debug: bool,
     ctl_flags: FlagCtl,
     inherited_bindings: &'a Vec<&'a Environment>, // ideally this would be a generic type
-    something_dropped: bool
+    something_dropped: bool,
 }
 
 //===========================================================================/
@@ -242,7 +244,7 @@ fn split_subst<S: Subs>(
 }
 
 //FixPOINT
-fn fix<A>(eq: impl Fn(&A, &A) -> bool, f: impl Fn(&A) -> A, x: &A) -> A {
+fn fix<A>(eq: impl Fn(&A, &A) -> bool, mut f: impl FnMut(&A) -> A, x: &A) -> A {
     let x1 = f(x);
     if eq(&x1, &x) {
         x1
@@ -271,7 +273,7 @@ fn setfix<A: Eq>(f: impl Fn(&Vec<A>) -> Vec<A>, x: &Vec<A>) -> Vec<A> {
     fix(subsetEq, f, x)
 }
 
-fn setfixll<A: Eq>(f: impl Fn(&LinkedList<A>) -> LinkedList<A>, x: &LinkedList<A>) -> LinkedList<A> {
+fn setfixll<A: Eq>(f: impl FnMut(&LinkedList<A>) -> LinkedList<A>, x: &LinkedList<A>) -> LinkedList<A> {
     fix(subsetEqll, f, x)
 }
 
@@ -279,7 +281,7 @@ fn setgfix<A: Eq>(f: impl Fn(&Vec<A>) -> Vec<A>, x: &Vec<A>) -> Vec<A> {
     fix(supsetEq, f, x)
 }
 
-fn setgfixll<A: Eq>(f: impl Fn(&LinkedList<A>) -> LinkedList<A>, x: &LinkedList<A>) -> LinkedList<A> {
+fn setgfixll<A: Eq>(f: impl FnMut(&LinkedList<A>) -> LinkedList<A>, x: &LinkedList<A>) -> LinkedList<A> {
     fix(supsetEqll, f, x)
 }
 
@@ -343,7 +345,7 @@ where
             debug: debug,
             inherited_bindings,
             ctl_flags: FlagCtl::new(),
-            something_dropped: true
+            something_dropped: true,
         }
     }
 
@@ -382,7 +384,7 @@ where
         m: &Model<G, S, P>,
         required_states: &Option<NodeList<G>>,
     ) -> Option<NodeList<G>> {
-        if P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
+        if false && P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
             match required_states {
                 Some(states) => {
                     let f = |p| match dir {
@@ -400,10 +402,17 @@ where
     }
 
     fn strict_a1(
-        &self,
+        &mut self,
         strict: Strict,
-        op: fn(&Direction, &Model<G, S, P>, TripleList<G, S, P>, &Option<NodeList<G>>) -> TripleList<G, S, P>,
+        op: fn(
+            &mut Self,
+            &Direction,
+            &Model<G, S, P>,
+            TripleList<G, S, P>,
+            &Option<NodeList<G>>,
+        ) -> TripleList<G, S, P>,
         failop: fn(
+            &mut Self,
             &Direction,
             &Model<G, S, P>,
             TripleList<G, S, P>,
@@ -414,21 +423,21 @@ where
         trips: TripleList<G, S, P>,
         required_states: &Option<Vec<G::Node>>,
     ) -> TripleList<G, S, P> {
-        let res = op(dir, &m, trips.clone(), required_states);
+        let res = op(self, dir, &m, trips.clone(), required_states);
         if self.ctl_flags.partial_match && strict == Strict::Strict {
             let states = mkstates(&m.3, &required_states);
-            let fail = Self::filter_conj(&states, &res, &(failop(dir, m, trips, required_states)));
-            return Self::triples_union(res, &fail);
+            let fail = Self::filter_conj(&states, &res, &(failop(self, dir, m, trips, required_states)));
+            return self.triples_union(res, &fail);
         } else {
             return res;
         }
     }
 
     fn strict_A2au(
-        &self,
+        &mut self,
         strict: Strict,
         op: fn(
-            &Self,
+            &mut Self,
             &Direction,
             &Model<G, S, P>,
             TripleList<G, S, P>,
@@ -436,6 +445,7 @@ where
             &Option<NodeList<G>>,
         ) -> Auok<G, S, P>,
         failop: fn(
+            &mut Self,
             &Direction,
             &Model<G, S, P>,
             TripleList<G, S, P>,
@@ -451,8 +461,9 @@ where
             Auok::Auok(res) => {
                 if self.ctl_flags.partial_match && strict == Strict::Strict {
                     let states = mkstates(&m.3, required_states);
-                    let fail = Self::filter_conj(&states, &res, &failop(dir, m, trips2, required_states));
-                    Auok::Auok(Self::triples_union(res, &fail))
+                    let fail =
+                        Self::filter_conj(&states, &res, &failop(self, dir, m, trips2, required_states));
+                    Auok::Auok(self.triples_union(res, &fail))
                 } else {
                     Auok::Auok(res)
                 }
@@ -462,9 +473,10 @@ where
     }
 
     fn strict_A2(
-        &self,
+        &mut self,
         strict: Strict,
         op: fn(
+            &mut Self,
             &Direction,
             &Model<G, S, P>,
             TripleList<G, S, P>,
@@ -472,6 +484,7 @@ where
             &Option<NodeList<G>>,
         ) -> TripleList<G, S, P>,
         failop: fn(
+            &mut Self,
             &Direction,
             &Model<G, S, P>,
             TripleList<G, S, P>,
@@ -483,11 +496,11 @@ where
         trips2: TripleList<G, S, P>,
         required_states: &Option<NodeList<G>>,
     ) -> TripleList<G, S, P> {
-        let res = op(dir, m, trips1, trips2.clone(), required_states);
+        let res = op(self, dir, m, trips1, trips2.clone(), required_states);
         if self.ctl_flags.partial_match && strict == Strict::Strict {
             let states = mkstates(&m.3, required_states);
-            let fail = Self::filter_conj(&states, &res, &failop(dir, m, trips2, required_states));
-            Self::triples_union(res, &fail)
+            let fail = Self::filter_conj(&states, &res, &failop(self, dir, m, trips2, required_states));
+            self.triples_union(res, &fail)
         } else {
             res
         }
@@ -994,7 +1007,11 @@ where
         })
     }
 
-    fn triples_union(&mut self, trips1: TripleList<G, S, P>, trips2: &TripleList<G, S, P>) -> TripleList<G, S, P> {
+    fn triples_union(
+        &mut self,
+        trips1: TripleList<G, S, P>,
+        trips2: &TripleList<G, S, P>,
+    ) -> TripleList<G, S, P> {
         // // eprintln!("trips1 {}, trips2 {}", trips1.len(), trips2.len());
         if P_NEW_INFO_OPT {
             self.something_dropped = false;
@@ -1031,7 +1048,7 @@ where
                     }
                 };
 
-                Self::tu_first_loop(&subsumes, trips1, trips2.iter())
+                self.tu_first_loop(&subsumes, trips1, trips2.iter())
             }
         } else {
             // println!("test");
@@ -1080,13 +1097,15 @@ where
     }
 
     fn tu_first_loop(
+        &mut self,
         subsumes: &impl Fn(&Triple<G, S, P>, &Triple<G, S, P>) -> isize,
         second: TripleList<G, S, P>,
         mut x: std::collections::linked_list::Iter<'_, Triple<G, S, P>>,
     ) -> TripleList<G, S, P> {
         if let Some(tmpx) = x.next() {
             let xs = x;
-            Self::tu_first_loop(subsumes, Self::tu_second_loop(subsumes, tmpx, second), xs)
+            let tt = self.tu_second_loop(subsumes, tmpx, second);
+            self.tu_first_loop(subsumes, tt, xs)
         } else {
             second
         }
@@ -1111,11 +1130,11 @@ where
                 }
                 -1 => {
                     let ys = all;
-                    Self::tu_second_loop(subsumes, x, ys)
+                    self.tu_second_loop(subsumes, x, ys)
                 }
                 _ => {
                     let ys = all;
-                    let mut tmp = Self::tu_second_loop(subsumes, x, ys);
+                    let mut tmp = self.tu_second_loop(subsumes, x, ys);
                     tmp.push_front(y);
                     tmp
                 }
@@ -1361,7 +1380,7 @@ where
     }
 
     fn get_required_states(&self, l: &TripleList<G, S, P>) -> Option<NodeList<G>> {
-        if P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
+        if false && P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
             Some(Self::inner_setify(
                 &l.iter().map(|tt1| tt1.0.clone()).collect_vec(),
             ))
@@ -1404,7 +1423,7 @@ where
     }
 
     fn strict_triples_conj(
-        &self,
+        &mut self,
         strict: Strict,
         states: NodeList<G>,
         trips1: &TripleList<G, S, P>,
@@ -1414,9 +1433,9 @@ where
         if self.ctl_flags.partial_match && strict == Strict::Strict {
             let fail_left = Self::filter_conj(&states, trips1, trips2);
             let fail_right = Self::filter_conj(&states, trips2, trips1);
-            let ors = Self::triples_union(fail_left, &fail_right);
+            let ors = self.triples_union(fail_left, &fail_right);
 
-            Self::triples_union(res, &ors)
+            self.triples_union(res, &ors)
         } else {
             res
         }
@@ -1596,6 +1615,7 @@ where
     }
 
     pub fn satAX(
+        &mut self, // unneeded
         dir: &Direction,
         m: &Model<G, S, P>,
         s: TripleList<G, S, P>,
@@ -1605,6 +1625,7 @@ where
     }
 
     fn satEX(
+        &mut self, //unneeded
         dir: &Direction,
         m: &Model<G, S, P>,
         s: TripleList<G, S, P>,
@@ -1630,7 +1651,7 @@ where
     // newly added triples, adds unseen results to `y`, and repeats until no new
     // triples can be produced.
     fn satAU_f(
-        &self,
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s1: &TripleList<G, S, P>,
@@ -1649,26 +1670,25 @@ where
                 first => {
                     // dprintln!("first - {first:?}");
                     // eprintln!("first - {}, pre - {}, y - {}", first.len(), pre.len(), y.len());
-                    let res = Self::triples_union(y.clone(), &first);
+                    let res = self.triples_union(y.clone(), &first);
                     // println!("out {:?}", res);
                     // let a = y.iter().collect_vec();
                     // let new_info = setdiffll(&res, &y);
-                    let new_info = 
-                        if !self.something_dropped {
-                            first
-                        } else { 
-                            setdiffll(&res, y)
-                        };
+                    let new_info = if !self.something_dropped {
+                        first
+                    } else {
+                        setdiffll(&res, y)
+                    };
                     // let new_info = if !pNEW_INFO_OPT { first } else { setdiffll(&res, &y) };
                     // let new_info = first;
-                    Self::satAU_f(dir, m, s1, reqst, &res, &new_info)
+                    self.satAU_f(dir, m, s1, reqst, &res, &new_info)
                 }
             }
         }
     }
 
     pub fn satAU(
-        &self,
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s1: TripleList<G, S, P>,
@@ -1679,7 +1699,7 @@ where
             return Auok::Auok(s2.clone());
         } else if P_NEW_INFO_OPT {
             if self.ctl_flags.loop_in_src_mode {
-                match Self::satEU_forAW(dir, m, &s1, &s2, reqst) {
+                match self.satEU_forAW(dir, m, &s1, &s2, reqst) {
                     Ok(_) => self.satAU_f(dir, m, &s1, reqst, &s2, &s2),
                     Err(()) => return Auok::AuFailed(s2.clone()),
                 }
@@ -1691,7 +1711,7 @@ where
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_forall(dir, &m, y.clone(), y, reqst);
-                Self::triples_union(Self::triples_conj(&s1, &pre), &s2)
+                self.triples_union(Self::triples_conj(&s1, &pre), &s2)
             };
             return Auok::Auok(setfixll(f, &s2));
             // Self::union_by()
@@ -1699,6 +1719,7 @@ where
     }
 
     fn satEU_f(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s1: TripleList<G, S, P>,
@@ -1711,13 +1732,14 @@ where
             y.clone()
         } else {
             let first = Self::triples_conj(&s1, &Self::pre_exist(dir, m, new_info, reqst));
-            let res = Self::triples_union(first, &y.clone());
+            let res = self.triples_union(first, &y.clone());
             let new_info = setdiffll(&res, y);
-            Self::satEU_f(dir, m, s1, s2, reqst, &res, &new_info)
+            self.satEU_f(dir, m, s1, s2, reqst, &res, &new_info)
         }
     }
 
     pub fn satEU(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s1: TripleList<G, S, P>,
@@ -1727,17 +1749,18 @@ where
         if s1.is_empty() {
             return s2.clone();
         } else if P_NEW_INFO_OPT {
-            Self::satEU_f(dir, m, s1, s2.clone(), required_states, &s2, &s2)
+            self.satEU_f(dir, m, s1, s2.clone(), required_states, &s2, &s2)
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_exist(dir, m, y, required_states);
-                Self::triples_union(Self::triples_conj(&s1, &pre), &s2)
+                self.triples_union(Self::triples_conj(&s1, &pre), &s2)
             };
             setfixll(f, &s2)
         }
     }
 
     pub fn satEU_forAW_f(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s1: &TripleList<G, S, P>,
@@ -1756,15 +1779,16 @@ where
                 new_info if new_info.is_empty() => Ok(y.clone()),
                 new_info => {
                     let first = Self::triples_conj(s1, &Self::pre_exist_direct(dir, m, new_info, reqst));
-                    let res = Self::triples_union(first, &y.clone());
+                    let res = self.triples_union(first, &y.clone());
                     let new_info = setdiffll(&res, y);
-                    Self::satEU_forAW_f(dir, m, s1, s2, reqst, &res, &new_info)
+                    self.satEU_forAW_f(dir, m, s1, s2, reqst, &res, &new_info)
                 }
             }
         }
     }
 
     pub fn satEU_forAW(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s1: &TripleList<G, S, P>,
@@ -1774,11 +1798,11 @@ where
         if s1.is_empty() {
             return Ok(s2.clone());
         } else if P_NEW_INFO_OPT {
-            Self::satEU_forAW_f(dir, m, s1, s2, reqst, s2, s2)
+            self.satEU_forAW_f(dir, m, s1, s2, reqst, s2, s2)
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_exist_direct(dir, m, y, reqst);
-                Self::triples_union(Self::triples_conj(s1, &pre), &s2)
+                self.triples_union(Self::triples_conj(s1, &pre), &s2)
             };
             Ok(setfixll(f, &s2))
         }
@@ -1799,7 +1823,7 @@ where
 
     fn sat_label(
         cfg: &G::Cfg,
-        memo_label: &mut HashMap<P::ty, Vec<(G::Node, SubstitutionList<S>)>>,
+        memo_label: &mut HashMap<P::ty, TripleList<G, S, P>>,
         label: fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>, bool) -> TripleList<G, S, P>,
         required: &Vec<Vec<SubstitutionList<S>>>,
         p: &P::ty,
@@ -1813,24 +1837,25 @@ where
                 let states_subs = states_subs.unwrap();
                 states_subs
                     .iter()
-                    .map(|(x, y)| Rc::new((x.clone(), y.clone(), vec![])))
+                    .map(|triple| {
+                        triple.clone()
+                    })
                     .collect()
             } else {
                 let triples = Self::setifyll(&label(cfg, arglists, p, inherited_bindings, debug));
+                
                 memo_label.insert(
                     p.clone(),
-                    triples
-                        .iter()
-                        .cloned()
-                        .map(|tt| (tt.0.clone(), tt.1.clone()))
-                        .collect_vec(),
+                    triples.clone()
                 );
                 triples
             }
         } else {
             Self::setifyll(&label(cfg, arglists, p, inherited_bindings, debug))
         };
+        
         let ntriples = CTL_ENGINE::<G, S, P>::normalize(triples);
+        
         if P_REQUIRED_ENV_OPT {
             ntriples.iter().fold(LinkedList::new(), |mut rest, t| {
                 let (_s, th, _) = t.borrow();
@@ -1878,6 +1903,7 @@ where
     }
 
     fn satAF_f(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s: &TripleList<G, S, P>,
@@ -1889,31 +1915,33 @@ where
             new_info if new_info.is_empty() => y.clone(),
             new_info => {
                 let first = Self::pre_forall(dir, m, new_info, &y, reqst);
-                let res = Self::triples_union(first, &y.clone());
+                let res = self.triples_union(first, &y.clone());
                 let new_info = setdiffll(&res, &y);
-                Self::satAF_f(dir, m, s, reqst, res, new_info)
+                self.satAF_f(dir, m, s, reqst, res, new_info)
             }
         }
     }
 
     fn satAF(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s: TripleList<G, S, P>,
         reqst: &Option<NodeList<G>>,
     ) -> TripleList<G, S, P> {
         if P_NEW_INFO_OPT {
-            Self::satAF_f(dir, m, &s, &reqst, s.clone(), s.clone())
+            self.satAF_f(dir, m, &s, &reqst, s.clone(), s.clone())
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_forall(dir, m, y.clone(), &y, &reqst);
-                Self::triples_union(pre, &s)
+                self.triples_union(pre, &s)
             };
             return setfixll(f, &s);
         }
     }
 
     fn satAW(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s1: TripleList<G, S, P>,
@@ -1923,21 +1951,24 @@ where
         if s1.is_empty() {
             s2
         } else {
-            let f = |y: &TripleList<G, S, P>| {
-                let pre = Self::pre_forall(dir, m, y.clone(), &y, reqst);
-                let conj = Self::triples_conj(&s1, &pre);
-                Self::triples_union(conj, &s2)
-            };
             let drop_wits = |y: &TripleList<G, S, P>| {
                 y.iter()
                     .map(|tt| Rc::new((tt.0.clone(), tt.1.clone(), vec![])))
                     .collect()
             };
-            setgfixll(f, &Self::triples_union(nubll(&drop_wits(&s1)), &s2.clone()))
+            let tmpt = self.triples_union(nubll(&drop_wits(&s1)), &s2.clone());
+
+            let f = |y: &TripleList<G, S, P>| {
+                let pre = Self::pre_forall(dir, m, y.clone(), &y, reqst);
+                let conj = Self::triples_conj(&s1, &pre);
+                self.triples_union(conj, &s2)
+            };
+            setgfixll(f, &tmpt)
         }
     }
 
     fn satAG(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s: TripleList<G, S, P>,
@@ -1951,6 +1982,7 @@ where
     }
 
     fn satEF_f(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s2: &TripleList<G, S, P>,
@@ -1962,25 +1994,26 @@ where
             newinfo if newinfo.is_empty() => y.clone(),
             newinfo => {
                 let first = Self::pre_exist(dir, m, newinfo, reqst);
-                let res = Self::triples_union(first, &y.clone());
+                let res = self.triples_union(first, &y.clone());
                 let new_info = setdiffll(&res, &y);
-                Self::satEF_f(dir, m, s2, reqst, res, &new_info)
+                self.satEF_f(dir, m, s2, reqst, res, &new_info)
             }
         }
     }
 
     fn satEF(
+        &mut self,
         dir: &Direction,
         m: &Model<G, S, P>,
         s2: TripleList<G, S, P>,
         reqst: &Option<NodeList<G>>,
     ) -> TripleList<G, S, P> {
         if P_NEW_INFO_OPT {
-            Self::satEF_f(dir, m, &s2, &reqst, s2.clone(), &s2)
+            self.satEF_f(dir, m, &s2, &reqst, s2.clone(), &s2)
         } else {
             let f = |y: &TripleList<G, S, P>| {
                 let pre = Self::pre_exist(dir, m, y, &reqst);
-                Self::triples_union(pre, &s2)
+                self.triples_union(pre, &s2)
             };
             return setfixll(f, &s2);
         }
@@ -2005,13 +2038,14 @@ where
         phi: &GenericCtl<P::ty, S::Mvar, Vec<String>>,
         env: &Vec<(String, TripleList<G, S, P>)>,
     ) -> (D, TripleList<G, S, P>) {
+        // eprintln!("required_States called for {} -> {:?}", phi, required_states);
         let states = &m.3;
         let label = m.1;
         macro_rules! satv {
             ($unchecked:expr, $required:expr, $required_states:expr, $phi:expr, $env:expr) => {{
                 // eprint!("{} - > ", phi);
                 self.sat_verbose_loop(
-                    firstand,
+                    false,
                     $unchecked,
                     $required,
                     $required_states,
@@ -2039,8 +2073,6 @@ where
                 )
             }};
         }
-
-
 
         macro_rules! _print_triple {
             ($a: expr) => {
@@ -2077,7 +2109,6 @@ where
                     ctl_term,
                     res.clone().into_iter().map(|x| x.0.clone()).collect_vec()
                 );
-                eprintln!("{:?}\n", res.clone().into_iter().map(|x| x).collect_vec());
             }
 
             (annot(ctl_term, &res, children, debug), res)
@@ -2086,6 +2117,7 @@ where
         if lvl > maxlvl && maxlvl > -1 {
             unimplemented!();
         } else {
+            
             let (child, res) = match phi {
                 GenericCtl::False => anno("False".to_string(), LinkedList::new(), vec![]),
                 GenericCtl::True => anno("True".to_string(), Self::triples_top(&states), vec![]),
@@ -2123,38 +2155,50 @@ where
                 GenericCtl::And(strict, phi1, phi2) => {
                     let pm = self.ctl_flags.partial_match; //PARTIAL_MATCH
                     let st = format!("AND {} \x1b[31mAND\x1b[0m {}", phi1, phi2);
-                    match (pm, satv!(unchecked, required, required_states, phi1, env)) {
-                        (false, (child1, res)) if res.is_empty() => anno(st, LinkedList::new(), vec![child1]),
+
+                    let tt = satv!(unchecked, required, required_states, phi1, env);
+                    match (pm, tt) {
+                        (false, (child1, res)) if res.is_empty() => { anno(st, LinkedList::new(), vec![child1]) },
                         (_, (child1, res1)) => {
+                            
                             let len = res1.len();
                             let curfirstand = firstand && len > 1;
                             let newfirstand = firstand && len == 1;
 
-                            let mut run = |res1: &TripleList<G, S, P>| -> (D, TripleList<G, S, P>){
+                            let mut run = |res1: &TripleList<G, S, P>, prev: &TripleList<G, S, P>| -> (D, TripleList<G, S, P>) {
                                 let new_required = self.extend_required(res1, required);
                                 let new_required_states = self.get_required_states(res1);
 
                                 let (child2, res2) = satv!(
-                                        @first newfirstand,
-                                        unchecked,
-                                        &new_required,
-                                        &new_required_states,
-                                        phi2,
-                                        env
-                                    );
-                                
-                                let curres = if !pm && res2.is_empty() {
-                                        LinkedList::new()
-                                    } else {
-                                        self.strict_triples_conj(
-                                            *strict,
-                                            mkstates(&states, &required_states),
-                                            res1,
-                                            &res2,
-                                        )
-                                    };
+                                    @first newfirstand,
+                                    unchecked,
+                                    &new_required,
+                                    &new_required_states,
+                                    phi2,
+                                    env
+                                );
 
-                                (child2, curres)
+                                
+                                let curres = if pm && res2.is_empty() {
+                                    LinkedList::new()
+                                } else {
+                                    // eprintln!("res - {:?}, {:?}", res1, res2);
+                                    self.strict_triples_conj(
+                                        *strict,
+                                        mkstates(&states, &required_states),
+                                        res1,
+                                        &res2,
+                                    )
+                                };
+
+                                // eprintln!("curres {:?}", curres);
+                                if prev.is_empty() {
+                                    (child2, curres)
+                                }
+                                else {
+                                    
+                                    (child2, self.triples_union(curres, &prev))
+                                }
                             };
 
                             if curfirstand {
@@ -2162,19 +2206,18 @@ where
                                 let mut last_child2 = None;
 
                                 for cur in res1.iter() {
+                                    let single: TripleList<G, S, P> = [cur.clone()].into_iter().collect();
 
-                                    let single: TripleList<G, S, P> =
-                                        [cur.clone()].into_iter().collect();
-
-                                    let (c2, curres) = run(&single);
-
-                                    prev = Self::triples_union(curres, &prev);
+                                    // crate::dprintln!("{phi2} start");
+                                    let (c2, curres) = run(&single, &prev);
+                                    // crate::dprintln!("before {:?}", curres);
+                                    prev = curres;
                                     last_child2 = Some(c2);
                                 }
 
                                 anno(st, prev, vec![child1, last_child2.unwrap()])
                             } else {
-                                let (c2, cres) = run(&res1);
+                                let (c2, cres) = run(&res1, &LinkedList::new());
                                 anno(st, cres, vec![child1, c2])
                             }
                         }
@@ -2263,7 +2306,7 @@ where
                     let (child2, res2) = satv!(unchecked, required, required_states, phi2, env);
                     anno(
                         format!("OR {} | {}", phi1, phi2),
-                        Self::triples_union(res1, &res2),
+                        self.triples_union(res1, &res2),
                         vec![child1, child2],
                     )
                 }
@@ -2301,9 +2344,11 @@ where
                     }
                 }
                 GenericCtl::AX(dir, strict, phi1) => {
+                    // eprintln!("old Required States - {:?}", required_states);
                     let new_required_states = self.get_children_required_states(&dir, m, &required_states);
-                    // // eprintln!("Required States - {:?}", new_required_states);
+                    // eprintln!("new Required States - {:?}", new_required_states);
                     let (child, res) = satv!(unchecked, &required, &new_required_states, phi1, env);
+                    
                     let res =
                         self.strict_a1(*strict, Self::satAX, Self::satEX, &dir, m, res, required_states);
                     anno(format!("AX {}", phi1), res, vec![child])
@@ -2348,7 +2393,7 @@ where
                                 Auok::Auok(res) => anno(st, res, vec![child1, child2]),
                                 Auok::AuFailed(tmp_res) => {
                                     let s1 = Self::triples_conj(
-                                        &Self::satEU(&dir, m, s1.clone(), tmp_res, &new_required_states),
+                                        &self.satEU(&dir, m, s1.clone(), tmp_res, &new_required_states),
                                         &s1,
                                     );
                                     let res = self.strict_A2(
@@ -2372,7 +2417,7 @@ where
                     let (child, res) = satv!(unchecked, required, &new_required_states, phi1, env);
                     anno(
                         format!("EF {}", phi1),
-                        Self::satEF(&dir, m, res, &new_required_states),
+                        self.satEF(&dir, m, res, &new_required_states),
                         vec![child],
                     )
                 }
@@ -2381,7 +2426,7 @@ where
                     let (child, res) = satv!(unchecked, required, &new_required_states, phi, env);
                     anno(
                         format!("EX {}", phi),
-                        Self::satEX(&dir, m, res, &required_states),
+                        self.satEX(&dir, m, res, &required_states),
                         vec![child],
                     )
                 }
@@ -2406,7 +2451,7 @@ where
                                 satv!(unchecked, &new_required, &new_required_states, phi1, env);
                             anno(
                                 format!("E[{} U {}]", phi1, phi2),
-                                Self::satEU(&dir, m, res1, res2, &new_required_states),
+                                self.satEU(&dir, m, res1, res2, &new_required_states),
                                 vec![child1, child2],
                             )
                         }
@@ -2457,7 +2502,7 @@ where
                         }
                         _ => anno(
                             "SeqOr".to_string(),
-                            Self::triples_union(
+                            self.triples_union(
                                 res1,
                                 &Self::triples_conj(
                                     &Self::triples_complement(&mkstates(&states, required_states), res1neg),
@@ -2469,7 +2514,7 @@ where
                     }
                 }
                 GenericCtl::Uncheck(phi1) => {
-                    let unchecked = P_REQUIRED_ENV_OPT;
+                    let unchecked = P_UNCHECK_OPT;
                     let (child1, res1) = satv!(unchecked, required, required_states, phi1, env);
                     anno("Uncheck".to_string(), res1, vec![child1])
                 }
@@ -2481,7 +2526,9 @@ where
                     unimplemented!()
                 }
             };
+
             let res1 = Self::drop_wits(required_states, &res);
+
             return (child, res1);
         }
     }
@@ -2518,6 +2565,7 @@ where
         phi: &GenericCtl<P::ty, S::Mvar, Vec<String>>,
         _reqopt: Vec<Vec<P::ty>>,
     ) -> TripleList<G, S, P> {
+        // dprintln!("sat called for {phi}");
         self.reachable_table.clear();
         self.memo_label.clear();
 

@@ -569,13 +569,17 @@ fn create_mods_and_subs_from_expr_list<'a>(
         }
     }
 
-    let mods = vec![Rc::new(GenericSubst::Subst(
-        MetavarName::create_v(),
-        BoundValue::Mod(Modifiers {
-            minuses: minuses,
-            pluses: vec![],
-        }),
-    ))];
+    let mods = if minuses.is_empty() {
+        vec![]
+    } else {
+        vec![Rc::new(GenericSubst::Subst(
+            MetavarName::create_v(),
+            BoundValue::Mod(Modifiers {
+                minuses: minuses,
+                pluses: vec![],
+            }),
+        ))]
+    };
 
     if mvar.isinherited() {
         let new_envs = inherited_bindings
@@ -835,31 +839,29 @@ fn labels_for_ctl<'a>() -> fn(
                     prev
                 })
             }
-            Predicate::Token(modi) => {
-                flow.nodes().iter().fold(LinkedList::new(), |mut acc, node| {
-                    if flow.node(*node).data().is_dummy() {
-                        return acc;
-                    }
-
-                    let binding = flow.node(*node);
-                    let rnode = binding.data().rnode().unwrap();
-
-                    let subs = if *modi {
-                        vec![Rc::new(GenericSubst::Subst(
-                            MetavarName::create_v(),
-                            BoundValue::Mod(Modifiers {
-                                minuses: vec![(rnode.wrapper.info.charstart, rnode.wrapper.info.charend)],
-                                pluses: vec![],
-                            }),
-                        ))]
-                    } else {
-                        vec![]
-                    };
-
-                    acc.push_back(Rc::new((Node(node.clone(), EdgeType::Dummy), subs, vec![])));
+            Predicate::Token(modi) => flow.nodes().iter().fold(LinkedList::new(), |mut acc, node| {
+                if flow.node(*node).data().is_dummy() {
                     return acc;
-                })
-            }
+                }
+
+                let binding = flow.node(*node);
+                let rnode = binding.data().rnode().unwrap();
+
+                let subs = if *modi {
+                    vec![Rc::new(GenericSubst::Subst(
+                        MetavarName::create_v(),
+                        BoundValue::Mod(Modifiers {
+                            minuses: vec![(rnode.wrapper.info.charstart, rnode.wrapper.info.charend)],
+                            pluses: vec![],
+                        }),
+                    ))]
+                } else {
+                    vec![]
+                };
+
+                acc.push_back(Rc::new((Node(node.clone(), EdgeType::Dummy), subs, vec![])));
+                return acc;
+            }),
             Predicate::AstMatch(asttype, pim) => {
                 let arglist = asttype.get_arglist();
                 let filter_kind = match asttype {
@@ -979,7 +981,7 @@ fn labels_for_ctl<'a>() -> fn(
                                         } else {
                                             (vec![], vec![])
                                         };
-
+                                    // crate::dprintln!("{:?}", minus_mods);
                                     // Checks if the metavar returned any mathces
                                     // if not no triples will be returned
 
@@ -991,6 +993,7 @@ fn labels_for_ctl<'a>() -> fn(
                                     let mut new_subs = curr_triple.1.clone();
                                     new_subs.extend(subs);
                                     new_subs.sort_by_key(|x| x.mvar().clone());
+
                                     let new_curr_triple =
                                         Rc::new((curr_triple.0.clone(), new_subs, curr_triple.2.clone()));
 
@@ -1003,13 +1006,13 @@ fn labels_for_ctl<'a>() -> fn(
                                     let mut tmp2 = LinkedList::new();
                                     tmp2.push_back(new_curr_triple);
 
-                                    // gprintln!("conjing {:?}, {:?}", tmp1, tmp2);
+                                    
                                     let mut res =
                                         CTL_ENGINE::<Rflow<'a>, Substitution, Predicate>::triples_conj(
                                             &tmp1, &tmp2,
                                         );
 
-                                    // gprintln!("After conj - {:?}", res);
+                                    
                                     if res.len() > 1 {
                                         dprintln!("After conjunction of triples for the arguments in arglist there is more than one result. Should be 0 or 1.");
                                         triple_acc = Some(res.pop_back().unwrap());
@@ -1030,6 +1033,8 @@ fn labels_for_ctl<'a>() -> fn(
                                         // }
 
                                         // This is the minuses from the ..., or expression list if they exist
+                                        let mut new_subs = res.1.clone();
+                                        new_subs.extend(minus_mods);
                                         let mut new_wits = res.2.clone();
                                         new_wits.push(GenericWitnessTree::Wit(
                                             Node(
@@ -1039,11 +1044,11 @@ fn labels_for_ctl<'a>() -> fn(
                                                     false => EdgeType::Default,
                                                 },
                                             ),
-                                            minus_mods,
+                                            vec![],
                                             vec![],
                                             vec![],
                                         ));
-                                        let res = Rc::new((res.0.clone(), res.1.clone(), new_wits));
+                                        let res = Rc::new((res.0.clone(), new_subs, new_wits));
 
                                         // res = (res.0, res.1, )
                                         triple_acc = Some(res);
@@ -1077,6 +1082,7 @@ fn labels_for_ctl<'a>() -> fn(
                         rettriple.extend(ret_triples_from_one_rnodearglist);
                     }
                 }
+                
                 return rettriple;
             }
         }

@@ -627,6 +627,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let mut curr_ctl: Option<Box<CTL>> = None;
             let mut curr_argslen = 0;
             let mut skip_comma_child = false;
+            let mut modded: bool = false;
             for i in (0..snode.children.len()).rev() {
                 let arg = &snode.children[i];
 
@@ -652,6 +653,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     }
 
                     curr_ctl = None;
+                    modded |= arg.wrapper.is_modded;
                     arglist.push(ArgListElem::DotPresent(arg.wrapper.is_modded));
                 } else if arg.is_mvar_exprlist() {
                     if prev_child.is_some_and(|x| x.is_mvar_exprlist() || x.is_comma_dots()) {
@@ -691,12 +693,20 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                     }
 
                     curr_ctl = None;
-                    let mvarname = arg.wrapper.metavar.getminfo().0.clone();
+                    // let mvarname = arg.wrapper.metavar.getminfo().0.clone();
                     arglist.push(ArgListElem::ExprLisrMvar(arg.clone()));
 
-                    if !expr_lists_to_ex.contains(&mvarname) {
-                        expr_lists_to_ex.push(mvarname)
-                    };
+                    // This part is commented out because the metavar is added automatically by the freevars
+
+                    // if !expr_lists_to_ex.contains(&mvarname) {
+                    //     expr_lists_to_ex.push(mvarname)
+                    // };
+
+                    if arg.wrapper.is_modded {
+                        if !expr_lists_to_ex.contains(&MetavarName::create_v()) {
+                            expr_lists_to_ex.push(MetavarName::create_v())
+                        };
+                    }
                 } else {
                     curr_argslen += 1;
                     if i > 0 {
@@ -730,9 +740,14 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 prev_is_mvar,
             )));
 
+            
             for mvar in expr_lists_to_ex {
                 tmpp = Box::new(CTL::Exists(true, mvar, tmpp));
             }
+            if modded {
+                tmpp = Box::new(CTL::Exists(true, MetavarName::create_v(), tmpp));
+            }
+            
             // let tmpp = CTL::Exists((), (), ())
             //propagates
             let nextctl = if let Some(mut attach_end) = attach_end {
@@ -746,7 +761,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             } else {
                 tmpp
             };
-
+            
             nextctl
         } else if snode.has_kind(&SyntaxKind::BIN_EXPR) {
             let parent_kinds = snode.kinds();
