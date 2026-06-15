@@ -176,6 +176,32 @@ impl<'a> Graph for Rflow<'a> {
     //is different
     type Node = Node;
 
+    fn predecessors_unrestricted(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node> {
+        let (node, _) = (node.0, node.1);
+        let preds = cfg.predecessors_and_edges(node);
+
+        use EdgeType as Et;
+        preds
+            .into_iter()
+            .map(
+                |(x, _)| Node(x, Et::Default), //    if et == tet { Some(Node(x, EdgeType::Default)) } else { None }
+            )
+            .collect_vec()
+    }
+
+    fn successors_unrestricted(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node> {
+        let (node, _) = (node.0, node.1);
+        let preds = cfg.successors_and_edges(node);
+
+        use EdgeType as Et;
+        preds
+            .into_iter()
+            .map(
+                |(x, _)| Node(x, Et::Default), //    if et == tet { Some(Node(x, EdgeType::Default)) } else { None }
+            )
+            .collect_vec()
+    }
+
     fn predecessors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node> {
         let (node, tet) = (node.0, node.1);
         let preds = cfg.predecessors_and_edges(node);
@@ -187,6 +213,7 @@ impl<'a> Graph for Rflow<'a> {
                 |(x, et)| {
                     //preds is all the predecessors of the current node.
                     //if pred is default and (the target edge is also default or is NextSibling)
+                    // ET IS THE CONNECTION TO THE PREV NODE
                     match (et, tet) {
                         // Afternodeedge is surrounded by L/R Parens/Braces etc
                         (Et::AfterNodeEdge, Et::AfterNodeEdge) => Some(Node(x, Et::AfterNodeEdge)), // Not sure about Et::Default
@@ -218,6 +245,7 @@ impl<'a> Graph for Rflow<'a> {
             .into_iter()
             .filter_map(|(x, et)| match (et, tet) {
                 (Et::AfterNodeEdge, Et::AfterNodeEdge) => Some(Node(x, Et::AfterNodeEdge)),
+                // (Et::AfterNodeEdge, Et::Default) => Some(Node(x, Et::AfterNodeEdge)),
                 (Et::AfterNodeEdge, _) => None,
                 (Et::Default, Et::AfterNodeEdge) | (Et::Sibling, Et::AfterNodeEdge) => None,
                 (Et::Default, Et::Default) | (Et::Default, Et::PrevSibling) => Some(Node(x, Et::Default)),
@@ -885,9 +913,10 @@ fn labels_for_ctl<'a>() -> fn(
                             arg_mod_or_mvar_list.push(Either::Left(*x));
                             None
                         }
-                        ArgListElem::Arg(argctl, argslen) => {
-                            Some((processctl(argctl, flow, inherited_bindings, debug), *argslen))
-                        }
+                        ArgListElem::Arg(argctl, argslen) => Some((
+                            processctl(argctl, flow, inherited_bindings, debug, false),
+                            *argslen,
+                        )),
                         ArgListElem::ExprLisrMvar(mvar) => {
                             arg_mod_or_mvar_list.push(Either::Right(mvar));
                             None
@@ -1006,13 +1035,11 @@ fn labels_for_ctl<'a>() -> fn(
                                     let mut tmp2 = LinkedList::new();
                                     tmp2.push_back(new_curr_triple);
 
-                                    
                                     let mut res =
                                         CTL_ENGINE::<Rflow<'a>, Substitution, Predicate>::triples_conj(
                                             &tmp1, &tmp2,
                                         );
 
-                                    
                                     if res.len() > 1 {
                                         dprintln!("After conjunction of triples for the arguments in arglist there is more than one result. Should be 0 or 1.");
                                         triple_acc = Some(res.pop_back().unwrap());
@@ -1082,7 +1109,7 @@ fn labels_for_ctl<'a>() -> fn(
                         rettriple.extend(ret_triples_from_one_rnodearglist);
                     }
                 }
-                
+
                 return rettriple;
             }
         }
@@ -1212,6 +1239,7 @@ pub fn processctl<'a>(
     flow: &'a Rflow<'a>,
     inherited_bindings: &Vec<&Environment>,
     debug: bool,
+    first_and: bool,
 ) -> TripleList<Rflow<'a>, Substitution, Predicate> {
     // let inherited_bindings: Vec<Rc<GenericSubst<MetavarName, BoundValue>>> = inherited_bindings
     //     .iter()
@@ -1225,6 +1253,6 @@ pub fn processctl<'a>(
         arglists.as_slice(),
     );
     let model = &model_for_ctl(flow);
-    let tmp = engine.sat(model, ctl, vec![]);
+    let tmp = engine.sat(model, ctl, vec![], first_and);
     return tmp;
 }

@@ -15,6 +15,7 @@ use std::rc::Rc;
 use std::{fs, isize, iter, panic};
 
 use crate::commons::ograph_extended::NodeIndex;
+use crate::debugcocci;
 use crate::engine::cocci_vs_rs::Environment;
 use crate::{ctl::ctl_ast, C};
 use std::io::prelude::*;
@@ -78,6 +79,11 @@ pub trait Graph {
 
     fn predecessors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
     fn successors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
+    
+    // Only for opt purposes
+    fn predecessors_unrestricted(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
+    fn successors_unrestricted(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
+
     fn nodes(cfg: &Self::Cfg) -> Vec<Self::Node>;
 
     fn direct_predecessors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
@@ -384,12 +390,12 @@ where
         m: &Model<G, S, P>,
         required_states: &Option<NodeList<G>>,
     ) -> Option<NodeList<G>> {
-        if false && P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
+        if P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
             match required_states {
                 Some(states) => {
                     let f = |p| match dir {
-                        Direction::Forward => G::successors(m.0, p),
-                        Direction::Backward => G::predecessors(m.0, p),
+                        Direction::Forward => G::successors_unrestricted(m.0, p),
+                        Direction::Backward => G::predecessors_unrestricted(m.0, p),
                     };
                     return Some(Self::inner_setify(
                         &states.iter().flat_map(|x| f(x)).collect_vec(),
@@ -1289,6 +1295,7 @@ where
         if self.ctl_flags.partial_match {
             required.clone()
         } else if P_REQUIRED_ENV_OPT {
+            // setify
             let envs = trips.iter().fold(vec![], |rest, tt1| {
                 let (_, t, _) = tt1.borrow();
                 if rest.contains(t) {
@@ -1297,6 +1304,8 @@ where
                     iter::once(t.clone()).chain(rest.into_iter()).collect_vec()
                 }
             });
+
+
             let envs = if envs.contains(&vec![]) { vec![] } else { envs };
             match (envs.as_slice(), required.as_slice()) {
                 (envs, _) if envs.is_empty() => required.clone(),
@@ -1380,7 +1389,7 @@ where
     }
 
     fn get_required_states(&self, l: &TripleList<G, S, P>) -> Option<NodeList<G>> {
-        if false && P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
+        if P_REQUIRED_STATES_OPT && !self.ctl_flags.partial_match {
             Some(Self::inner_setify(
                 &l.iter().map(|tt1| tt1.0.clone()).collect_vec(),
             ))
@@ -2105,7 +2114,7 @@ where
         let anno = |ctl_term: String, res: TripleList<G, S, P>, children| {
             if debug {
                 eprint!(
-                    "{} -> \x1b[93m{:?}\x1b[0m. Wits - ",
+                    "{} -> \x1b[93m{:?}\x1b[0m. Wits - \n",
                     ctl_term,
                     res.clone().into_iter().map(|x| x.0.clone()).collect_vec()
                 );
@@ -2157,6 +2166,7 @@ where
                     let st = format!("AND {} \x1b[31mAND\x1b[0m {}", phi1, phi2);
 
                     let tt = satv!(unchecked, required, required_states, phi1, env);
+                    // eprintln!("tt - {:?}", tt.1);
                     match (pm, tt) {
                         (false, (child1, res)) if res.is_empty() => { anno(st, LinkedList::new(), vec![child1]) },
                         (_, (child1, res1)) => {
@@ -2166,8 +2176,11 @@ where
                             let newfirstand = firstand && len == 1;
 
                             let mut run = |res1: &TripleList<G, S, P>, prev: &TripleList<G, S, P>| -> (D, TripleList<G, S, P>) {
+
+                                // eprintln!("old req states {res1:?}");
                                 let new_required = self.extend_required(res1, required);
                                 let new_required_states = self.get_required_states(res1);
+                                // eprintln!("new req states for {phi1} {new_required_states:?}");
 
                                 let (child2, res2) = satv!(
                                     @first newfirstand,
@@ -2204,13 +2217,14 @@ where
                             if curfirstand {
                                 let mut prev = LinkedList::new();
                                 let mut last_child2 = None;
-
+                                // crate::dprintln!("curfirstand. Splitting.",);
                                 for cur in res1.iter() {
                                     let single: TripleList<G, S, P> = [cur.clone()].into_iter().collect();
-
-                                    // crate::dprintln!("{phi2} start");
+                                    // crate::dprintln!("RUnning against {:?}", single);
+                                    // eprintln!("{phi2} start");
                                     let (c2, curres) = run(&single, &prev);
                                     // crate::dprintln!("before {:?}", curres);
+                                    
                                     prev = curres;
                                     last_child2 = Some(c2);
                                 }
@@ -2224,6 +2238,7 @@ where
                     }
                 }
                 GenericCtl::AndAny(dir, strict, phi1, phi2) => {
+                    panic!();
                     let pm = self.ctl_flags.partial_match;
                     let st = format!("AndAny {} & {}", phi1, phi2);
                     match (pm, satv!(unchecked, required, required_states, phi1, env)) {
@@ -2527,7 +2542,10 @@ where
                 }
             };
 
+            // eprintln!("req states - {:?}", required_states);
+            // eprintln!("before drop {:?}", res);
             let res1 = Self::drop_wits(required_states, &res);
+            // eprintln!("after drop {:?}", res1);
 
             return (child, res1);
         }
@@ -2564,6 +2582,7 @@ where
         // mut nodes: Vec<G::Node>,
         phi: &GenericCtl<P::ty, S::Mvar, Vec<String>>,
         _reqopt: Vec<Vec<P::ty>>,
+        first_and: bool
     ) -> TripleList<G, S, P> {
         // dprintln!("sat called for {phi}");
         self.reachable_table.clear();
@@ -2597,7 +2616,7 @@ where
         };
 
         let res = self.sat_verbose_loop(
-            true,
+            first_and,
             false,
             &vec![],
             &None,

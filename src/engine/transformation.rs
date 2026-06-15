@@ -417,7 +417,7 @@ except Exception as e:
                 flows.iter().for_each(|flow| {
                     // List of triples -> All the bindings for one rule for one function
                     let triples =
-                        processctl(&rule.ctl, &flow, &saved_environments.iter().collect_vec(), debug);
+                        processctl(&rule.ctl, &flow, &saved_environments.iter().collect_vec(), debug, true);
 
                     // The witness tree including mods and mvar bindings for one unique set of bindings and mods
                     let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
