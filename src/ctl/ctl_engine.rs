@@ -15,7 +15,6 @@ use std::rc::Rc;
 use std::{fs, isize, iter, panic};
 
 use crate::commons::ograph_extended::NodeIndex;
-use crate::debugcocci;
 use crate::engine::cocci_vs_rs::Environment;
 use crate::{ctl::ctl_ast, C};
 use std::io::prelude::*;
@@ -2238,7 +2237,6 @@ where
                     }
                 }
                 GenericCtl::AndAny(dir, strict, phi1, phi2) => {
-                    panic!();
                     let pm = self.ctl_flags.partial_match;
                     let st = format!("AndAny {} & {}", phi1, phi2);
                     match (pm, satv!(unchecked, required, required_states, phi1, env)) {
