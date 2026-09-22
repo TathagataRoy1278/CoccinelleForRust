@@ -1,5 +1,4 @@
 use std::{
-    borrow::Borrow,
     fmt::{Debug, Display},
     marker::PhantomData,
 };
@@ -225,73 +224,405 @@ impl<Pred: Display + Clone, Mvar: Clone, Anno: Clone> GenericCtl<Pred, Mvar, Ann
     }
 }
 
-// impl<Pred: Display, Mvar: Display, Anno> Debug for GenericCtl<Pred, Mvar, Anno> {
-//     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-//         write!(f, "Do not use debug")
-//     }
-// }
-
 impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fn direction(d: &Direction) -> &'static str {
+            match d {
+                Direction::Forward => "forward",
+                Direction::Backward => "backward",
+            }
+        }
+
+        fn strictness(s: &Strict) -> &'static str {
+            match s {
+                Strict::Strict => "strict",
+                Strict::NonStrict => "non-strict",
+            }
+        }
+
+        fn indent(f: &mut std::fmt::Formatter<'_>, depth: usize) -> std::fmt::Result {
+            for _ in 0..depth {
+                write!(f, "  ")?;
+            }
+            Ok(())
+        }
+
+        fn start(f: &mut std::fmt::Formatter<'_>, depth: usize, label: Option<&str>) -> std::fmt::Result {
+            indent(f, depth)?;
+
+            if let Some(label) = label {
+                write!(f, "{}: ", label)?;
+            }
+
+            Ok(())
+        }
+
+        fn is_chain<Pred: Display, Mvar: Display, Anno>(ctl: &GenericCtl<Pred, Mvar, Anno>) -> bool {
+            match ctl {
+                GenericCtl::And(_, _, rhs) => {
+                    matches!(rhs.as_ref(), GenericCtl::AX(_, _, _))
+                }
+                _ => false,
+            }
+        }
+
+        fn chain<Pred: Display, Mvar: Display, Anno>(
+            f: &mut std::fmt::Formatter<'_>,
+            ctl: &GenericCtl<Pred, Mvar, Anno>,
+            depth: usize,
+            label: Option<&str>,
+        ) -> std::fmt::Result {
+            start(f, depth, label)?;
+            writeln!(f, "Chain {{")?;
+
+            let mut current = ctl;
+            let mut index = 0;
+            let mut incoming: Option<(&Strict, &Direction, &Strict)> = None;
+
+            loop {
+                let item_label = match incoming {
+                    None => format!("[{}]", index),
+
+                    Some((and_strict, direction_, ax_strict)) => format!(
+                        "[{}] via And[{}] -> AX[{}, {}]",
+                        index,
+                        strictness(and_strict),
+                        direction(direction_),
+                        strictness(ax_strict),
+                    ),
+                };
+
+                match current {
+                    GenericCtl::And(and_strict, lhs, rhs) => {
+                        if let GenericCtl::AX(dir, ax_strict, next) = rhs.as_ref() {
+                            aux(f, lhs, depth + 1, Some(&item_label))?;
+
+                            writeln!(f)?;
+
+                            incoming = Some((and_strict, dir, ax_strict));
+
+                            current = next.as_ref();
+                            index += 1;
+                            continue;
+                        }
+                    }
+
+                    _ => {}
+                }
+
+                aux(f, current, depth + 1, Some(&item_label))?;
+
+                break;
+            }
+
+            writeln!(f)?;
+            indent(f, depth)?;
+            write!(f, "}}")
+        }
+
+        fn unary<Pred: Display, Mvar: Display, Anno>(
+            f: &mut std::fmt::Formatter<'_>,
+            name: &str,
+            child: &GenericCtl<Pred, Mvar, Anno>,
+            depth: usize,
+            label: Option<&str>,
+        ) -> std::fmt::Result {
+            start(f, depth, label)?;
+            writeln!(f, "{} {{", name)?;
+
+            aux(f, child, depth + 1, None)?;
+
+            writeln!(f)?;
+            indent(f, depth)?;
+            write!(f, "}}")
+        }
+
+        fn binary<Pred: Display, Mvar: Display, Anno>(
+            f: &mut std::fmt::Formatter<'_>,
+            name: &str,
+            lhs: &GenericCtl<Pred, Mvar, Anno>,
+            rhs: &GenericCtl<Pred, Mvar, Anno>,
+            depth: usize,
+            label: Option<&str>,
+        ) -> std::fmt::Result {
+            start(f, depth, label)?;
+            writeln!(f, "{} {{", name)?;
+
+            aux(f, lhs, depth + 1, Some("lhs"))?;
+            writeln!(f)?;
+
+            aux(f, rhs, depth + 1, Some("rhs"))?;
+            writeln!(f)?;
+
+            indent(f, depth)?;
+            write!(f, "}}")
+        }
+
+        fn exists<Pred: Display, Mvar: Display, Anno>(
+            f: &mut std::fmt::Formatter<'_>,
+            ctl: &GenericCtl<Pred, Mvar, Anno>,
+            depth: usize,
+            label: Option<&str>,
+        ) -> std::fmt::Result {
+            start(f, depth, label)?;
+            write!(f, "Exists [")?;
+
+            let mut current = ctl;
+            let mut first = true;
+
+            while let GenericCtl::Exists(keep, mvar, child) = current {
+                if !first {
+                    write!(f, ", ")?;
+                }
+
+                write!(f, "{} {}", if *keep { "keep" } else { "no-keep" }, mvar,)?;
+
+                first = false;
+                current = child.as_ref();
+            }
+
+            writeln!(f, "] {{")?;
+
+            aux(f, current, depth + 1, None)?;
+
+            writeln!(f)?;
+            indent(f, depth)?;
+            write!(f, "}}")
+        }
+
         fn aux<Pred: Display, Mvar: Display, Anno>(
             f: &mut std::fmt::Formatter<'_>,
             ctl: &GenericCtl<Pred, Mvar, Anno>,
+            depth: usize,
+            label: Option<&str>,
         ) -> std::fmt::Result {
-            let verbose = true;
-            return match ctl {
-                GenericCtl::And(_, a, c) => match c.borrow() {
-                    GenericCtl::AX(_, _, b) if !verbose => a.fmt(f).and(b.fmt(f)),
-                    ctl => a
-                        .fmt(f)
-                        .and(write!(f, " & ("))
-                        .and(ctl.fmt(f))
-                        .and(write!(f, ")")),
-                },
-                GenericCtl::False => write!(f, "{}", "False"),
-                GenericCtl::True => write!(f, "{}", "True"),
-                GenericCtl::Pred(p) => write!(f, "{}", *p),
-                GenericCtl::Not(ctl) => write!(f, "NOT (").and((*ctl).fmt(f)).and(write!(f, ")")),
-                GenericCtl::Exists(keep, mvar, ctl) => if *keep {
-                    write!(f, "Ex ")
-                } else {
-                    write!(f, "Exnk ")
+            // This is the important special case.
+            //
+            // And(a, AX(And(b, AX(And(c, ...)))))
+            //
+            // becomes a flat Chain instead of increasing indentation
+            // for every AX.
+            if is_chain(ctl) {
+                return chain(f, ctl, depth, label);
+            }
+
+            match ctl {
+                GenericCtl::False => {
+                    start(f, depth, label)?;
+                    write!(f, "False")
                 }
-                .and(write!(f, "{}", &format!("{} (", mvar)))
-                .and(ctl.fmt(f))
-                .and(write!(f, ")")),
-                GenericCtl::AndAny(_, _, _, _) => todo!(),
-                GenericCtl::HackForStmt(_, _, _, _) => todo!(),
-                GenericCtl::Or(c1, c2) => c1.fmt(f).and(write!(f, " OR ")).and(c2.fmt(f)),
-                GenericCtl::Implies(_, _) => todo!(),
-                GenericCtl::AF(_, _, ctl) => write!(f, "AF ").and(ctl.fmt(f)),
-                GenericCtl::AX(_, _, ctl) => write!(f, "AX (").and(ctl.fmt(f)).and(write!(f, ")")),
-                GenericCtl::AG(_, _, ctl) => write!(f, "AG ").and(ctl.fmt(f)),
-                GenericCtl::AW(_, _, _, _) => todo!(),
-                GenericCtl::AU(_, _, c1, c2) => write!(f, "\nA[")
-                    .and(c1.fmt(f))
-                    .and(write!(f, " U "))
-                    .and(c2.fmt(f))
-                    .and(write!(f, "]")),
-                GenericCtl::EF(_, ctl) => write!(f, "AF ").and(ctl.fmt(f)),
-                GenericCtl::EX(_, ctl) => write!(f, "EX ").and(ctl.fmt(f)),
-                GenericCtl::EG(_, ctl) => write!(f, "EG ").and(ctl.fmt(f)),
-                GenericCtl::EU(_, c1, c2) => write!(f, "E[ ")
-                    .and(c1.fmt(f))
-                    .and(write!(f, " U "))
-                    .and(c2.fmt(f))
-                    .and(write!(f, "]")),
-                GenericCtl::Let(_, _, _) => todo!(),
-                GenericCtl::LetR(_, _, _, _) => todo!(),
-                GenericCtl::Ref(_) => todo!(),
-                GenericCtl::SeqOr(_, _) => todo!(),
-                GenericCtl::Uncheck(_) => todo!(),
-                GenericCtl::InnerAnd(_) => todo!(),
-                GenericCtl::XX(_, _) => todo!(),
-            };
+
+                GenericCtl::True => {
+                    start(f, depth, label)?;
+                    write!(f, "True")
+                }
+
+                GenericCtl::Pred(p) => {
+                    start(f, depth, label)?;
+                    write!(f, "Pred({})", p)
+                }
+
+                GenericCtl::Ref(name) => {
+                    start(f, depth, label)?;
+                    write!(f, "Ref({})", name)
+                }
+
+                GenericCtl::Exists(_, _, _) => exists(f, ctl, depth, label),
+
+                GenericCtl::Not(child) => unary(f, "Not", child, depth, label),
+
+                GenericCtl::Uncheck(child) => unary(f, "Uncheck", child, depth, label),
+
+                GenericCtl::InnerAnd(child) => unary(f, "InnerAnd", child, depth, label),
+
+                GenericCtl::XX(child, _) => unary(f, "XX", child, depth, label),
+
+                GenericCtl::AF(dir, strict, child) => unary(
+                    f,
+                    &format!("AF [{}, {}]", direction(dir), strictness(strict),),
+                    child,
+                    depth,
+                    label,
+                ),
+
+                GenericCtl::AX(dir, strict, child) => unary(
+                    f,
+                    &format!("AX [{}, {}]", direction(dir), strictness(strict),),
+                    child,
+                    depth,
+                    label,
+                ),
+
+                GenericCtl::AG(dir, strict, child) => unary(
+                    f,
+                    &format!("AG [{}, {}]", direction(dir), strictness(strict),),
+                    child,
+                    depth,
+                    label,
+                ),
+
+                GenericCtl::EF(dir, child) => {
+                    unary(f, &format!("EF [{}]", direction(dir)), child, depth, label)
+                }
+
+                GenericCtl::EX(dir, child) => {
+                    unary(f, &format!("EX [{}]", direction(dir)), child, depth, label)
+                }
+
+                GenericCtl::EG(dir, child) => {
+                    unary(f, &format!("EG [{}]", direction(dir)), child, depth, label)
+                }
+
+                GenericCtl::And(strict, lhs, rhs) => binary(
+                    f,
+                    &format!("And [{}]", strictness(strict)),
+                    lhs,
+                    rhs,
+                    depth,
+                    label,
+                ),
+
+                GenericCtl::Or(lhs, rhs) => binary(f, "Or", lhs, rhs, depth, label),
+
+                GenericCtl::Implies(lhs, rhs) => binary(f, "Implies", lhs, rhs, depth, label),
+
+                GenericCtl::SeqOr(lhs, rhs) => binary(f, "SeqOr", lhs, rhs, depth, label),
+
+                GenericCtl::AndAny(dir, strict, lhs, rhs) => binary(
+                    f,
+                    &format!("AndAny [{}, {}]", direction(dir), strictness(strict),),
+                    lhs,
+                    rhs,
+                    depth,
+                    label,
+                ),
+
+                GenericCtl::HackForStmt(dir, strict, lhs, rhs) => binary(
+                    f,
+                    &format!("HackForStmt [{}, {}]", direction(dir), strictness(strict),),
+                    lhs,
+                    rhs,
+                    depth,
+                    label,
+                ),
+
+                GenericCtl::AW(dir, strict, lhs, rhs) => binary(
+                    f,
+                    &format!("AW [{}, {}]", direction(dir), strictness(strict),),
+                    lhs,
+                    rhs,
+                    depth,
+                    label,
+                ),
+
+                GenericCtl::AU(dir, strict, lhs, rhs) => binary(
+                    f,
+                    &format!("AU [{}, {}]", direction(dir), strictness(strict),),
+                    lhs,
+                    rhs,
+                    depth,
+                    label,
+                ),
+
+                GenericCtl::EU(dir, lhs, rhs) => {
+                    binary(f, &format!("EU [{}]", direction(dir)), lhs, rhs, depth, label)
+                }
+
+                GenericCtl::Let(name, value, body) => {
+                    start(f, depth, label)?;
+                    writeln!(f, "Let {} {{", name)?;
+
+                    aux(f, value, depth + 1, Some("value"))?;
+                    writeln!(f)?;
+
+                    aux(f, body, depth + 1, Some("body"))?;
+                    writeln!(f)?;
+
+                    indent(f, depth)?;
+                    write!(f, "}}")
+                }
+
+                GenericCtl::LetR(dir, name, value, body) => {
+                    start(f, depth, label)?;
+                    writeln!(f, "LetR [{}, {}] {{", direction(dir), name,)?;
+
+                    aux(f, value, depth + 1, Some("value"))?;
+                    writeln!(f)?;
+
+                    aux(f, body, depth + 1, Some("body"))?;
+                    writeln!(f)?;
+
+                    indent(f, depth)?;
+                    write!(f, "}}")
+                }
+            }
         }
-        aux(f, self)
+
+        aux(f, self, 0, None)
     }
 }
+
+// impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno> {
+//     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+//         fn aux<Pred: Display, Mvar: Display, Anno>(
+//             f: &mut std::fmt::Formatter<'_>,
+//             ctl: &GenericCtl<Pred, Mvar, Anno>,
+//         ) -> std::fmt::Result {
+//             let verbose = true;
+//             return match ctl {
+//                 GenericCtl::And(_, a, c) => match c.borrow() {
+//                     GenericCtl::AX(_, _, b) if !verbose => a.fmt(f).and(b.fmt(f)),
+//                     ctl => a
+//                         .fmt(f)
+//                         .and(write!(f, " & ("))
+//                         .and(ctl.fmt(f))
+//                         .and(write!(f, ")")),
+//                 },
+//                 GenericCtl::False => write!(f, "{}", "False"),
+//                 GenericCtl::True => write!(f, "{}", "True"),
+//                 GenericCtl::Pred(p) => write!(f, "{}", *p),
+//                 GenericCtl::Not(ctl) => write!(f, "NOT (").and((*ctl).fmt(f)).and(write!(f, ")")),
+//                 GenericCtl::Exists(keep, mvar, ctl) => if *keep {
+//                     write!(f, "Ex ")
+//                 } else {
+//                     write!(f, "Exnk ")
+//                 }
+//                 .and(write!(f, "{}", &format!("{} (", mvar)))
+//                 .and(ctl.fmt(f))
+//                 .and(write!(f, ")")),
+//                 GenericCtl::AndAny(_, _, _, _) => todo!(),
+//                 GenericCtl::HackForStmt(_, _, _, _) => todo!(),
+//                 GenericCtl::Or(c1, c2) => c1.fmt(f).and(write!(f, " OR ")).and(c2.fmt(f)),
+//                 GenericCtl::Implies(_, _) => todo!(),
+//                 GenericCtl::AF(_, _, ctl) => write!(f, "AF ").and(ctl.fmt(f)),
+//                 GenericCtl::AX(_, _, ctl) => write!(f, "AX (").and(ctl.fmt(f)).and(write!(f, ")")),
+//                 GenericCtl::AG(_, _, ctl) => write!(f, "AG ").and(ctl.fmt(f)),
+//                 GenericCtl::AW(_, _, _, _) => todo!(),
+//                 GenericCtl::AU(_, _, c1, c2) => write!(f, "\nA[")
+//                     .and(c1.fmt(f))
+//                     .and(write!(f, " U "))
+//                     .and(c2.fmt(f))
+//                     .and(write!(f, "]")),
+//                 GenericCtl::EF(_, ctl) => write!(f, "AF ").and(ctl.fmt(f)),
+//                 GenericCtl::EX(_, ctl) => write!(f, "EX ").and(ctl.fmt(f)),
+//                 GenericCtl::EG(_, ctl) => write!(f, "EG ").and(ctl.fmt(f)),
+//                 GenericCtl::EU(_, c1, c2) => write!(f, "E[ ")
+//                     .and(c1.fmt(f))
+//                     .and(write!(f, " U "))
+//                     .and(c2.fmt(f))
+//                     .and(write!(f, "]")),
+//                 GenericCtl::Let(_, _, _) => todo!(),
+//                 GenericCtl::LetR(_, _, _, _) => todo!(),
+//                 GenericCtl::Ref(_) => todo!(),
+//                 GenericCtl::SeqOr(_, _) => todo!(),
+//                 GenericCtl::Uncheck(_) => todo!(),
+//                 GenericCtl::InnerAnd(_) => todo!(),
+//                 GenericCtl::XX(_, _) => todo!(),
+//             };
+//         }
+//         aux(f, self)
+//     }
+// }
 
 // impl Debug for GenericCtl<>
 

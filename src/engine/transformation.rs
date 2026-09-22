@@ -16,22 +16,13 @@ use pyo3::{
 
 use crate::{
     commons::{
-        info::ParseError,
-        ograph_extended::NodeIndex,
-        util::{show_cfg, show_ctl_graph, workrnode},
-    },
-    ctl::ctl_ast::{GenericSubst, GenericWitnessTree},
-    debugcocci, dprintln,
-    engine::{
-        cocci_vs_rs::{BindingValue, MetavarBinding, Modifiers},
-        ctl_cocci::{processctl, BoundValue},
-    },
-    interface::interface::CoccinelleForRust,
-    parsing_cocci::{
+        info::{DebugInfo, ParseError}, ograph_extended::NodeIndex, util::{show_cfg, show_ctl_graph, workrnode},
+    }, ctl::ctl_ast::{GenericSubst, GenericWitnessTree}, debugcocci, dprintln, engine::{
+        cocci_vs_rs::{BindingValue, MetavarBinding, Modifiers}, ctl_cocci::{BoundValue, processctl},
+    }, interface::interface::CoccinelleForRust, parsing_cocci::{
         ast0::{MetaVar, MetavarName, Snode},
         parse_cocci::Rule,
-    },
-    parsing_rs::{
+    }, parsing_rs::{
         ast_rs::{Rcode, Rnode, Wrap},
         control_flow::asts_to_flow,
         parse_rs::processrs,
@@ -235,7 +226,7 @@ pub fn transformrnodes(
     filename: &str,
     rules: &Vec<Rule>,
     rnodes: Rcode,
-    debug: bool,
+    debug: &DebugInfo,
     show_graph: bool,
     pydict: &mut Option<Py<PyDict>>,
 ) -> Result<(Rcode, bool, usize), ParseError> {
@@ -417,7 +408,7 @@ except Exception as e:
                 flows.iter().for_each(|flow| {
                     // List of triples -> All the bindings for one rule for one function
                     let triples =
-                        processctl(&rule.ctl, &flow, &saved_environments.iter().collect_vec(), debug, true);
+                        processctl(&rule.ctl, &flow, &saved_environments.iter().collect_vec(), *debug, true);
 
                     // The witness tree including mods and mvar bindings for one unique set of bindings and mods
                     let forest = triples.into_iter().map(|tt1| tt1.2.clone()).collect_vec();
@@ -553,7 +544,7 @@ pub fn transformfile(
         filename,
         rules,
         transformedcode,
-        args.verbose_ctl_engine,
+        &args.verbose_ctl_engine,
         args.show_ctl_graph,
         pydict,
     );
@@ -606,7 +597,7 @@ pub fn transformfile_with_types(
         filename,
         rules,
         transformedcode,
-        args.verbose_ctl_engine,
+        &args.verbose_ctl_engine,
         args.show_ctl_graph,
         pymodule,
     );

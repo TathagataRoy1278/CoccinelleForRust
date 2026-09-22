@@ -464,7 +464,12 @@ impl<'a> Rnode {
     }
 
     pub fn islifetime(&self) -> bool {
-        return self.has_kind(&LIFETIME_ARG);
+        let c = |c: &SyntaxKind| match c {
+            LIFETIME | LIFETIME_ARG | LIFETIME_PARAM => true,
+            _ => false
+        };
+
+        self.kinds().iter().any(c)
     }
 
     pub fn isitem(&self) -> bool {
@@ -505,7 +510,7 @@ impl<'a> Rnode {
         let c = |c: &SyntaxKind| match c {
             ARRAY_TYPE | DYN_TRAIT_TYPE | FN_PTR_TYPE | FOR_TYPE | IMPL_TRAIT_TYPE | INFER_TYPE
             | MACRO_TYPE | NEVER_TYPE | PAREN_TYPE | PATH_TYPE | PTR_TYPE | REF_TYPE | SLICE_TYPE
-            | TUPLE_TYPE => true,
+            | TUPLE_TYPE | TYPE_PARAM => true,
             //NAME is not a type but, since we want to alter struct/enum
             //definitions too we include that
             _ => false,

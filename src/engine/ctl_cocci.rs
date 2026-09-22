@@ -8,6 +8,7 @@ use either::Either;
 use itertools::Itertools;
 use ra_parser::SyntaxKind;
 
+use crate::commons::info::DebugInfo;
 use crate::commons::info::R_BROS;
 use crate::commons::ograph_extended::EdgeType;
 use crate::commons::ograph_extended::{self, NodeIndex};
@@ -715,7 +716,7 @@ fn labels_for_ctl<'a>() -> fn(
     arglists: &[NodeIndex],
     &<Predicate as Pred>::ty,
     &Vec<&Environment>,
-    bool,
+    DebugInfo,
 ) -> LinkedList<
     Rc<(
         <Rflow<'a> as Graph>::Node,
@@ -728,7 +729,7 @@ fn labels_for_ctl<'a>() -> fn(
         rnode_arglists: &[NodeIndex],
         p: &<Predicate as Pred>::ty,
         inherited_bindings: &Vec<&Environment>,
-        debug: bool,
+        debug: DebugInfo,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate> {
         match &p {
             Predicate::Match(snode, modif, pim, is_fast_track) => {
@@ -1193,7 +1194,7 @@ pub fn model_for_ctl<'a>(
         &[NodeIndex],
         &<Predicate as Pred>::ty,
         &Vec<&Environment>,
-        bool,
+        DebugInfo,
     ) -> TripleList<Rflow<'a>, Substitution, Predicate>,
     // impl Fn(<Predicate as Pred>::ty) -> Vec<(<Rflow<'a> as Graph>::Node, SubstitutionList, Vec<WitnessTree<Rflow<'a>, Substitution, Predicate>>)> + 'a,
     fn(&<Predicate as Pred>::ty) -> bool,
@@ -1238,7 +1239,7 @@ pub fn processctl<'a>(
     >,
     flow: &'a Rflow<'a>,
     inherited_bindings: &Vec<&Environment>,
-    debug: bool,
+    debug: DebugInfo,
     first_and: bool,
 ) -> TripleList<Rflow<'a>, Substitution, Predicate> {
     // let inherited_bindings: Vec<Rc<GenericSubst<MetavarName, BoundValue>>> = inherited_bindings

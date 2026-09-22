@@ -14,6 +14,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 use std::{fs, isize, iter, panic};
 
+use crate::commons::info::DebugInfo;
 use crate::commons::ograph_extended::NodeIndex;
 use crate::engine::cocci_vs_rs::Environment;
 use crate::{ctl::ctl_ast, C};
@@ -27,7 +28,10 @@ static P_REQUIRED_ENV_OPT: bool = true;
 static P_REQUIRED_STATES_OPT: bool = true;
 static P_UNCHECK_OPT: bool = true;
 
+static DEBUG_REQUIRED_STATES: bool = false;
+
 pub static ENGINE_DOT_FILE: &'static str = "/tmp/.engine.dot";
+
 
 struct FlagCtl {
     pub partial_match: bool,
@@ -57,7 +61,7 @@ pub type TripleList<G: Graph, S: Subs, P: Pred> = LinkedList<Triple<G, S, P>>;
 
 type Model<'a, G: Graph, S: Subs, P: Pred> = (
     &'a G::Cfg,
-    fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>, bool) -> TripleList<G, S, P>,
+    fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>, DebugInfo) -> TripleList<G, S, P>,
     fn(&P::ty) -> bool,
     NodeList<G>,
 );
@@ -78,7 +82,7 @@ pub trait Graph {
 
     fn predecessors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
     fn successors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
-    
+
     // Only for opt purposes
     fn predecessors_unrestricted(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
     fn successors_unrestricted(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
@@ -106,15 +110,16 @@ pub trait Pred {
     type ty: Clone + Eq + Ord + Hash + Display;
 }
 
-// fn annot<A, B, C>() {
-//     let simpleAnno = |l: A, phi: B, res: C| {
-//         print!(""); //unimplemented
-//     };
-// }
+fn dot_escape_text(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\l")
+        .replace('\r', "")
+}
 
 fn annot<A: Graph, B: Subs, C: Pred, D>(
     ctl_term: String,
-    res: &TripleList<A, B, C>,
+    _res: &TripleList<A, B, C>,
     dl: Vec<usize>,
     debug: bool,
 ) -> usize {
@@ -122,51 +127,37 @@ fn annot<A: Graph, B: Subs, C: Pred, D>(
         return 0;
     }
 
-    let ctl_term_i = if ctl_term.len() > 20 {
-        &ctl_term[..20]
-    } else {
-        ctl_term.as_str()
-    };
-
     let mut file = OpenOptions::new()
         .write(true)
         .append(true)
         .open(ENGINE_DOT_FILE)
         .unwrap();
 
-    let mut wr_str: String = String::new();
-
-    // let wits = format!("{:?}\n", res.clone().into_iter().map(|x| x.2).collect_vec());
-    let nodes: String = res.iter().fold(String::new(), |mut acc, node| {
-        acc.push_str(&format!("{:?}\n", node.0));
-        acc
-    });
-
-    // let nodes = if nodes.len() <= 20 { nodes.as_str() } else { &nodes[..20] };
-
     let id: u32 = rand::random();
-    wr_str.push_str(&format!(
-        "{} [label=\"{}={}\" tooltip=\"{}\" shape=box]\n",
-        id, ctl_term_i, nodes, ctl_term
-    ));
+
+    let safe_label = dot_escape_text(&ctl_term);
+
+    let mut wr_str = String::new();
+
+    wr_str.push_str(&format!("{} [label=\"{}\" shape=box]\n", id, safe_label,));
 
     for child in dl {
-        wr_str.push_str(&format!("{} -> {} [label=\"{}\"]\n", id, child, ""))
+        wr_str.push_str(&format!("{} -> {}\n", id, child,));
     }
 
-    writeln!(file, "{}", &wr_str).expect("Could not write engine debug file");
-    // // eprintln!("{} -> {}", id, ctl_term);
-    return id as usize;
+    writeln!(file, "{}", wr_str).expect("Could not write engine debug file");
+
+    id as usize
 }
 
 pub(crate) struct CTL_ENGINE<'a, G: Graph, S: Subs, P: Pred> {
     reachable_table: HashMap<(G::Node, Direction), Vec<G::Node>>,
-    memo_label: HashMap<P::ty,TripleList<G, S, P>>,
+    memo_label: HashMap<P::ty, TripleList<G, S, P>>,
     cfg: &'a G::Cfg,
     arglists: &'a [NodeIndex],
     #[allow(dead_code)]
     has_loop: bool,
-    debug: bool,
+    debug: DebugInfo,
     ctl_flags: FlagCtl,
     inherited_bindings: &'a Vec<&'a Environment>, // ideally this would be a generic type
     something_dropped: bool,
@@ -319,10 +310,93 @@ fn negate_wits<G: Graph, S: Subs, P: Pred>(wit: Vec<WitnessTree<G, S, P>>) -> Ve
     tmp
 }
 
+fn short_ctl_label<Pred: Display, Mvar: Display, Anno>(ctl: &GenericCtl<Pred, Mvar, Anno>) -> String {
+    let dir = |d: &Direction| match d {
+        Direction::Forward => "forward",
+        Direction::Backward => "backward",
+    };
+
+    let strict = |s: &Strict| match s {
+        Strict::Strict => "strict",
+        Strict::NonStrict => "non-strict",
+    };
+
+    match ctl {
+        GenericCtl::False => "False".to_string(),
+        GenericCtl::True => "True".to_string(),
+
+        GenericCtl::Pred(p) => format!("Pred({})", p),
+
+        GenericCtl::Not(_) => "Not".to_string(),
+
+        GenericCtl::Exists(keep, v, _) => {
+            format!("Exists [{}] {}", if *keep { "keep" } else { "no-keep" }, v)
+        }
+
+        GenericCtl::And(s, _, _) => format!("And [{}]", strict(s)),
+
+        GenericCtl::AndAny(d, s, _, _) => format!("AndAny [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::HackForStmt(d, s, _, _) => format!("HackForStmt [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::Or(_, _) => "Or".to_string(),
+
+        GenericCtl::Implies(_, _) => "Implies".to_string(),
+
+        GenericCtl::AF(d, s, _) => format!("AF [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::AX(d, s, _) => format!("AX [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::AG(d, s, _) => format!("AG [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::AW(d, s, _, _) => format!("AW [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::AU(d, s, _, _) => format!("AU [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::EF(d, _) => format!("EF [{}]", dir(d)),
+
+        GenericCtl::EX(d, _) => format!("EX [{}]", dir(d)),
+
+        GenericCtl::EG(d, _) => format!("EG [{}]", dir(d)),
+
+        GenericCtl::EU(d, _, _) => format!("EU [{}]", dir(d)),
+
+        GenericCtl::Let(v, _, _) => format!("Let {}", v),
+
+        GenericCtl::LetR(d, v, _, _) => format!("LetR [{}, {}]", dir(d), v),
+
+        GenericCtl::Ref(v) => format!("Ref({})", v),
+
+        GenericCtl::SeqOr(_, _) => "SeqOr".to_string(),
+
+        GenericCtl::Uncheck(_) => "Uncheck".to_string(),
+
+        GenericCtl::InnerAnd(_) => "InnerAnd".to_string(),
+
+        GenericCtl::XX(_, _) => "XX".to_string(),
+    }
+}
+
 impl<'a, G: Graph, S: Subs, P: Pred> CTL_ENGINE<'a, G, S, P>
 where
     <G as Graph>::Cfg: 'a,
 {
+    fn debug_states(states: &[G::Node]) -> String {
+        const MAX_STATES: usize = 5;
+
+        let sample = states
+            .iter()
+            .take(MAX_STATES)
+            .map(|x| format!("{:?}", x))
+            .join(", ");
+
+        if states.len() > MAX_STATES {
+            format!("[{}, ...]", sample)
+        } else {
+            format!("[{}]", sample)
+        }
+    }
+
     fn normalize(trips: TripleList<G, S, P>) -> TripleList<G, S, P> {
         trips
             .into_iter()
@@ -337,7 +411,7 @@ where
 
     pub fn new(
         flow: &'a G::Cfg,
-        debug: bool,
+        debug: DebugInfo,
         inherited_bindings: &'a Vec<&'a Environment>,
         arglists: &'a [NodeIndex],
     ) -> CTL_ENGINE<'a, G, S, P> {
@@ -1304,7 +1378,6 @@ where
                 }
             });
 
-
             let envs = if envs.contains(&vec![]) { vec![] } else { envs };
             match (envs.as_slice(), required.as_slice()) {
                 (envs, _) if envs.is_empty() => required.clone(),
@@ -1832,38 +1905,30 @@ where
     fn sat_label(
         cfg: &G::Cfg,
         memo_label: &mut HashMap<P::ty, TripleList<G, S, P>>,
-        label: fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>, bool) -> TripleList<G, S, P>,
+        label: fn(&G::Cfg, &[NodeIndex], &P::ty, &Vec<&Environment>, DebugInfo) -> TripleList<G, S, P>,
         required: &Vec<Vec<SubstitutionList<S>>>,
         p: &P::ty,
         arglists: &'a [NodeIndex],
         inherited_bindings: &Vec<&Environment>,
-        debug: bool,
+        debug: DebugInfo,
     ) -> TripleList<G, S, P> {
         let triples = if P_SATLEBEL_MEMO_OPT {
             let states_subs = memo_label.get(p);
             if states_subs.is_some() {
                 let states_subs = states_subs.unwrap();
-                states_subs
-                    .iter()
-                    .map(|triple| {
-                        triple.clone()
-                    })
-                    .collect()
+                states_subs.iter().map(|triple| triple.clone()).collect()
             } else {
                 let triples = Self::setifyll(&label(cfg, arglists, p, inherited_bindings, debug));
-                
-                memo_label.insert(
-                    p.clone(),
-                    triples.clone()
-                );
+
+                memo_label.insert(p.clone(), triples.clone());
                 triples
             }
         } else {
             Self::setifyll(&label(cfg, arglists, p, inherited_bindings, debug))
         };
-        
+
         let ntriples = CTL_ENGINE::<G, S, P>::normalize(triples);
-        
+
         if P_REQUIRED_ENV_OPT {
             ntriples.iter().fold(LinkedList::new(), |mut rest, t| {
                 let (_s, th, _) = t.borrow();
@@ -2027,25 +2092,26 @@ where
         }
     }
 
-    fn sat_verbose_loop<D>(
+    fn sat_verbose_loop(
         &mut self,
         firstand: bool,
         unchecked: bool,
         required: &Vec<Vec<SubstitutionList<S>>>,
         required_states: &Option<Vec<G::Node>>,
+        required_states_origin: &'static str, // for debug only
         annot: fn(
             String,
             // &GenericCtl<P::ty, S::Mvar, Vec<string>>,
             &TripleList<G, S, P>,
-            Vec<D>,
+            Vec<usize>,
             bool,
-        ) -> D,
+        ) -> usize,
         maxlvl: isize,
         lvl: isize,
         m: &Model<G, S, P>,
         phi: &GenericCtl<P::ty, S::Mvar, Vec<String>>,
         env: &Vec<(String, TripleList<G, S, P>)>,
-    ) -> (D, TripleList<G, S, P>) {
+    ) -> (usize, TripleList<G, S, P>) {
         // eprintln!("required_States called for {} -> {:?}", phi, required_states);
         let states = &m.3;
         let label = m.1;
@@ -2057,6 +2123,7 @@ where
                     $unchecked,
                     $required,
                     $required_states,
+                    required_states_origin,
                     annot,
                     maxlvl,
                     lvl + 1,
@@ -2072,6 +2139,58 @@ where
                     $unchecked,
                     $required,
                     $required_states,
+                    required_states_origin,
+                    annot,
+                    maxlvl,
+                    lvl + 1,
+                    m,
+                    $phi,
+                    $env,
+                )
+            }};
+
+            // Recursive call where a NEW required-state set
+            // has been derived.
+            (
+                @origin $origin:expr,
+                $unchecked:expr,
+                $required:expr,
+                $required_states:expr,
+                $phi:expr,
+                $env:expr
+            ) => {{
+                self.sat_verbose_loop(
+                    false,
+                    $unchecked,
+                    $required,
+                    $required_states,
+                    $origin,
+                    annot,
+                    maxlvl,
+                    lvl + 1,
+                    m,
+                    $phi,
+                    $env,
+                )
+            }};
+
+            // Same as @origin, but preserving your existing
+            // first-and behavior.
+            (
+                @first $firstand_arg:expr,
+                @origin $origin:expr,
+                $unchecked:expr,
+                $required:expr,
+                $required_states:expr,
+                $phi:expr,
+                $env:expr
+            ) => {{
+                self.sat_verbose_loop(
+                    $firstand_arg,
+                    $unchecked,
+                    $required,
+                    $required_states,
+                    $origin,
                     annot,
                     maxlvl,
                     lvl + 1,
@@ -2110,22 +2229,110 @@ where
         // };
         let debug = self.debug;
 
-        let anno = |ctl_term: String, res: TripleList<G, S, P>, children| {
-            if debug {
-                eprint!(
-                    "{} -> \x1b[93m{:?}\x1b[0m. Wits - \n",
-                    ctl_term,
-                    res.clone().into_iter().map(|x| x.0.clone()).collect_vec()
-                );
-            }
+        let anno = |_ctl_term: String, res: TripleList<G, S, P>, children| {
+            let short_label = short_ctl_label(phi);
+            match debug {
+                DebugInfo::off => return (annot(short_label, &res, children, false), res),
+                DebugInfo::concise => {
+                     let states =
+                    Self::get_states(&res);
 
-            (annot(ctl_term, &res, children, debug), res)
+                    let witnesses: usize = res
+                        .iter()
+                        .map(|x| x.2.len())
+                        .sum();
+
+                    let debug_label = format!(
+                        "{}\n\
+                        states: {}\n\
+                        triples: {}\n\
+                        witnesses: {}",
+                        short_label,
+                        states.len(),
+                        res.len(),
+                        witnesses,
+                    );
+
+                    eprintln!(
+                        "{} -> states={}, triples={}, witnesses={}",
+                        short_label,
+                        states.len(),
+                        res.len(),
+                        witnesses,
+                    );
+
+                    let child = annot(
+                        debug_label,
+                        &res,
+                        children,
+                        true,
+                    );
+
+                    (child, res)
+                },
+                DebugInfo::all => {
+                     let returned_for_debug = Self::drop_wits(required_states, &res);
+
+                    let raw_states = Self::get_states(&res);
+
+                    let returned_states = Self::get_states(&returned_for_debug);
+
+                    let required_text = match required_states {
+                        None => "unrestricted (None)".to_string(),
+
+                        Some(states) => {
+                            format!("{} {}", states.len(), Self::debug_states(states),)
+                        }
+                    };
+
+                    let raw_text = Self::debug_states(&raw_states);
+
+                    let returned_text = Self::debug_states(&returned_states);
+
+                    let raw_witnesses: usize = res.iter().map(|x| x.2.len()).sum();
+
+                    let returned_witnesses: usize = returned_for_debug.iter().map(|x| x.2.len()).sum();
+
+                    let debug_label = format!(
+                        "{}\n\
+                        raw states: {} {}\n\
+                        returned states: {} {}\n\
+                        required states: {}\n\
+                        required source: {}\n\
+                        triples: {} -> {}\n\
+                        witnesses: {} -> {}",
+                        short_ctl_label(phi),
+                        raw_states.len(),
+                        raw_text,
+                        returned_states.len(),
+                        returned_text,
+                        required_text,
+                        required_states_origin,
+                        res.len(),
+                        returned_for_debug.len(),
+                        raw_witnesses,
+                        returned_witnesses,
+                    );
+
+                    eprintln!("{}", debug_label);
+
+                    let child = annot(
+                        debug_label,
+                        // This argument is only used for visualization.
+                        // It does NOT flow back into matching.
+                        &returned_for_debug,
+                        children,
+                        true,
+                    );
+
+                    return (child, res)
+                }
+            }
         };
 
         if lvl > maxlvl && maxlvl > -1 {
             unimplemented!();
         } else {
-            
             let (child, res) = match phi {
                 GenericCtl::False => anno("False".to_string(), LinkedList::new(), vec![]),
                 GenericCtl::True => anno("True".to_string(), Self::triples_top(&states), vec![]),
@@ -2167,15 +2374,15 @@ where
                     let tt = satv!(unchecked, required, required_states, phi1, env);
                     // eprintln!("tt - {:?}", tt.1);
                     match (pm, tt) {
-                        (false, (child1, res)) if res.is_empty() => { anno(st, LinkedList::new(), vec![child1]) },
+                        (false, (child1, res)) if res.is_empty() => anno(st, LinkedList::new(), vec![child1]),
                         (_, (child1, res1)) => {
-                            
                             let len = res1.len();
                             let curfirstand = firstand && len > 1;
                             let newfirstand = firstand && len == 1;
 
-                            let mut run = |res1: &TripleList<G, S, P>, prev: &TripleList<G, S, P>| -> (D, TripleList<G, S, P>) {
-
+                            let mut run = |res1: &TripleList<G, S, P>,
+                                           prev: &TripleList<G, S, P>|
+                             -> (usize, TripleList<G, S, P>) {
                                 // eprintln!("old req states {res1:?}");
                                 let new_required = self.extend_required(res1, required);
                                 let new_required_states = self.get_required_states(res1);
@@ -2183,6 +2390,7 @@ where
 
                                 let (child2, res2) = satv!(
                                     @first newfirstand,
+                                    @origin "And RHS: states returned by the lhs",
                                     unchecked,
                                     &new_required,
                                     &new_required_states,
@@ -2190,7 +2398,6 @@ where
                                     env
                                 );
 
-                                
                                 let curres = if pm && res2.is_empty() {
                                     LinkedList::new()
                                 } else {
@@ -2206,9 +2413,7 @@ where
                                 // eprintln!("curres {:?}", curres);
                                 if prev.is_empty() {
                                     (child2, curres)
-                                }
-                                else {
-                                    
+                                } else {
                                     (child2, self.triples_union(curres, &prev))
                                 }
                             };
@@ -2223,7 +2428,7 @@ where
                                     // eprintln!("{phi2} start");
                                     let (c2, curres) = run(&single, &prev);
                                     // crate::dprintln!("before {:?}", curres);
-                                    
+
                                     prev = curres;
                                     last_child2 = Some(c2);
                                 }
@@ -2249,7 +2454,7 @@ where
                             match (
                                 pm,
                                 //self.sat_verbose_loop(unchecked, &new_required, &new_required_states, annot, maxlvl, lvl+1, m, *phi2, env)
-                                satv!(unchecked, &new_required, &new_required_states, phi2, env),
+                                satv!(@origin "AndAny RHS: reachable states derived from lhs result", unchecked, &new_required, &new_required_states, phi2, env),
                             ) {
                                 (false, (child2, res)) if res.is_empty() => {
                                     anno(st, res1, vec![child1, child2])
@@ -2343,7 +2548,7 @@ where
                         );
                     } else {
                         let new_required_states = self.get_reachable(&dir, m, &required_states);
-                        let (child, res) = satv!(unchecked, required, &new_required_states, phi1, env);
+                        let (child, res) = satv!(@origin "AF body: states reachable from parent's required_states", unchecked, required, &new_required_states, phi1, env);
                         let res = self.strict_a1(
                             *strict,
                             Self::satAF,
@@ -2360,15 +2565,21 @@ where
                     // eprintln!("old Required States - {:?}", required_states);
                     let new_required_states = self.get_children_required_states(&dir, m, &required_states);
                     // eprintln!("new Required States - {:?}", new_required_states);
-                    let (child, res) = satv!(unchecked, &required, &new_required_states, phi1, env);
-                    
+                    let (child, res) = satv!(
+                                    @origin "AX body: direct graph children of parent's required_states",
+                                    unchecked,
+                                    &required,
+                                    &new_required_states,
+                                    phi1,
+                                    env);
+
                     let res =
                         self.strict_a1(*strict, Self::satAX, Self::satEX, &dir, m, res, required_states);
                     anno(format!("AX {}", phi1), res, vec![child])
                 }
                 GenericCtl::AG(dir, strict, phi1) => {
                     let new_required_states = self.get_reachable(&dir, m, required_states);
-                    let (child, res) = satv!(unchecked, required, &new_required_states, phi1, env);
+                    let (child, res) = satv!(@origin "AG body: states reachable from parent's required_states", unchecked, required, &new_required_states, phi1, env);
                     let res = self.strict_a1(
                         *strict,
                         Self::satAG,
@@ -2386,12 +2597,12 @@ where
                 GenericCtl::AU(dir, strict, phi1, phi2) => {
                     let new_required_states = self.get_reachable(&dir, m, required_states);
                     let st = format!("A[{} U {}]", phi1, phi2);
-                    match satv!(unchecked, required, &new_required_states, phi2, env) {
+                    match satv!(@origin "AU operands: states reachable from parent's required_states", unchecked, required, &new_required_states, phi2, env) {
                         (child2, v) if v.is_empty() => anno(st, LinkedList::new(), vec![child2]),
                         (child2, s2) => {
                             let new_required = self.extend_required(&s2, &required);
                             let (child1, s1) =
-                                satv!(unchecked, &new_required, &new_required_states, phi1, env);
+                                satv!(@origin "AU operands: states reachable from parent's required_states", unchecked, &new_required, &new_required_states, phi1, env);
                             let res = self.strict_A2au(
                                 *strict,
                                 Self::satAU,
@@ -2427,7 +2638,7 @@ where
                 }
                 GenericCtl::EF(dir, phi1) => {
                     let new_required_states = self.get_reachable(&dir, m, required_states);
-                    let (child, res) = satv!(unchecked, required, &new_required_states, phi1, env);
+                    let (child, res) = satv!(@origin "EF body: states reachable from parent's required_states", unchecked, required, &new_required_states, phi1, env);
                     anno(
                         format!("EF {}", phi1),
                         self.satEF(&dir, m, res, &new_required_states),
@@ -2436,7 +2647,14 @@ where
                 }
                 GenericCtl::EX(dir, phi) => {
                     let new_required_states = self.get_children_required_states(&dir, m, required_states);
-                    let (child, res) = satv!(unchecked, required, &new_required_states, phi, env);
+                    let (child, res) = satv!( 
+                                                @origin  "EX body: direct graph children of parent's required_states",
+                                                unchecked,
+                                                required,
+                                                &new_required_states,
+                                                phi,
+                                                env);
+                    
                     anno(
                         format!("EX {}", phi),
                         self.satEX(&dir, m, res, &required_states),
@@ -2445,7 +2663,7 @@ where
                 }
                 GenericCtl::EG(dir, phi1) => {
                     let new_required_states = self.get_reachable(&dir, m, required_states);
-                    let (child, res) = satv!(unchecked, required, &new_required_states, phi1, env);
+                    let (child, res) = satv!(@origin "EG body: states reachable from parent's required_states", unchecked, required, &new_required_states, phi1, env);
                     anno(
                         format!("EG {}", phi1),
                         Self::satEG(&dir, m, &res, &new_required_states),
@@ -2454,14 +2672,14 @@ where
                 }
                 GenericCtl::EU(dir, phi1, phi2) => {
                     let new_required_states = self.get_reachable(&dir, m, required_states);
-                    match satv!(unchecked, required, &new_required_states, phi2, env) {
+                    match satv!(@origin "EU operands: states reachable from parent's required_states", unchecked, required, &new_required_states, phi2, env) {
                         (child2, v) if v.is_empty() => {
                             anno(format!("E[{} U {}]", phi1, phi2), LinkedList::new(), vec![child2])
                         }
                         (child2, res2) => {
                             let new_required = self.extend_required(&res2, required);
                             let (child1, res1) =
-                                satv!(unchecked, &new_required, &new_required_states, phi1, env);
+                                satv!(@origin "EU operands: states reachable from parent's required_states", unchecked, &new_required, &new_required_states, phi1, env);
                             anno(
                                 format!("E[{} U {}]", phi1, phi2),
                                 self.satEU(&dir, m, res1, res2, &new_required_states),
@@ -2479,7 +2697,7 @@ where
                 }
                 GenericCtl::LetR(dir, v, phi1, phi2) => {
                     let new_required_states = self.get_reachable(&dir, m, required_states);
-                    let (child1, res1) = satv!(unchecked, required, &new_required_states, phi1, env);
+                    let (child1, res1) = satv!(@origin "LetR value: states reachable from parent's required_states", unchecked, required, &new_required_states, phi1, env);
                     let mut q = vec![(v.clone(), res1)];
                     q.extend(env.clone());
                     let (child2, res2) = satv!(unchecked, required, required_states, phi2, &q);
@@ -2580,7 +2798,7 @@ where
         // mut nodes: Vec<G::Node>,
         phi: &GenericCtl<P::ty, S::Mvar, Vec<String>>,
         _reqopt: Vec<Vec<P::ty>>,
-        first_and: bool
+        first_and: bool,
     ) -> TripleList<G, S, P> {
         // dprintln!("sat called for {phi}");
         self.reachable_table.clear();
@@ -2601,7 +2819,7 @@ where
                     .open(ENGINE_DOT_FILE)
                     .unwrap();
 
-                if self.debug {
+                if self.debug!=DebugInfo::off {
                     writeln!(file, "digraph L {{\n").expect("Could not write to engine debug file");
                 }
 
@@ -2618,6 +2836,7 @@ where
             false,
             &vec![],
             &None,
+            "root: sat() starts with required_states = None",
             annot::<G, S, P, ()>,
             -1,
             0,
@@ -2626,7 +2845,7 @@ where
             &vec![],
         );
 
-        if self.debug && permres.is_ok() {
+        if self.debug!=DebugInfo::off && permres.is_ok() {
             writeln!(file.unwrap(), "}}").expect("Could not write to engine debug file");
         }
 
