@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
-use crate::parsing_cocci::get_constants;
+use crate::{commons::info::DebugInfo, parsing_cocci::get_constants};
 use clap::Parser;
 
 #[derive(Parser, Debug)]
@@ -63,8 +63,8 @@ pub struct CoccinelleForRust {
     #[arg(long)]
     pub show_ctl: bool,
 
-    #[arg(long)]
-    pub verbose_ctl_engine: bool,
+    #[arg(long, short, value_enum, default_value_t = DebugInfo::off)]
+    pub verbose_ctl_engine: DebugInfo,
 
     #[arg(long)]
     pub show_ctl_graph: bool,

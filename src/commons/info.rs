@@ -158,3 +158,11 @@ pub const R_BROS: [SyntaxKind; 4] = [
 ];
 
 pub const EDITION: Edition = Edition::Edition2024;
+
+#[allow(non_camel_case_types)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum DebugInfo {
+    off,
+    concise,
+    all
+}
