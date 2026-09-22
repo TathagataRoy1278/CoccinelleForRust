@@ -578,11 +578,8 @@ impl<'a> Snode {
     }
 
     pub fn islifetime(&self) -> bool {
-        //NOTE: TYPE_ARG is used because we use the lifetime metavariables
-        //may not have a '(quote) so for the semantic patch A<a, b>, a and b
-        //can be lifetimes if defined so in the metavar declaration
         let c = |c: &SyntaxKind| match c {
-            SyntaxKind::LIFETIME_ARG | SyntaxKind::TYPE_ARG => true,
+            SyntaxKind::LIFETIME_PARAM | SyntaxKind::TYPE_PARAM | SyntaxKind::LIFETIME => true,
             _ => false,
         };
 

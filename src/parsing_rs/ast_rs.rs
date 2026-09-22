@@ -464,7 +464,12 @@ impl<'a> Rnode {
     }
 
     pub fn islifetime(&self) -> bool {
-        return self.has_kind(&LIFETIME_ARG);
+        let c = |c: &SyntaxKind| match c {
+            LIFETIME | LIFETIME_ARG | LIFETIME_PARAM => true,
+            _ => false
+        };
+
+        self.kinds().iter().any(c)
     }
 
     pub fn isitem(&self) -> bool {
