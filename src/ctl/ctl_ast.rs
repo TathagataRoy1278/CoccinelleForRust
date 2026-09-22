@@ -1,5 +1,4 @@
 use std::{
-    borrow::Borrow,
     fmt::{Debug, Display},
     marker::PhantomData,
 };
@@ -241,21 +240,14 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
             }
         }
 
-        fn indent(
-            f: &mut std::fmt::Formatter<'_>,
-            depth: usize,
-        ) -> std::fmt::Result {
+        fn indent(f: &mut std::fmt::Formatter<'_>, depth: usize) -> std::fmt::Result {
             for _ in 0..depth {
                 write!(f, "  ")?;
             }
             Ok(())
         }
 
-        fn start(
-            f: &mut std::fmt::Formatter<'_>,
-            depth: usize,
-            label: Option<&str>,
-        ) -> std::fmt::Result {
+        fn start(f: &mut std::fmt::Formatter<'_>, depth: usize, label: Option<&str>) -> std::fmt::Result {
             indent(f, depth)?;
 
             if let Some(label) = label {
@@ -265,9 +257,7 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
             Ok(())
         }
 
-        fn is_chain<Pred: Display, Mvar: Display, Anno>(
-            ctl: &GenericCtl<Pred, Mvar, Anno>,
-        ) -> bool {
+        fn is_chain<Pred: Display, Mvar: Display, Anno>(ctl: &GenericCtl<Pred, Mvar, Anno>) -> bool {
             match ctl {
                 GenericCtl::And(_, _, rhs) => {
                     matches!(rhs.as_ref(), GenericCtl::AX(_, _, _))
@@ -305,20 +295,11 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
                 match current {
                     GenericCtl::And(and_strict, lhs, rhs) => {
                         if let GenericCtl::AX(dir, ax_strict, next) = rhs.as_ref() {
-                            aux(
-                                f,
-                                lhs,
-                                depth + 1,
-                                Some(&item_label),
-                            )?;
+                            aux(f, lhs, depth + 1, Some(&item_label))?;
 
                             writeln!(f)?;
 
-                            incoming = Some((
-                                and_strict,
-                                dir,
-                                ax_strict,
-                            ));
+                            incoming = Some((and_strict, dir, ax_strict));
 
                             current = next.as_ref();
                             index += 1;
@@ -329,12 +310,7 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
                     _ => {}
                 }
 
-                aux(
-                    f,
-                    current,
-                    depth + 1,
-                    Some(&item_label),
-                )?;
+                aux(f, current, depth + 1, Some(&item_label))?;
 
                 break;
             }
@@ -399,12 +375,7 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
                     write!(f, ", ")?;
                 }
 
-                write!(
-                    f,
-                    "{} {}",
-                    if *keep { "keep" } else { "no-keep" },
-                    mvar,
-                )?;
+                write!(f, "{} {}", if *keep { "keep" } else { "no-keep" }, mvar,)?;
 
                 first = false;
                 current = child.as_ref();
@@ -456,33 +427,19 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
                     write!(f, "Ref({})", name)
                 }
 
-                GenericCtl::Exists(_, _, _) => {
-                    exists(f, ctl, depth, label)
-                }
+                GenericCtl::Exists(_, _, _) => exists(f, ctl, depth, label),
 
-                GenericCtl::Not(child) => {
-                    unary(f, "Not", child, depth, label)
-                }
+                GenericCtl::Not(child) => unary(f, "Not", child, depth, label),
 
-                GenericCtl::Uncheck(child) => {
-                    unary(f, "Uncheck", child, depth, label)
-                }
+                GenericCtl::Uncheck(child) => unary(f, "Uncheck", child, depth, label),
 
-                GenericCtl::InnerAnd(child) => {
-                    unary(f, "InnerAnd", child, depth, label)
-                }
+                GenericCtl::InnerAnd(child) => unary(f, "InnerAnd", child, depth, label),
 
-                GenericCtl::XX(child, _) => {
-                    unary(f, "XX", child, depth, label)
-                }
+                GenericCtl::XX(child, _) => unary(f, "XX", child, depth, label),
 
                 GenericCtl::AF(dir, strict, child) => unary(
                     f,
-                    &format!(
-                        "AF [{}, {}]",
-                        direction(dir),
-                        strictness(strict),
-                    ),
+                    &format!("AF [{}, {}]", direction(dir), strictness(strict),),
                     child,
                     depth,
                     label,
@@ -490,11 +447,7 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
 
                 GenericCtl::AX(dir, strict, child) => unary(
                     f,
-                    &format!(
-                        "AX [{}, {}]",
-                        direction(dir),
-                        strictness(strict),
-                    ),
+                    &format!("AX [{}, {}]", direction(dir), strictness(strict),),
                     child,
                     depth,
                     label,
@@ -502,39 +455,23 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
 
                 GenericCtl::AG(dir, strict, child) => unary(
                     f,
-                    &format!(
-                        "AG [{}, {}]",
-                        direction(dir),
-                        strictness(strict),
-                    ),
+                    &format!("AG [{}, {}]", direction(dir), strictness(strict),),
                     child,
                     depth,
                     label,
                 ),
 
-                GenericCtl::EF(dir, child) => unary(
-                    f,
-                    &format!("EF [{}]", direction(dir)),
-                    child,
-                    depth,
-                    label,
-                ),
+                GenericCtl::EF(dir, child) => {
+                    unary(f, &format!("EF [{}]", direction(dir)), child, depth, label)
+                }
 
-                GenericCtl::EX(dir, child) => unary(
-                    f,
-                    &format!("EX [{}]", direction(dir)),
-                    child,
-                    depth,
-                    label,
-                ),
+                GenericCtl::EX(dir, child) => {
+                    unary(f, &format!("EX [{}]", direction(dir)), child, depth, label)
+                }
 
-                GenericCtl::EG(dir, child) => unary(
-                    f,
-                    &format!("EG [{}]", direction(dir)),
-                    child,
-                    depth,
-                    label,
-                ),
+                GenericCtl::EG(dir, child) => {
+                    unary(f, &format!("EG [{}]", direction(dir)), child, depth, label)
+                }
 
                 GenericCtl::And(strict, lhs, rhs) => binary(
                     f,
@@ -545,25 +482,15 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
                     label,
                 ),
 
-                GenericCtl::Or(lhs, rhs) => {
-                    binary(f, "Or", lhs, rhs, depth, label)
-                }
+                GenericCtl::Or(lhs, rhs) => binary(f, "Or", lhs, rhs, depth, label),
 
-                GenericCtl::Implies(lhs, rhs) => {
-                    binary(f, "Implies", lhs, rhs, depth, label)
-                }
+                GenericCtl::Implies(lhs, rhs) => binary(f, "Implies", lhs, rhs, depth, label),
 
-                GenericCtl::SeqOr(lhs, rhs) => {
-                    binary(f, "SeqOr", lhs, rhs, depth, label)
-                }
+                GenericCtl::SeqOr(lhs, rhs) => binary(f, "SeqOr", lhs, rhs, depth, label),
 
                 GenericCtl::AndAny(dir, strict, lhs, rhs) => binary(
                     f,
-                    &format!(
-                        "AndAny [{}, {}]",
-                        direction(dir),
-                        strictness(strict),
-                    ),
+                    &format!("AndAny [{}, {}]", direction(dir), strictness(strict),),
                     lhs,
                     rhs,
                     depth,
@@ -572,11 +499,7 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
 
                 GenericCtl::HackForStmt(dir, strict, lhs, rhs) => binary(
                     f,
-                    &format!(
-                        "HackForStmt [{}, {}]",
-                        direction(dir),
-                        strictness(strict),
-                    ),
+                    &format!("HackForStmt [{}, {}]", direction(dir), strictness(strict),),
                     lhs,
                     rhs,
                     depth,
@@ -585,11 +508,7 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
 
                 GenericCtl::AW(dir, strict, lhs, rhs) => binary(
                     f,
-                    &format!(
-                        "AW [{}, {}]",
-                        direction(dir),
-                        strictness(strict),
-                    ),
+                    &format!("AW [{}, {}]", direction(dir), strictness(strict),),
                     lhs,
                     rhs,
                     depth,
@@ -598,25 +517,16 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
 
                 GenericCtl::AU(dir, strict, lhs, rhs) => binary(
                     f,
-                    &format!(
-                        "AU [{}, {}]",
-                        direction(dir),
-                        strictness(strict),
-                    ),
+                    &format!("AU [{}, {}]", direction(dir), strictness(strict),),
                     lhs,
                     rhs,
                     depth,
                     label,
                 ),
 
-                GenericCtl::EU(dir, lhs, rhs) => binary(
-                    f,
-                    &format!("EU [{}]", direction(dir)),
-                    lhs,
-                    rhs,
-                    depth,
-                    label,
-                ),
+                GenericCtl::EU(dir, lhs, rhs) => {
+                    binary(f, &format!("EU [{}]", direction(dir)), lhs, rhs, depth, label)
+                }
 
                 GenericCtl::Let(name, value, body) => {
                     start(f, depth, label)?;
@@ -634,12 +544,7 @@ impl<Pred: Display, Mvar: Display, Anno> Display for GenericCtl<Pred, Mvar, Anno
 
                 GenericCtl::LetR(dir, name, value, body) => {
                     start(f, depth, label)?;
-                    writeln!(
-                        f,
-                        "LetR [{}, {}] {{",
-                        direction(dir),
-                        name,
-                    )?;
+                    writeln!(f, "LetR [{}, {}] {{", direction(dir), name,)?;
 
                     aux(f, value, depth + 1, Some("value"))?;
                     writeln!(f)?;

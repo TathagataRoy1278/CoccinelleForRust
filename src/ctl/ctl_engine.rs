@@ -78,7 +78,7 @@ pub trait Graph {
 
     fn predecessors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
     fn successors(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
-    
+
     // Only for opt purposes
     fn predecessors_unrestricted(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
     fn successors_unrestricted(cfg: &Self::Cfg, node: &Self::Node) -> Vec<Self::Node>;
@@ -106,11 +106,12 @@ pub trait Pred {
     type ty: Clone + Eq + Ord + Hash + Display;
 }
 
-// fn annot<A, B, C>() {
-//     let simpleAnno = |l: A, phi: B, res: C| {
-//         print!(""); //unimplemented
-//     };
-// }
+fn dot_escape_text(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "")
+}
 
 fn annot<A: Graph, B: Subs, C: Pred, D>(
     ctl_term: String,
@@ -122,46 +123,59 @@ fn annot<A: Graph, B: Subs, C: Pred, D>(
         return 0;
     }
 
-    let ctl_term_i = if ctl_term.len() > 20 {
-        &ctl_term[..20]
-    } else {
-        ctl_term.as_str()
-    };
-
     let mut file = OpenOptions::new()
         .write(true)
         .append(true)
         .open(ENGINE_DOT_FILE)
         .unwrap();
 
-    let mut wr_str: String = String::new();
+    // Unique graph states represented by these triples.
+    let states = res.iter().map(|triple| triple.0.clone()).unique().collect_vec();
 
-    // let wits = format!("{:?}\n", res.clone().into_iter().map(|x| x.2).collect_vec());
-    let nodes: String = res.iter().fold(String::new(), |mut acc, node| {
-        acc.push_str(&format!("{:?}\n", node.0));
-        acc
-    });
+    let triple_count = res.len();
+    let state_count = states.len();
 
-    // let nodes = if nodes.len() <= 20 { nodes.as_str() } else { &nodes[..20] };
+    let witness_count: usize = res.iter().map(|triple| triple.2.len()).sum();
+
+    // Show only a few states.
+    let sample = states
+        .iter()
+        .take(5)
+        .map(|state| format!("{:?}", state))
+        .join(", ");
+
+    let safe_term = dot_escape_text(&ctl_term);
+    let safe_sample = dot_escape_text(&sample);
+
+    // \l is Graphviz formatting, so add it AFTER escaping
+    // the dynamic strings.
+    let label = format!(
+        "{}\\l\
+         states: {}\\l\
+         triples: {}\\l\
+         witnesses: {}\\l\
+         sample: {}\\l",
+        safe_term, state_count, triple_count, witness_count, safe_sample,
+    );
 
     let id: u32 = rand::random();
-    wr_str.push_str(&format!(
-        "{} [label=\"{}={}\" tooltip=\"{}\" shape=box]\n",
-        id, ctl_term_i, nodes, ctl_term
-    ));
+
+    let mut wr_str = String::new();
+
+    wr_str.push_str(&format!("{} [label=\"{}\" shape=box]\n", id, label,));
 
     for child in dl {
-        wr_str.push_str(&format!("{} -> {} [label=\"{}\"]\n", id, child, ""))
+        wr_str.push_str(&format!("{} -> {}\n", id, child,));
     }
 
-    writeln!(file, "{}", &wr_str).expect("Could not write engine debug file");
-    // // eprintln!("{} -> {}", id, ctl_term);
-    return id as usize;
+    writeln!(file, "{}", wr_str).expect("Could not write engine debug file");
+
+    id as usize
 }
 
 pub(crate) struct CTL_ENGINE<'a, G: Graph, S: Subs, P: Pred> {
     reachable_table: HashMap<(G::Node, Direction), Vec<G::Node>>,
-    memo_label: HashMap<P::ty,TripleList<G, S, P>>,
+    memo_label: HashMap<P::ty, TripleList<G, S, P>>,
     cfg: &'a G::Cfg,
     arglists: &'a [NodeIndex],
     #[allow(dead_code)]
@@ -317,6 +331,73 @@ fn negate_wits<G: Graph, S: Subs, P: Pred>(wit: Vec<WitnessTree<G, S, P>>) -> Ve
     let mut tmp = wit.into_iter().map(|x| vec![x.neg()]).collect_vec();
     tmp.sort();
     tmp
+}
+
+fn short_ctl_label<Pred: Display, Mvar: Display, Anno>(ctl: &GenericCtl<Pred, Mvar, Anno>) -> String {
+    let dir = |d: &Direction| match d {
+        Direction::Forward => "forward",
+        Direction::Backward => "backward",
+    };
+
+    let strict = |s: &Strict| match s {
+        Strict::Strict => "strict",
+        Strict::NonStrict => "non-strict",
+    };
+
+    match ctl {
+        GenericCtl::False => "False".to_string(),
+        GenericCtl::True => "True".to_string(),
+
+        GenericCtl::Pred(p) => format!("Pred({})", p),
+
+        GenericCtl::Not(_) => "Not".to_string(),
+
+        GenericCtl::Exists(keep, v, _) => {
+            format!("Exists [{}] {}", if *keep { "keep" } else { "no-keep" }, v)
+        }
+
+        GenericCtl::And(s, _, _) => format!("And [{}]", strict(s)),
+
+        GenericCtl::AndAny(d, s, _, _) => format!("AndAny [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::HackForStmt(d, s, _, _) => format!("HackForStmt [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::Or(_, _) => "Or".to_string(),
+
+        GenericCtl::Implies(_, _) => "Implies".to_string(),
+
+        GenericCtl::AF(d, s, _) => format!("AF [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::AX(d, s, _) => format!("AX [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::AG(d, s, _) => format!("AG [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::AW(d, s, _, _) => format!("AW [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::AU(d, s, _, _) => format!("AU [{}, {}]", dir(d), strict(s)),
+
+        GenericCtl::EF(d, _) => format!("EF [{}]", dir(d)),
+
+        GenericCtl::EX(d, _) => format!("EX [{}]", dir(d)),
+
+        GenericCtl::EG(d, _) => format!("EG [{}]", dir(d)),
+
+        GenericCtl::EU(d, _, _) => format!("EU [{}]", dir(d)),
+
+        GenericCtl::Let(v, _, _) => format!("Let {}", v),
+
+        GenericCtl::LetR(d, v, _, _) => format!("LetR [{}, {}]", dir(d), v),
+
+        GenericCtl::Ref(v) => format!("Ref({})", v),
+
+        GenericCtl::SeqOr(_, _) => "SeqOr".to_string(),
+
+        GenericCtl::Uncheck(_) => "Uncheck".to_string(),
+
+        GenericCtl::InnerAnd(_) => "InnerAnd".to_string(),
+
+        GenericCtl::XX(_, _) => "XX".to_string(),
+    }
 }
 
 impl<'a, G: Graph, S: Subs, P: Pred> CTL_ENGINE<'a, G, S, P>
@@ -1304,7 +1385,6 @@ where
                 }
             });
 
-
             let envs = if envs.contains(&vec![]) { vec![] } else { envs };
             match (envs.as_slice(), required.as_slice()) {
                 (envs, _) if envs.is_empty() => required.clone(),
@@ -1843,27 +1923,19 @@ where
             let states_subs = memo_label.get(p);
             if states_subs.is_some() {
                 let states_subs = states_subs.unwrap();
-                states_subs
-                    .iter()
-                    .map(|triple| {
-                        triple.clone()
-                    })
-                    .collect()
+                states_subs.iter().map(|triple| triple.clone()).collect()
             } else {
                 let triples = Self::setifyll(&label(cfg, arglists, p, inherited_bindings, debug));
-                
-                memo_label.insert(
-                    p.clone(),
-                    triples.clone()
-                );
+
+                memo_label.insert(p.clone(), triples.clone());
                 triples
             }
         } else {
             Self::setifyll(&label(cfg, arglists, p, inherited_bindings, debug))
         };
-        
+
         let ntriples = CTL_ENGINE::<G, S, P>::normalize(triples);
-        
+
         if P_REQUIRED_ENV_OPT {
             ntriples.iter().fold(LinkedList::new(), |mut rest, t| {
                 let (_s, th, _) = t.borrow();
@@ -2027,7 +2099,7 @@ where
         }
     }
 
-    fn sat_verbose_loop<D>(
+    fn sat_verbose_loop(
         &mut self,
         firstand: bool,
         unchecked: bool,
@@ -2037,15 +2109,15 @@ where
             String,
             // &GenericCtl<P::ty, S::Mvar, Vec<string>>,
             &TripleList<G, S, P>,
-            Vec<D>,
+            Vec<usize>,
             bool,
-        ) -> D,
+        ) -> usize,
         maxlvl: isize,
         lvl: isize,
         m: &Model<G, S, P>,
         phi: &GenericCtl<P::ty, S::Mvar, Vec<String>>,
         env: &Vec<(String, TripleList<G, S, P>)>,
-    ) -> (D, TripleList<G, S, P>) {
+    ) -> (usize, TripleList<G, S, P>) {
         // eprintln!("required_States called for {} -> {:?}", phi, required_states);
         let states = &m.3;
         let label = m.1;
@@ -2110,22 +2182,33 @@ where
         // };
         let debug = self.debug;
 
-        let anno = |ctl_term: String, res: TripleList<G, S, P>, children| {
-            if debug {
-                eprint!(
-                    "{} -> \x1b[93m{:?}\x1b[0m. Wits - \n",
-                    ctl_term,
-                    res.clone().into_iter().map(|x| x.0.clone()).collect_vec()
-                );
-            }
+        let anno = |_ctl_term: String, res: TripleList<G, S, P>, children| {
+            let child = if debug {
+                let states = res.iter().map(|x| x.0.clone()).unique().count();
 
-            (annot(ctl_term, &res, children, debug), res)
+                let witnesses: usize = res.iter().map(|x| x.2.len()).sum();
+
+                let short_text = short_ctl_label(phi);
+                eprintln!(
+                    "{} -> states={}, triples={}, witnesses={}",
+                    short_text,
+                    states,
+                    res.len(),
+                    witnesses,
+                );
+                let trace_res = Self::drop_wits(required_states, &res);
+
+                annot(short_text, &trace_res, children, true)
+            } else {
+                0
+            };
+
+            (child, res)
         };
 
         if lvl > maxlvl && maxlvl > -1 {
             unimplemented!();
         } else {
-            
             let (child, res) = match phi {
                 GenericCtl::False => anno("False".to_string(), LinkedList::new(), vec![]),
                 GenericCtl::True => anno("True".to_string(), Self::triples_top(&states), vec![]),
@@ -2167,15 +2250,15 @@ where
                     let tt = satv!(unchecked, required, required_states, phi1, env);
                     // eprintln!("tt - {:?}", tt.1);
                     match (pm, tt) {
-                        (false, (child1, res)) if res.is_empty() => { anno(st, LinkedList::new(), vec![child1]) },
+                        (false, (child1, res)) if res.is_empty() => anno(st, LinkedList::new(), vec![child1]),
                         (_, (child1, res1)) => {
-                            
                             let len = res1.len();
                             let curfirstand = firstand && len > 1;
                             let newfirstand = firstand && len == 1;
 
-                            let mut run = |res1: &TripleList<G, S, P>, prev: &TripleList<G, S, P>| -> (D, TripleList<G, S, P>) {
-
+                            let mut run = |res1: &TripleList<G, S, P>,
+                                           prev: &TripleList<G, S, P>|
+                             -> (usize, TripleList<G, S, P>) {
                                 // eprintln!("old req states {res1:?}");
                                 let new_required = self.extend_required(res1, required);
                                 let new_required_states = self.get_required_states(res1);
@@ -2190,7 +2273,6 @@ where
                                     env
                                 );
 
-                                
                                 let curres = if pm && res2.is_empty() {
                                     LinkedList::new()
                                 } else {
@@ -2206,9 +2288,7 @@ where
                                 // eprintln!("curres {:?}", curres);
                                 if prev.is_empty() {
                                     (child2, curres)
-                                }
-                                else {
-                                    
+                                } else {
                                     (child2, self.triples_union(curres, &prev))
                                 }
                             };
@@ -2223,7 +2303,7 @@ where
                                     // eprintln!("{phi2} start");
                                     let (c2, curres) = run(&single, &prev);
                                     // crate::dprintln!("before {:?}", curres);
-                                    
+
                                     prev = curres;
                                     last_child2 = Some(c2);
                                 }
@@ -2361,7 +2441,7 @@ where
                     let new_required_states = self.get_children_required_states(&dir, m, &required_states);
                     // eprintln!("new Required States - {:?}", new_required_states);
                     let (child, res) = satv!(unchecked, &required, &new_required_states, phi1, env);
-                    
+
                     let res =
                         self.strict_a1(*strict, Self::satAX, Self::satEX, &dir, m, res, required_states);
                     anno(format!("AX {}", phi1), res, vec![child])
@@ -2580,7 +2660,7 @@ where
         // mut nodes: Vec<G::Node>,
         phi: &GenericCtl<P::ty, S::Mvar, Vec<String>>,
         _reqopt: Vec<Vec<P::ty>>,
-        first_and: bool
+        first_and: bool,
     ) -> TripleList<G, S, P> {
         // dprintln!("sat called for {phi}");
         self.reachable_table.clear();
