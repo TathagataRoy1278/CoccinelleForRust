@@ -1,4 +1,5 @@
-use super::transformationtest::TransformTest;
+use crate::commons::transformationtest::TransformTest;
+
 
 static BINDTESTS: TransformTest = TransformTest {
     prefix: "./src/tests/expr_lists/",

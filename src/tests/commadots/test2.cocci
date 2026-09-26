@@ -1,3 +1,4 @@
+// Modifies disjunction which is present as the second part of the dots
 @@
 expression x;
 @@

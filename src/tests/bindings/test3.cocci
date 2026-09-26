@@ -1,3 +1,4 @@
+// Deletes a whole block and the next statement
 @ rule32 @      
 expression e1, e2, e3;
 @@

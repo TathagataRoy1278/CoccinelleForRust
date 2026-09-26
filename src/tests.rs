@@ -13,4 +13,4 @@ mod parameter;
 mod parse_cocci;
 mod pluses;
 mod ruledependance;
-mod transformationtest;
+mod generated;

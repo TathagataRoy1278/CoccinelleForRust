@@ -1,3 +1,4 @@
+// Tests minusdots along with normal minus statements and plus statements right after
 @@
 identifier f;
 type E;

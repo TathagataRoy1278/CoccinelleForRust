@@ -1,3 +1,4 @@
+// Tests argument replacement inside a macro
 @@
 expression c, d;
 @@

@@ -1,5 +1,5 @@
+// Deletes second part of the dots
 @@
-expression x;
 @@
 
 a;

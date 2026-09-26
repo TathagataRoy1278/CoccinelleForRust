@@ -1,3 +1,4 @@
+// Tests macro replacement with metavars
 @@
 expression c, d;
 @@

@@ -1,3 +1,4 @@
+// Tests metavariable inheritance
 @rule1@
 expression e1;
 @@

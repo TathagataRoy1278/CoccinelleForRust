@@ -1,3 +1,4 @@
+// Tests metavariable inheritance with nested disjunctions
 @r@
 expression i,j;
 @@

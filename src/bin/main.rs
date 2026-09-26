@@ -2,6 +2,7 @@
 
 use clap::Parser;
 use coccinelleforrust::commons::info::ParseError::*;
+use coccinelleforrust::commons::transformationtest::TransformTest;
 use coccinelleforrust::commons::util::attach_spaces_right;
 use coccinelleforrust::debugcocci;
 use coccinelleforrust::parsing_cocci::parse_cocci::process_cocci;
@@ -284,7 +285,7 @@ fn showdiff(
     transformedcode: &mut Rcode,
     targetpath: &str,
     hasstars: bool,
-    n_modified_sites: usize
+    n_modified_sites: usize,
 ) -> Option<usize> {
     let (data, diff) = getformattedfile(&args, transformedcode, &targetpath);
     let mut ret = None;
@@ -609,18 +610,35 @@ fn main() {
     makechecks(&args);
 
     let targetpath = Path::new(&args.targetpath);
-    if targetpath.is_file() {
-        transformfiles(
-            &args,
-            &[String::from(canonicalize(targetpath).unwrap().to_str().unwrap())],
-        );
-    } else {
-        let mut files = vec![];
-        let _ = visit_dirs(targetpath, &args.ignore, &mut |f: &DirEntry| {
-            if f.file_name().to_str().unwrap().ends_with(".rs") {
-                files.push(String::from(canonicalize(f.path()).unwrap().to_str().unwrap()));
+    if let Some(expectedpath) = args.test_with_file {
+        if !targetpath.is_file() {
+            println!("test-with-file can only be used on one file at a time.");
+            exit(1);
+        } else {
+            let transformtest = TransformTest { prefix: "" };
+            let ret = transformtest.testtransformation(&args.coccifile, &args.targetpath, expectedpath.as_str());
+            if ret {
+                println!("Transformed files match!");
             }
-        });
-        transformfiles(&args, &files[..]);
+            else {
+                println!("Files dont match!");
+                exit(1)
+            }
+        }
+    } else {
+        if targetpath.is_file() {
+            transformfiles(
+                &args,
+                &[String::from(canonicalize(targetpath).unwrap().to_str().unwrap())],
+            );
+        } else {
+            let mut files = vec![];
+            let _ = visit_dirs(targetpath, &args.ignore, &mut |f: &DirEntry| {
+                if f.file_name().to_str().unwrap().ends_with(".rs") {
+                    files.push(String::from(canonicalize(f.path()).unwrap().to_str().unwrap()));
+                }
+            });
+            transformfiles(&args, &files[..]);
+        }
     }
 }

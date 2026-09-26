@@ -1,3 +1,4 @@
+// Tests dot chaining
 @@
 expression x;
 @@

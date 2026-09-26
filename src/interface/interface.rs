@@ -28,7 +28,7 @@ pub struct CoccinelleForRust {
     #[arg(short, long)]
     pub debug: bool,
 
-    #[arg(long)]
+    #[arg(long)]    
     pub apply: bool,
 
     #[arg(long)]
@@ -71,4 +71,8 @@ pub struct CoccinelleForRust {
 
     #[arg(long, short)]
     pub verbose: bool,
+
+    /// Tests the transformed file with the given file
+    #[arg(long, short)]
+    pub test_with_file: Option<String>,
 }

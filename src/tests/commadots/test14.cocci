@@ -1,3 +1,4 @@
+// Tests minusdots, as well as normal fots in the same function
 @@
 expression x;
 @@

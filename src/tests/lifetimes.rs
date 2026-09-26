@@ -1,5 +1,6 @@
 #![allow(dead_code)]
-use super::transformationtest::TransformTest;
+use crate::commons::transformationtest::TransformTest;
+
 
 static RULETEST: TransformTest = TransformTest { prefix: "./src/tests/lifetimes/" };
 

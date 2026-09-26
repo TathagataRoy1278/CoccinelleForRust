@@ -1,3 +1,4 @@
+// Tests disjunctions with dots
 @@
 identifier a;
 expression x;

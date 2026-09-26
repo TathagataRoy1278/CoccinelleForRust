@@ -1,3 +1,4 @@
+// Tests removal of argument inside a function
 @rule1@
 expression e1;
 @@

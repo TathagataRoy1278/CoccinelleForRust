@@ -1,3 +1,4 @@
+// Testing expression lists with rule dependance
 @r@
 expression x;
 expression_list es1, es2;

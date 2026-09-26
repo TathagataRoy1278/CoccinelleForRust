@@ -1,3 +1,4 @@
+// Removes a statement inside an if-let statement block
 @find@
 identifier id1;
 expression exp;

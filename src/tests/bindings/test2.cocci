@@ -1,3 +1,4 @@
+// Deletes only one part of a expression
 @ rule1 @
 expression e1, e2;
 @@

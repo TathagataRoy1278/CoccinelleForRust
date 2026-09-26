@@ -1,3 +1,4 @@
+// Deletes a statement using a metavariable
 @ rule1 @
 expression e;
 @@

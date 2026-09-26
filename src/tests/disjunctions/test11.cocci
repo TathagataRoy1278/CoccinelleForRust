@@ -1,3 +1,4 @@
+// Tests disjunctions with modifications inside a function call
 @@
 expression i, j;
 @@

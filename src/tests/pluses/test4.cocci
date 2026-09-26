@@ -1,3 +1,4 @@
+// Tests the replacement of both arms of a disjunction
 @@
 expression x, y;
 @@

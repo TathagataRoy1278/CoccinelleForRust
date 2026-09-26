@@ -1,3 +1,4 @@
+// Tests argdots inside macros
 @@
 identifier pool;
 @@

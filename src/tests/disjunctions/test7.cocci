@@ -1,3 +1,4 @@
+// Tests triple nested disjunctions along with dots and modifications
 @@
 identifier k;
 expression x;

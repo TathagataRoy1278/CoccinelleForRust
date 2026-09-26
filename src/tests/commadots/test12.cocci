@@ -1,3 +1,4 @@
+// Tests minusdots which deletes everything inside the dots
 @@
 expression x;
 @@
