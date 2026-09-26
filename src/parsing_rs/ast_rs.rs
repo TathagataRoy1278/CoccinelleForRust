@@ -215,6 +215,10 @@ impl<'a> Rnode {
         return self.astnode.as_ref().and_then(|x| x.as_node());
     }
 
+    // Since this function is only called for STMT_LIST and { } ( ) and [ ]
+    // it increases one index from the front because the first index removed
+    // should not be the ( or { . The last one does not matter because the last
+    // index is not considered in the substring to be removed.
     pub fn get_pos_from_children(&self) -> ParseInfo {
         fn aux_start(node: &Rnode) -> usize {
             if node.children.len() == 0 {
@@ -234,7 +238,7 @@ impl<'a> Rnode {
 
         return ParseInfo::new(
             String::new(),
-            aux_start(self),
+            aux_start(self)+1,// for the +1, see above comment
             aux_end(self),
             0,
             0,

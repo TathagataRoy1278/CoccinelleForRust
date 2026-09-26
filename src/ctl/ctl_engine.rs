@@ -2292,6 +2292,7 @@ where
                     let raw_witnesses: usize = res.iter().map(|x| x.2.len()).sum();
 
                     let returned_witnesses: usize = returned_for_debug.iter().map(|x| x.2.len()).sum();
+                    let eg_witnesses = returned_for_debug.iter().take(5).map(|x| format!("{x:?}")).join(", ");
 
                     let debug_label = format!(
                         "{}\n\
@@ -2300,7 +2301,7 @@ where
                         required states: {}\n\
                         required source: {}\n\
                         triples: {} -> {}\n\
-                        witnesses: {} -> {}",
+                        witnesses: {} -> {} {}",
                         short_ctl_label(phi),
                         raw_states.len(),
                         raw_text,
@@ -2312,6 +2313,7 @@ where
                         returned_for_debug.len(),
                         raw_witnesses,
                         returned_witnesses,
+                        eg_witnesses
                     );
 
                     eprintln!("{}", debug_label);
