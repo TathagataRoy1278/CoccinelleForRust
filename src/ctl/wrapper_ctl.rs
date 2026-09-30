@@ -161,7 +161,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
         let mut tmps2 = s2.clone();
         tmps2.remove_all_mods();
 
-
         if s2.dot_data.is_dots() {
             let b2 = handle_dots(s2, attach_end, pim, ln, freevars);
             //a for !(a V b)
@@ -494,7 +493,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 let trueblock = next_node;
                 spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
 
-
                 // This part is for if let Some(_) constructs only
                 if !spb && rev_iter.peek().is_some() {
                     let next_node = rev_iter.peek().unwrap();
@@ -516,7 +514,6 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 next_node = rev_iter.next().unwrap();
                 // ^ condition snode
 
-                
                 spb = rev_iter.peek().map_or(false, |x| is_metavar_or_arglist(x));
                 ctl = aux!(
                     next_node,
@@ -559,7 +556,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                         spb = is_metavar_or_arglist(next_node.children.last().unwrap());
                     }
                 }
-                
+
                 //next_node is the truebranch
                 let mut ctl = aux!(next_node, attach_end.clone(), spb, ln, freevars);
 
@@ -628,6 +625,15 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             let mut curr_argslen = 0;
             let mut skip_comma_child = false;
             let mut modded: bool = false;
+
+            expr_lists_to_ex.extend(freevars.iter().filter_map(|(mvar, index)| {
+                if *index == snode.wrapper.index {
+                    Some(mvar.clone())
+                } else {
+                    None
+                }
+            }));
+
             for i in (0..snode.children.len()).rev() {
                 let arg = &snode.children[i];
 
@@ -740,14 +746,13 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
                 prev_is_mvar,
             )));
 
-            
             for mvar in expr_lists_to_ex {
                 tmpp = Box::new(CTL::Exists(true, mvar, tmpp));
             }
             if modded {
                 tmpp = Box::new(CTL::Exists(true, MetavarName::create_v(), tmpp));
             }
-            
+
             // let tmpp = CTL::Exists((), (), ())
             //propagates
             let nextctl = if let Some(mut attach_end) = attach_end {
@@ -761,7 +766,7 @@ pub fn make_ctl_simple(snode: &Snode, _prev_is_mvar: bool, freevars: &Vec<(Metav
             } else {
                 tmpp
             };
-            
+
             nextctl
         } else if snode.has_kind(&SyntaxKind::BIN_EXPR) {
             let parent_kinds = snode.kinds();

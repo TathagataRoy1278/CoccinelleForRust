@@ -27,3 +27,14 @@ pub fn test4() {
 pub fn test5() {
     assert!(RULETEST.testtransformation("test5.cocci", "test5.rs", "expected5.rs"))
 }
+
+#[test]
+pub fn test6() {
+    assert!(RULETEST.testtransformation("test6.cocci", "test6.rs", "expected6.rs"))
+}
+
+#[test]
+pub fn test7() {
+    assert!(RULETEST.testtransformation("test7.cocci", "test7.rs", "expected7.rs"))
+}
+

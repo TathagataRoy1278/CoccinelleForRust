@@ -1240,7 +1240,7 @@ impl PartialEq for MetaVar {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum MetavarType {
     Expression,
     ExpressionList,

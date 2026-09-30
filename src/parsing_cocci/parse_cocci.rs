@@ -233,6 +233,16 @@ impl Patch {
                     .for_each(|x| set(x, metavars.clone(), res));
                 let mut counts = metavars;
 
+                // ExprLists are a special case where the freevar index must be inserted
+                // at a node above in case there is only one expr_list variable. This is
+                // because, if its not done, the Ex is attached right next to the expr_list
+                // and it gets lost during conversion to AstMatch/ArgList and determining
+                // this stuff in wrapper_ctl.rs will be needlessly complicated. So here we
+                // have a list of expr_list metavars which occur only once inside the list
+                // because for the ones which happen more than once are already elevated
+                // because a > 1 as seen in the lower check
+                let mut expr_lists = vec![];
+
                 // Go to each child branch and check if they contain
                 // any metavariable. If two branches contain the same metavariable,
                 // the freevars must be updated.
@@ -240,6 +250,9 @@ impl Patch {
                     // freevars for the children have been already set from
                     // the set command
                     let freevars = &x.wrapper.freevars;
+                    if x.wrapper.metavar.gettype() == "expression_list" {
+                        expr_lists.push(x.wrapper.metavar.getminfo().0.clone());
+                    }
                     freevars.iter().for_each(|x| {
                         counts.iter_mut().for_each(|y| {
                             if y.0 == &x.getminfo().0 {
@@ -257,9 +270,14 @@ impl Patch {
                     // unwrap here because c contains all metavars
                     let a = counts.iter().find(|(mvar, _)| mvar == &x).unwrap().1;
 
+                    // if expr_list appears only once inside the arglist or paramlist then
+                    // set the freevar index to the parent instead of setting it inside it
+                    if a==1 && expr_lists.contains(x) {
+                       *y = node.wrapper.index; 
+                    }
                     // This ignores the inherited variables because thy had been set to -1 prior to being
                     // send into set
-                    if a > 1 || (*y == 0 && node.is_metavar() && node.getstring() == x.varname) {
+                    else if a > 1 || (*y == 0 && node.is_metavar() && node.getstring() == x.varname) {
                         // If a new branch is merged or a metavariable has been
                         // encountered and it is unintialised. The second one for cases
                         // where mvar is present in only one location

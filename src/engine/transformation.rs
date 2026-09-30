@@ -439,6 +439,7 @@ except Exception as e:
                 });
 
                 remove_foreign_bindings(&mut forests, rule);
+                // debugcocci!("NNN -> {saved_environments:?}",);
                 save_bindings(&mut saved_environments, forests, rule);
                 debugcocci!(
                     "Saved Bindings after Rule {} -> {:?}",
