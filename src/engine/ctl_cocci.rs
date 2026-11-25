@@ -570,6 +570,13 @@ fn create_mods_and_subs_from_expr_list<'a>(
         curr = succs.remove(0);
     }
 
+    if bound_nodes.first().is_some_and(|n| n.has_kind(&SyntaxKind::COMMA)) {
+    bound_nodes.remove(0);
+    }
+    if bound_nodes.last().is_some_and(|n| n.has_kind(&SyntaxKind::COMMA)) {
+        bound_nodes.pop();
+    }
+
     if is_minus {
         let mut to_explore = vec![start];
         while !to_explore.is_empty() {
