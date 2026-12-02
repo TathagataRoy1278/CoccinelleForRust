@@ -1000,8 +1000,8 @@ pub fn handlemods(block: &Vec<&str>) -> (String, String) {
         if line.starts_with(PLUS_MOD_START) {
             plusbuf.push_str(line);
             plusbuf.push('\n');
-            let to_add_line = line.len() - 2 - (PLUS_MOD_START.len() + PLUS_MOD_END.len());
-            // println!("{}, {}", line, to_add_line);
+            let to_add_line = (line.len() - (PLUS_MOD_START.len() + PLUS_MOD_END.len())).saturating_sub(2);
+            // println!("plus {}, {}", line, to_add_line);
 
             minusbuf.push_str("//");
             minusbuf.push_str(&"*".repeat(to_add_line)); //to make the indices match up for both the buffers
@@ -1009,8 +1009,8 @@ pub fn handlemods(block: &Vec<&str>) -> (String, String) {
         } else if line.starts_with(MINUS_MOD_START) {
             minusbuf.push_str(line);
             minusbuf.push('\n');
-            let to_add_line = line.len() - 2 - (MINUS_MOD_START.len() + MINUS_MOD_END.len());
-            // println!("{}, {}", line, to_add_line);
+            let to_add_line = (line.len() - (MINUS_MOD_START.len() + MINUS_MOD_END.len())).saturating_sub(2);
+            // println!("minus {}, {}", line, to_add_line);
 
             plusbuf.push_str("//");
             plusbuf.push_str(&"*".repeat(to_add_line)); //to make the indices match up for both the buffers
