@@ -1,0 +1,1 @@
+struct Marker(u8);

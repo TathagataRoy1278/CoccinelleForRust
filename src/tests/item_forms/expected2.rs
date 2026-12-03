@@ -1,0 +1,3 @@
+fn current() {
+    work();
+}

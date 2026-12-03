@@ -1,0 +1,3 @@
+unsafe fn inspect() {
+    work();
+}

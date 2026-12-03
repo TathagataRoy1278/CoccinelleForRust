@@ -1,0 +1,1 @@
+struct Token(u32);

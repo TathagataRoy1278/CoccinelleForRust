@@ -1,0 +1,3 @@
+mod legacy {
+    fn run() {}
+}
